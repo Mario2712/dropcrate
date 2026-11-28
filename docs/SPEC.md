@@ -18,13 +18,30 @@
 
 ### Nicht-Ziele (bewusst weggelassen)
 - Kein Play-Store-Release, keine Multi-User-Fähigkeit (Single-User, Sideload).
-- Keine Online-Dienste außer Dropbox (kein Last.fm, keine Lyrics-/Cover-Downloads aus dem Netz) – ❓ siehe Fragen.
+- Keine Online-Dienste außer Dropbox – **Ausnahme:** Cover- und Lyrics-Suche, nur auf Knopfdruck und abschaltbar (siehe 2.14). Kein Last.fm, kein automatisches Nachladen im Hintergrund.
 - Kein Video, keine Podcasts, kein Chromecast (❓), kein Desktop-Client.
 - Kein vollwertiger Dropbox-Sync-Client (die App synchronisiert nur Musik-Metadaten und einzelne Dateien bei Bedarf).
 
 ---
 
 ## 2. Funktionale Requirements
+
+### 2.0 UI-Referenz (aus Musicolet-Screenshots abgeleitet)
+
+Die Musicolet-Screenshots dienen als Vorbild für Bedienung und Informationsdichte, nicht als Pixel-Vorlage.
+
+- **Look:** AMOLED-Schwarz, eine Akzentfarbe (Grün) für aktive Tabs, Chips und Buttons, schlichte Listen ohne Karten.
+- **Navigation:** untere Tab-Leiste mit Icons, per Swipe wechselbar, Indikator über dem aktiven Tab:
+  `Warteschlangen · Wiedergabe · Ordner · Alben · Interpreten · Genres · Playlists · Suche · ⋮ Mehr`.
+  **Now Playing ist ein eigener Tab**, kein reines Overlay.
+- **Listen-Tabs** (Interpreten, Genres …) haben oben ein eigenes Suchfeld („… suchen“) zum Filtern innerhalb des Tabs, einen Sortieren-Button und ein Zahnrad für die Tab-Einstellungen.
+- **Interpreten-Tab:** Chips `Interpreten | Album-Künstler | Komponisten` oben (ein Tab mit Umschalter).
+- **Genres:** sehr feingliedrige Genres (z. B. „Acoustic Folk Punk“). Genres werden auch als Sammlungs-Tag genutzt („Marvel Cinematic Universe; Film Score;“) → Suche im Tab ist wichtig.
+- **Ordner** folgen dem Schema `JJJJ_Titel` (z. B. `2008_The Incredible Hulk`, `2010_Iron Man 2`) → chronologisch = Sortierung nach Ordnername (natürliche Sortierung), siehe NAV-05.
+- **Now Playing:** großes Cover; darunter Titel, Interpret, Album; Aktionsreihe `♥ Favorit · ⓘ Info · Zu Playlist · ⋯ Mehr` links, `Repeat-Modus · Shuffle` rechts; Seekbar mit Zeiten; unten `Lautstärke · ⏮ · ⏯ · ⏭ · Equalizer`.
+- **Warteschlangen-Dialog:** siehe QUE-08.
+- **Playlists-Tab:** Smart-Listen oben (Alle Titel, Favoriten, Zuletzt hinzugefügt, Zuletzt gespielt, Meistgespielt, Nicht gespielt), darunter eigene Playlists, „+ Neue Wiedergabeliste“, „Externe Wiedergabelisten“ (M3U-Dateien auf dem Gerät).
+- **Tag-Editor:** Cover oben mit Overlay-Buttons „Bearbeiten“ und „Löschen“, darunter „Eingebetteten Songtext bearbeiten“, dann ein Formular mit einfachen Textfeldern (siehe EDT-01).
 
 ### 2.1 Bibliothek & Quellen
 
@@ -45,7 +62,7 @@
 
 | ID | Req | Prio |
 |---|---|---|
-| TAG-01 | Felder Artist, Album Artist, Composer, Genre sind **mehrwertig**. Trennung im Tag per `;` (konfigurierbar: zusätzlich ` / `, `, `, ` feat. `, ` & ` ❓). | MUST |
+| TAG-01 | Felder Artist, Album Artist, Composer, Lyricist, Genre sind **mehrwertig**. Trennung im Tag per `;` (konfigurierbar: zusätzlich ` / `, `, `, ` feat. `, ` & ` ❓). Beim Lesen werden Leerzeichen getrimmt und leere Segmente ignoriert (z. B. ein abschließendes `;` in „Marvel Cinematic Universe; Film Score;“). Beim Speichern wird normalisiert als `A; B` geschrieben (❓ oder Originalschreibweise beibehalten). | MUST |
 | TAG-02 | Native Mehrfachwerte werden ebenfalls gelesen (ID3v2.4 Null-Separator, Vorbis-Comments mit mehreren `ARTIST=`-Feldern, MP4 mehrere Atoms). | MUST |
 | TAG-03 | Ausnahmeliste für Künstlernamen, die ein Trennzeichen enthalten (z. B. „AC/DC", „Simon & Garfunkel"). | SHOULD |
 | TAG-04 | Fehlt Album Artist → Fallback auf (ersten) Artist. Fehlt Album → Ordnername (❓). | MUST |
@@ -55,11 +72,12 @@
 
 | ID | Req | Prio |
 |---|---|---|
-| NAV-01 | Tabs (reihenfolge-/ausblendbar): **Ordner, Alben, Interpreten, Album-Interpreten, Komponisten, Genres, Playlists, Songs**. | MUST |
-| NAV-02 | Interpreten-Tab mit Umschalter Artist ↔ Album Artist ↔ Composer (alternativ als eigene Tabs, ❓). | MUST |
+| NAV-01 | Untere Tab-Leiste, swipebar, Reihenfolge änderbar und Tabs ausblendbar: **Warteschlangen, Wiedergabe, Ordner, Alben, Interpreten, Genres, Playlists, Suche, Mehr** (siehe 2.0). | MUST |
+| NAV-02 | Interpreten-Tab mit Chips `Interpreten | Album-Künstler | Komponisten`; gewählter Chip wird gemerkt. | MUST |
+| NAV-02b | Jeder Listen-Tab hat ein Filter-Suchfeld, einen Sortieren-Button und eigene Tab-Einstellungen (Zahnrad). | MUST |
 | NAV-03 | Genre → Liste der Interpreten/Alben/Songs des Genres. Ein Song mit `Rock;Pop` erscheint in beiden. | MUST |
 | NAV-04 | **Ordneransicht** als echte Baumstruktur (lokal + Dropbox zusammengeführt über relativen Pfad, ❓). | MUST |
-| NAV-05 | **Chronologische Sortierung in Ordnern** ❓ (siehe Fragen: nach Datei-Datum, Jahr-Tag, Ordnername, Track-Nr.?). Sortierung pro Ansicht wählbar und **pro Ordner gemerkt**. | MUST |
+| NAV-05 | **Chronologische Sortierung in Ordnern:** Ordner heißen `JJJJ_Titel` → **natürliche Sortierung nach Ordnername** als Default (❓ bestätigen). Alternativ: Jahr-Tag, Änderungsdatum, Track-Nr. Sortierung pro Ansicht wählbar und **pro Ordner gemerkt**. | MUST |
 | NAV-06 | Globale Suche (Titel, Interpret, Album, Komponist, Genre, Dateiname, optional Lyrics) mit Volltextindex, Ergebnis während des Tippens. | MUST |
 | NAV-07 | Album-Detail: Cover, Jahr, Disc-Gruppierung, Gesamtdauer. | MUST |
 | NAV-08 | Fast-Scroll mit Buchstaben-Index in langen Listen. | SHOULD |
@@ -92,6 +110,9 @@
 | QUE-04 | Neue Queue erzeugen beim Abspielen („In neuer Queue abspielen") – Verhalten bei Antippen eines Songs konfigurierbar (aktuelle Queue ersetzen / neue Queue). ❓ | MUST |
 | QUE-05 | Queue bearbeiten: Drag & Drop, Swipe-to-remove, „als nächstes", Undo. | MUST |
 | QUE-06 | Queue umbenennen, löschen, als Playlist speichern, leeren. | MUST |
+| QUE-08 | **Warteschlangen-Dialog** (wie Musicolet): nummerierte Liste aller Queues mit Name, Radio-Button für die aktive Queue, ▶-Indikator für die gerade spielende, Stift (umbenennen), ✕ (löschen), Drag-Handle zum Umsortieren, Button „Alle anderen Warteschlangen löschen“. | MUST |
+| QUE-09 | **Automatische Benennung** nach der Quelle: Album-, Ordner-, Interpreten- oder Playlist-Name (z. B. „2012_The Avengers“, „Rammstein“). | MUST |
+| QUE-10 | Ist das Maximum (Default 20) erreicht, ersetzt eine neue Queue die **älteste nicht aktive** (❓ oder nachfragen). | MUST |
 | QUE-07 | Persistenz aller Queues in der DB (überlebt Neustart). | MUST |
 
 ### 2.6 Now-Playing-Screen (Titelbildschirm)
@@ -99,7 +120,7 @@
 | ID | Req | Prio |
 |---|---|---|
 | NOW-01 | Großes Cover, Titel, Artist(s), Album; Antippen von Artist/Album navigiert dorthin. | MUST |
-| NOW-02 | Seekbar mit Zeit, Play/Pause, Prev/Next, Shuffle, Repeat, Favorit/Like-Button. | MUST |
+| NOW-02 | Aktionsreihe: Favorit (♥), Info (Datei-/Tag-Details), Zu Playlist hinzufügen, Mehr (Tag-Editor, Lyrics, Zu Album/Interpret gehen, Teilen …); rechts Repeat-Modus und Shuffle. Seekbar mit Zeiten; Steuerzeile Lautstärke · Prev · Play/Pause · Next · Equalizer. | MUST |
 | NOW-03 | Dynamisches Farbschema aus dem Cover (Palette / Material You), optional unscharfes Cover als Hintergrund. | SHOULD |
 | NOW-04 | Swipe auf Cover = nächster/vorheriger Song; Swipe nach oben = Queue; Lyrics-Toggle. | SHOULD |
 | NOW-05 | Anzeige: Format/Bitrate/Samplerate, Quelle (lokal/Dropbox/Cache), Play-Count. | COULD |
@@ -112,7 +133,8 @@
 |---|---|---|
 | LYR-01 | Eingebettete unsynchronisierte Lyrics anzeigen (ID3 `USLT`, Vorbis `LYRICS`/`UNSYNCEDLYRICS`, MP4 `©lyr`). | MUST |
 | LYR-02 | Synchronisierte Lyrics (LRC-Format im Tag oder `.lrc`-Datei neben dem Song, ID3 `SYLT`) mit Auto-Scroll & Tap-to-Seek. | SHOULD ❓ |
-| LYR-03 | Lyrics im Tag-Editor bearbeiten. | MUST |
+| LYR-03 | **Lyrics-Editor** als Vollbild mit Umschalter `Einfach | Synchronisiert`, großem Textfeld und Buttons Suche, Alles markieren, Aus Zwischenablage einfügen (siehe 2.14). | MUST |
+| LYR-04 | Synchronisiert-Modus: LRC-Zeitstempel bearbeiten; Hilfe zum „Antippen im Takt“ (Zeile während der Wiedergabe antippen → Zeitstempel setzen). | COULD |
 
 ### 2.8 Playlists
 
@@ -121,7 +143,8 @@
 | PLS-01 | Playlists erstellen, umbenennen, löschen, sortieren (manuell per Drag & Drop). | MUST |
 | PLS-02 | Playlist-Einträge referenzieren die **Song-Identität**, nicht die Datei (siehe Kap. 4). Nicht verfügbare Einträge bleiben sichtbar (ausgegraut) und werden wieder aktiv, sobald die Datei auftaucht. | MUST |
 | PLS-03 | Duplikate in einer Playlist erlaubt/verhindert (konfigurierbar). | SHOULD |
-| PLS-04 | Import/Export als M3U8 (relative Pfade). | SHOULD |
+| PLS-04 | Import/Export als M3U8 (relative Pfade); „Externe Wiedergabelisten“: M3U-Dateien im Musikordner werden erkannt und lassen sich abspielen oder importieren. | SHOULD |
+| PLS-06 | Smart-Listen im Playlists-Tab: Alle Titel, Favoriten, Zuletzt hinzugefügt, Zuletzt gespielt, Meistgespielt, Nicht gespielt. | MUST |
 | PLS-05 | Smart Playlists (Regeln: Genre = X und Jahr > Y …). | COULD |
 
 ### 2.9 Favoriten / Likes / Statistik
@@ -138,7 +161,7 @@
 
 | ID | Req | Prio |
 |---|---|---|
-| EDT-01 | Bearbeiten von: Titel, Artist(s), Album, Album Artist(s), Composer(s), Genre(s), Jahr/Datum, Track-Nr./-Gesamt, Disc-Nr./-Gesamt, Kommentar, Lyrics, Cover (aus Galerie/Datei, entfernen). | MUST |
+| EDT-01 | Felder (Reihenfolge wie Musicolet): **Cover** (Overlay „Bearbeiten“ und „Löschen“), **Songtext** (eigener Editor), Titel, Album, Interpret(en), Album-Künstler, Komponist(en), Genre(s), **Songtexter (Lyricist)**, Titel-Nr. (/Gesamt), CD-Nr. (/Gesamt), Jahr, Kommentar. Mehrwertfelder als Textfeld mit `;` (wie Musicolet), optional als Chips. | MUST |
 | EDT-02 | Mehrwertfelder als Chip-Eingabe (Autovervollständigung aus vorhandenen Werten). | SHOULD |
 | EDT-03 | **Batch-Bearbeitung** mehrerer Songs (nur geänderte Felder werden geschrieben, „<mehrere Werte>"-Platzhalter). | MUST |
 | EDT-04 | Lokale Datei: direkt schreiben (atomar: temporäre Kopie → schreiben → ersetzen). | MUST |
@@ -201,6 +224,7 @@ Die App erkennt die aktuelle Verbindung laufend und wendet eine konfigurierbare 
 | Metadaten-Delta-Sync | ✅ | ✅ | ✅ | ❌ (Default) |
 | Tag-Edit-Upload (Outbox) | ✅ | ✅ | ✅ | ❌ → wartet auf WLAN |
 | Backup-JSON | ✅ | ✅ | ✅ | ❌ |
+| Online-Suche Cover/Lyrics (2.14) | ✅ | ✅ | ✅ | ❌ (Default) |
 
 | ID | Req | Prio |
 |---|---|---|
@@ -219,6 +243,30 @@ Die App erkennt die aktuelle Verbindung laufend und wendet eine konfigurierbare 
 > Einschränkung: Dropbox liefert die Originaldatei – es gibt **kein serverseitiges Transcoding**. Eine
 > „niedrige Streaming-Qualität“ (wie bei Spotify) ist daher nicht möglich; FLAC kostet beim Streamen ca.
 > 25–40 MB pro Song. Datenbudget und Vorab-Pinnen sind deshalb die eigentlichen Hebel.
+
+### 2.14 Cover- & Lyrics-Suche
+
+Musicolet bietet „Album-Cover ändern“ mit zwei Wegen: *vom Gerät auswählen* oder *Suche* (öffnet eine Websuche,
+das Bild wird heruntergeladen und dann ausgewählt). Lyrics laufen ähnlich: Suche im Browser, Text kopieren,
+per Button einfügen. Vorschlag: denselben einfachen Weg als Basis, plus eine **integrierte Suche** als Komfortstufe.
+
+| ID | Req | Prio |
+|---|---|---|
+| ART-01 | Dialog „Album-Cover ändern“: (a) **vom Gerät auswählen** (System-Photo-Picker, keine Berechtigung nötig), (b) **aus Zwischenablage** (Bild), (c) **Websuche im Browser** mit vorbelegter Anfrage `"<Album-Künstler> <Album> cover"`, (d) **integrierte Suche** (ART-02). | MUST (a, c) / SHOULD (b, d) |
+| ART-02 | Integrierte Cover-Suche: Ergebnisraster mit Auflösung je Treffer. Quellen ohne API-Key: **iTunes Search API** (Cover bis ca. 3000 px), **MusicBrainz + Cover Art Archive**. Vorschau, dann übernehmen. | SHOULD |
+| ART-03 | Beim Übernehmen: quadratisch zuschneiden (Crop-Ansicht), auf eine maximale Kantenlänge verkleinern (Default 1000 px, einstellbar), als JPEG (Qualität ~90) einbetten. | SHOULD |
+| ART-04 | „Für ganzes Album übernehmen“: Cover in alle Songs des Albums bzw. Ordners schreiben (Batch, Dropbox-Write-back gemäß EDT-05). Optional zusätzlich `cover.jpg` in den Ordner legen. | SHOULD |
+| ART-05 | Cover entfernen (Mülleimer-Overlay). | MUST |
+| LYR-05 | Lyrics-**Suche im Browser** mit vorbelegter Anfrage `"<Interpret> <Titel> lyrics"`; zurück in der App fügt „Einfügen“ den Text aus der Zwischenablage ein. | MUST |
+| LYR-06 | **Integrierte Lyrics-Suche über LRCLIB** (`lrclib.net`, frei, ohne API-Key, liefert *unsynchronisierte und synchronisierte* Lyrics). Abfrage mit Interpret, Titel, Album und Dauer; Trefferliste mit Vorschau; übernehmen in den Modus `Einfach` oder `Synchronisiert`. | SHOULD |
+| LYR-07 | Speicherformat synchronisierter Lyrics: LRC-Text im normalen Lyrics-Tag (USLT / `LYRICS` / `©lyr`, maximale Kompatibilität, wie Musicolet). Optional als `.lrc`-Datei neben dem Song. ❓ | SHOULD |
+| SRCH-01 | „Fehlende Cover/Lyrics suchen“ für ein Album oder eine Auswahl: halbautomatisch, jeder Vorschlag wird bestätigt, nie ungefragt überschrieben. | COULD |
+| SRCH-02 | Online-Suchen sind **opt-in** (global abschaltbar), senden nur Interpret, Titel, Album und Dauer und unterliegen der Netzwerk-Matrix aus 2.13 (zusätzliche Zeile „Online-Suche“, im Roaming standardmäßig aus). | MUST |
+
+Technisch: eine `MetadataLookupService`-Schnittstelle mit Implementierungen `ItunesCoverProvider`,
+`CoverArtArchiveProvider` und `LrclibLyricsProvider` (OkHttp + kotlinx.serialization, eigener
+User-Agent ohne persönliche Daten, wie von MusicBrainz verlangt). Die Ergebnisse fließen in denselben
+Tag-Schreibpfad wie manuelle Änderungen (lokal oder Dropbox-Write-back).
 
 ---
 
@@ -479,12 +527,13 @@ CacheIndex (song_file.cache_state: NONE|PARTIAL|COMPLETE|PINNED) ─────
 | M2 | Media3-Service, Mini-/Now-Playing-Screen, eine Queue, Persistenz | 8–12 h |
 | M3 | Multi-Queue, Queue-Editor | 6–10 h |
 | M4 | Song-Identität, Favoriten/Likes, Playlists, Statistik, Suche (FTS) | 8–12 h |
-| M5 | Tag-Editor lokal (inkl. Batch, Cover, Lyrics) | 6–10 h |
+| M5 | Tag-Editor lokal (inkl. Batch, Cover, Lyrics-Editor einfach/synchronisiert) | 6–10 h |
+| M5b | Cover- & Lyrics-Suche: Browser-Weg + integriert (iTunes/CAA, LRCLIB), Crop, „für ganzes Album“ | 4–7 h |
 | M6 | Dropbox: Auth, Delta-Index mit Range-Reads, Streaming, LRU-Cache, Prefetch | 12–20 h |
 | M6b | Quellenmodus, Netzwerk-Matrix, Roaming-Erkennung, Verfügbarkeit in der UI, Datenbudget, „Für unterwegs vorbereiten“ | 6–10 h |
 | M7 | Dropbox-Tag-Write-back, Outbox, Konflikte, Backup-JSON | 6–10 h |
 | M8 | Polish: Sleep-Timer, ReplayGain, Synced Lyrics, Einstellungen, Edge Cases | 6–10 h |
-| **Σ** | | **≈ 70–115 h** |
+| **Σ** | | **≈ 75–120 h** |
 
 Die ursprünglichen 25–40 h sind für **M0–M3 plus einfache Favoriten** realistisch (ein lokal sehr guter
 Player). Der volle Umfang inkl. Dropbox-Streaming, Identitäts-Matching und Write-back liegt eher beim
@@ -532,7 +581,7 @@ Player). Der volle Umfang inkl. Dropbox-Streaming, Identitäts-Matching und Writ
 ### F. Lyrics & Cover
 26. Hast du synchronisierte Lyrics (LRC) – eingebettet oder als `.lrc`-Datei – oder nur unsynchronisierte?
 27. Cover nur eingebettet, oder auch `cover.jpg`/`folder.jpg` im Ordner?
-28. Online-Quellen (Lyrics-/Cover-Suche) wirklich ausgeschlossen?
+28. ~~Online-Quellen ausgeschlossen?~~ → Nein, Cover- und Lyrics-Suche ist gewünscht (2.14). Reicht dir der Musicolet-Weg (Browser + Einfügen), oder soll die integrierte Suche (iTunes/Cover Art Archive, LRCLIB) schon in v1 dabei sein?
 
 ### G. Netzwerk & Cache
 29. 2,5 GB Cache als Default ok? Streaming über Mobilfunk erlaubt? Wie viele Songs vorausladen?
@@ -550,4 +599,12 @@ Player). Der volle Umfang inkl. Dropbox-Streaming, Identitäts-Matching und Writ
 32. Kotlin-Erfahrung / Compose-Erfahrung vorhanden? (Beeinflusst, wie viel Erklärung in den Code soll.)
 33. Single-Modul zum Start oder gleich Multi-Modul?
 34. App-Name „Dropcrate" final? Package-Name (z. B. `at.<name>.dropcrate`)?
-35. UI-Stil: eng an Musicolet (kompakt, listenlastig) oder moderneres Material-3-Expressive-Design?
+35. UI-Stil: Die Screenshots legen nahe: **eng an Musicolet** (AMOLED-Schwarz, grüner Akzent, untere Icon-Tab-Leiste, kompakte Listen). Passt das, oder soll Material You (Farben aus dem Wallpaper/Cover) erlaubt sein?
+
+### I. Nachfragen zu den Screenshots
+41. Ordner `JJJJ_Titel`: Ist „chronologisch“ damit einfach die natürliche Sortierung nach Ordnername? Gilt das auch für die Alben eines Interpreten (dann nach Jahr-Tag)?
+42. Queues: Was soll passieren, wenn 20 Queues voll sind – älteste ersetzen oder nachfragen? Wird die Queue immer automatisch nach Album/Ordner benannt?
+43. Cover: Welche maximale Auflösung soll eingebettet werden (Default-Vorschlag 1000 px)? Soll zusätzlich eine `cover.jpg` im Ordner landen?
+44. Synchronisierte Lyrics: im Tag (wie Musicolet) oder als `.lrc`-Datei – oder beides?
+45. Genre als Sammlungs-Tag („Marvel Cinematic Universe“): Brauchst du dafür eine eigene Ansicht (z. B. „Sammlungen“), oder reicht der Genre-Tab?
+46. Die Icons rechts im Now-Playing-Screen („1→“ und Shuffle): Welche Repeat- bzw. Wiedergabemodi nutzt du (aus, Queue wiederholen, Song wiederholen, nach Song stoppen, nach Queue stoppen)?
