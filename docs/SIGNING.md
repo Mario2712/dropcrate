@@ -34,6 +34,26 @@ keytool -help
 
 ---
 
+### Variante: nur mit dem Android-Smartphone (Termux)
+
+Alles geht auch am Pixel, mit der Terminal-App **Termux**:
+
+1. **Termux** aus **F-Droid** installieren (die Play-Store-Version ist veraltet), optional zusätzlich **Termux:API** (für die Zwischenablage).
+2. In Termux:
+   ```bash
+   pkg update && pkg install openjdk-21 termux-api
+   termux-setup-storage          # Zugriff auf "Downloads" erlauben
+   cd ~/storage/downloads
+   ```
+3. Die Befehle aus Schritt 2 (Release-Keystore) unten genauso ausführen – `keytool` ist jetzt vorhanden.
+4. Base64 erzeugen und direkt in die Zwischenablage kopieren:
+   ```bash
+   base64 -w0 dropcrate-release.jks | termux-clipboard-set
+   ```
+   (Ohne Termux:API: `base64 -w0 dropcrate-release.jks > dropcrate-release.b64` und die Datei mit einem Texteditor öffnen und alles kopieren.)
+5. Die GitHub Secrets (Schritt 5) im **Browser** anlegen: github.com öffnen, im Browser-Menü **„Desktopwebsite“** aktivieren, dann Repository → Settings → Secrets and variables → Actions. (Die GitHub-App kann keine Secrets verwalten.)
+6. Die `.jks`-Datei aus „Downloads“ sichern (Passwort-Manager-Anhang / USB-Stick, **nicht** öffentlich teilen) und danach `dropcrate-release.b64` sowie die Zwischenablage leeren.
+
 ## 2. Release-Keystore erzeugen
 
 In einem Ordner **außerhalb** des Repos (z. B. `Dokumente/dropcrate-keys`) ausführen:
