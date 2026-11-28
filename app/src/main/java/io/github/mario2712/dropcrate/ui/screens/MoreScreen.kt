@@ -92,9 +92,10 @@ fun MoreScreen(vm: LibraryViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = newException,
-                onValueChange = { newException = it },
+                onValueChange = { newException = it.replace('\n', ' ') },
                 label = { Text("Neue Ausnahme") },
-                singleLine = true,
+                singleLine = false,
+                maxLines = 3,
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = { vm.addException(newException); newException = "" }, enabled = newException.isNotBlank()) {
@@ -225,7 +226,7 @@ private fun TextInputDialog(title: String, initial: String, hint: String, onDism
             Column {
                 Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true)
+                OutlinedTextField(value = text, onValueChange = { text = it.replace('\n', ' ') }, singleLine = false, maxLines = 3)
             }
         },
         confirmButton = { TextButton(onClick = { onConfirm(text) }) { Text("Speichern") } },

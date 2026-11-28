@@ -106,7 +106,7 @@ fun QueuesDialog(vm: PlayerViewModel, onDismiss: () -> Unit) {
         AlertDialog(
             onDismissRequest = { renaming = null },
             title = { Text("Warteschlange umbenennen") },
-            text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
+            text = { OutlinedTextField(value = name, onValueChange = { name = it.replace('\n', ' ') }, singleLine = false, maxLines = 3) },
             confirmButton = { TextButton(onClick = { vm.renameQueue(q.queueId, name); renaming = null }) { Text("Speichern") } },
             dismissButton = { TextButton(onClick = { renaming = null }) { Text("Abbrechen") } },
         )

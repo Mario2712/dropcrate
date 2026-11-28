@@ -262,7 +262,7 @@ fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onConfirm:
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, label = { Text("Name") }) },
+        text = { OutlinedTextField(value = text, onValueChange = { text = it.replace('\n', ' ') }, singleLine = false, maxLines = 3, label = { Text("Name") }) },
         confirmButton = { TextButton(onClick = { onConfirm(text) }) { Text("Speichern") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )

@@ -60,10 +60,18 @@ fun CoverResultsDialog(
         title = { Text("Cover suchen") },
         text = {
             Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { onSearch(query) }) { Icon(Icons.Filled.Search, contentDescription = "Suchen") }
-                }
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it.replace('\n', ' ') },
+                    label = { Text("Suchbegriff") },
+                    // Mehrzeilig, damit lange Albumtitel vollständig sichtbar sind
+                    singleLine = false,
+                    maxLines = 4,
+                    trailingIcon = { IconButton(onClick = { onSearch(query) }) { Icon(Icons.Filled.Search, contentDescription = "Suchen") } },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch(query) }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 if (searching) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 4.dp))
                 if (!searching && results.isEmpty()) {
                     Text("Nichts gefunden. Suchbegriff anpassen oder im Browser suchen.", style = MaterialTheme.typography.bodySmall,

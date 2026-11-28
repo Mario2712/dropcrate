@@ -191,9 +191,11 @@ fun <T> FilterBar(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
         TextField(
             value = query,
-            onValueChange = onQueryChange,
+            // Mehrzeilig, damit lange Suchbegriffe vollständig sichtbar sind; Zeilenumbrüche werden nicht übernommen.
+            onValueChange = { onQueryChange(it.replace('\n', ' ')) },
             placeholder = { Text(placeholder) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
@@ -201,7 +203,10 @@ fun <T> FilterBar(
                     IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Filled.Clear, contentDescription = "Filter löschen") }
                 }
             },
-            singleLine = true,
+            singleLine = false,
+            maxLines = 3,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }),
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = Color.Transparent,
                 unfocusedContainerColor = Color.Transparent,
