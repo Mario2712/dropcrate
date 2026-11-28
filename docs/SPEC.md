@@ -13,9 +13,9 @@
 | Thema | Entscheidung |
 |---|---|
 | Bibliothek | lokal ~1.300 Songs / ~8 GB, Dropbox ~10 GB (wachsend); **nur MP3** |
-| Quellen | genau **ein** lokaler Wurzelordner (`/Musik`) + genau **ein** Dropbox-Ordner (`/Musik`); lokal ist i. d. R. Teilmenge der Dropbox, teils auch lokal-only |
+| Quellen | genau **ein** lokaler Wurzelordner (`/Musik`) + genau **ein** Dropbox-Ordner (`/Medien/Musik`); Struktur `<Interpret>/<JJJJ_Album>/`; lokal ist i. d. R. Teilmenge der Dropbox, teils auch lokal-only |
 | Speicherzugriff | „Zugriff auf alle Dateien“ (`MANAGE_EXTERNAL_STORAGE`), Sideload |
-| Dropbox-Zugriff | Release: „Full Dropbox“-Registrierung; Debug: „App Folder“-Registrierung mit Test-Subset |
+| Dropbox-Zugriff | zwei „Full Dropbox“-Registrierungen; Release-Wurzel `/Medien/Musik`, Debug-Wurzel `/Medien/MusikDebug` (Test-Subset); harte Schreibsperre außerhalb der Wurzel (DBX-09) |
 | Trennzeichen | `,` `;` `/` `|` `&` `ft.` `feat.` + Ausnahmeliste; Schreiben immer als `A; B` |
 | Fehlende Tags | **nichts erfinden, nichts in Dateien schreiben**; nur Anzeige-Platzhalter |
 | Sortierung | Ordner: natürliche Sortierung nach Ordnername (`JJJJ_Titel`); Alben eines Interpreten: nach Jahr-Tag |
@@ -81,7 +81,7 @@ Vorbild für Bedienung und Informationsdichte, nicht Pixel-Vorlage.
 | ID | Req | Prio |
 |---|---|---|
 | LIB-01 | Genau **ein** lokaler Musik-Wurzelordner (Default `/Musik`), rekursiv indexiert. | MUST |
-| LIB-02 | Dropbox-Konto verbinden, genau **ein** Dropbox-Wurzelordner (Default `/Musik`). | MUST |
+| LIB-02 | Dropbox-Konto verbinden, genau **ein** Dropbox-Wurzelordner (Default Release `/Medien/Musik`, Debug `/Medien/MusikDebug`). | MUST |
 | LIB-03 | Format **MP3** (ID3v1, ID3v2.3, ID3v2.4). Weitere Formate (M4A, FLAC, Opus) technisch vorbereitet, aber nicht getestet. | MUST (MP3) / COULD (Rest) |
 | LIB-04 | Inkrementeller Rescan: lokal per mtime/Größe (+ FileObserver solange App läuft), Dropbox per `list_folder`-Cursor. | MUST |
 | LIB-05 | Gleicher Song lokal **und** in Dropbox → **ein** Bibliothekseintrag; Wiedergabe lokal, Dropbox als Fallback. | MUST |
@@ -230,6 +230,7 @@ Queues entstehen automatisch beim Abspielen und werden nicht bewusst verwaltet.
 | DBX-06 | Netzwerk-Matrix – siehe **2.13**. | MUST |
 | DBX-07 | Delta-Sync über Cursor; beim App-Start, periodisch (WorkManager, z. B. 6 h) und manuell (Pull-to-Refresh). | MUST |
 | DBX-08 | Fehlerbehandlung: 429 + `Retry-After`, Token-Refresh, Offline. | MUST |
+| DBX-09 | **Wurzel-Schutz:** Jede schreibende Dropbox-Operation (Upload) wird zentral geprüft und abgelehnt, wenn der Zielpfad nicht unterhalb des konfigurierten Wurzelordners (bzw. des Backup-Ordners, BAK-01) liegt. Ersetzt den technischen Schutz eines „App Folder“, da beide Registrierungen „Full Dropbox“ nutzen. Unit-getestet. | MUST |
 
 ### 2.12 Einstellungen
 
@@ -309,7 +310,7 @@ dropcrate-backup-<JJJJ-MM-TT_HHmm>.zip
 
 | ID | Req | Prio |
 |---|---|---|
-| BAK-01 | Export mit Bereichsauswahl; Ziel: System-Dateidialog oder (später) Dropbox `/Apps/…/backups/`. | MUST |
+| BAK-01 | Export mit Bereichsauswahl; Ziel: System-Dateidialog oder (später) Dropbox (`<Dropbox-Wurzel>/../Dropcrate-Backups/`, Pfad einstellbar). | MUST |
 | BAK-02 | Import mit Vorschau und Bereichsauswahl. | MUST |
 | BAK-03 | Modus **Zusammenführen** (Default, entschieden) oder **Ersetzen**. Beim Zusammenführen: Favoriten vereinigen, Play-Counts Maximum, **gleichnamige Playlist → Inhalte vereinigen** (bestehende Reihenfolge bleibt, neue Einträge hinten). Beim Ersetzen: Playlist wird durch die Backup-Version ersetzt. | MUST |
 | BAK-04 | Zuordnung über Song-Identität (Kap. 4.2); Unzuordenbares bleibt als „Waise“. | MUST |
@@ -385,7 +386,7 @@ Da der Audio-Fingerprint bei MP3 schon sehr robust ist, ist der Hintergrund-Job 
 
 ### 4.3 Lokal vs. Dropbox – derselbe Song
 
-Schnellpfad: **gleicher relativer Pfad** (`/Musik/…` lokal ↔ `/Musik/…` Dropbox), danach Fingerprint.
+Schnellpfad: **gleicher relativer Pfad** (`<lokale Wurzel>/…` ↔ `<Dropbox-Wurzel>/…`, z. B. `Avenged Sevenfold/2005_City of Evil/…`), danach Fingerprint.
 Beide Dateien hängen am selben `Song`. Lokal-only-Dateien (noch nicht in Dropbox) werden als solche markiert (LIB-12).
 
 ### 4.4 Ordneransicht
@@ -457,8 +458,10 @@ io.github.mario2712.dropcrate
 
 ### 5.3 Dropbox-Details
 
-- **Registrierungen** (App Console, gleiches Konto): Release „Dropcrate“ = *Full Dropbox*, Wurzel `/Musik`;
-  Debug „Dropcrate Dev“ = *App Folder*, sieht nur `/Apps/Dropcrate Dev/`. Scopes: `files.metadata.read`,
+- **Registrierungen** (App Console, gleiches Konto): Release „Dropcrate“ und Debug „Dropcrate Dev“, beide
+  *Full Dropbox* (die Testdaten liegen unter `/Medien/MusikDebug`, außerhalb eines App-Ordners).
+  Eigene Registrierung je Variante bleibt nötig (Login-Rücksprung je App Key). Schutz vor Schreibzugriffen
+  außerhalb der Wurzel über DBX-09. Scopes: `files.metadata.read`,
   `files.content.read`, `files.content.write`, `account_info.read`. Status „Development“ genügt.
 - **Indexierung:** `list_folder(recursive)` → je neue/geänderte MP3: Range `bytes=0-65535`; ID3v2-Header
   (10 Byte) liefert die Tag-Größe → ggf. Rest nachladen (große Cover!); anschließend 256 KB Audio für den
@@ -545,7 +548,7 @@ song_file.cache_state ───────────────────�
 - Entwicklung durch **Claude Code direkt im Repo**; Builds und Tests laufen in GitHub Actions, du testest die APK am Pixel.
 - Für eigenes lokales Bauen (optional): Android Studio, JDK 21.
 - Zwei Registrierungen in der Dropbox App Console (erst ab Phase M6, Anleitung folgt dann).
-- **Test-Subset** in `/Apps/Dropcrate Dev/Musik/` (100–300 Songs mit Sonderfällen: viele Trennzeichen,
+- **Test-Subset** in `/Medien/MusikDebug/` (gleiche Struktur wie `/Medien/Musik/`) (100–300 Songs mit Sonderfällen: viele Trennzeichen,
   Namen mit `&`/`/`, fehlende Tags, große Cover, Lyrics, `JJJJ_Titel`-Ordner, Sonderzeichen).
 - **Lokaler Testordner für die Debug-App** `/MusikDebug`, damit Tag-Edits der Debug-App nicht deine echten lokalen Dateien verändern.
 - Signatur-Keystores: siehe [`SIGNING.md`](SIGNING.md).
@@ -557,10 +560,10 @@ song_file.cache_state ───────────────────�
 | `applicationId` | `<package>.debug` | `<package>` |
 | Name / Icon | „Dropcrate Debug“, Icon mit Badge | „Dropcrate“ |
 | Daten, Cache | eigene | eigene |
-| Default-Musikordner | lokal `/MusikDebug`, Dropbox App-Folder | lokal `/Musik`, Dropbox `/Musik` |
+| Default-Musikordner | lokal `/MusikDebug`, Dropbox `/Medien/MusikDebug` | lokal `/Musik`, Dropbox `/Medien/Musik` |
 | R8/Minify | aus | an |
 | Debug-Menü | DB-Inspektor, Cache leeren, Netz simulieren (Roaming/getaktet), Logs | – |
-| Dropbox-Registrierung | „Dropcrate Dev“ (App Folder) | „Dropcrate“ (Full Dropbox) |
+| Dropbox-Registrierung | „Dropcrate Dev“ (Full Dropbox) | „Dropcrate“ (Full Dropbox) |
 | Signatur | fester Debug-Keystore (Secret) | Release-Keystore (Secret) |
 
 **Workflows:**

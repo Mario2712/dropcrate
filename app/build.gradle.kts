@@ -57,7 +57,7 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             buildConfigField("String", "DEFAULT_LOCAL_ROOT", "\"/storage/emulated/0/MusikDebug\"")
-            buildConfigField("String", "DEFAULT_DROPBOX_ROOT", "\"/Musik\"")
+            buildConfigField("String", "DEFAULT_DROPBOX_ROOT", "\"/Medien/MusikDebug\"")
             buildConfigField("String", "DROPBOX_APP_KEY", "\"${secret("DROPBOX_APP_KEY_DEBUG") ?: ""}\"")
         }
         release {
@@ -66,7 +66,7 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
             buildConfigField("String", "DEFAULT_LOCAL_ROOT", "\"/storage/emulated/0/Musik\"")
-            buildConfigField("String", "DEFAULT_DROPBOX_ROOT", "\"/Musik\"")
+            buildConfigField("String", "DEFAULT_DROPBOX_ROOT", "\"/Medien/Musik\"")
             buildConfigField("String", "DROPBOX_APP_KEY", "\"${secret("DROPBOX_APP_KEY_RELEASE") ?: ""}\"")
         }
     }
