@@ -107,11 +107,12 @@ class ProvidersTest {
     }
 
     @Test
-    fun `free query skips musicbrainz and errors are tolerated`() = runBlocking {
+    fun `free query searches all sources and errors are tolerated`() = runBlocking {
         val http = FakeHttp(mapOf("itunes.apple.com" to itunesJson), failing = setOf("musicbrainz.org"))
         val covers = MetadataLookupService(http).covers("A", "B", freeQuery = "custom")
-        assertEquals(1, covers.size)
-        assertTrue(http.requested.none { it.contains("musicbrainz") })
+        assertEquals(1, covers.size) // Album- und Song-Suche liefern dasselbe Cover → zusammengefasst
+        assertTrue(http.requested.any { it.contains("entity=song") })
+        assertTrue(http.requested.any { it.contains("musicbrainz") })
         val failing = MetadataLookupService(FakeHttp(emptyMap(), failing = setOf("itunes.apple.com", "musicbrainz.org")))
         assertTrue(failing.covers("A", "B").isEmpty())
     }
@@ -126,6 +127,35 @@ class ProvidersTest {
         val r = MetadataLookupService(http).lyrics("My Limb", "Hayley Williams", "Wrong Album")
         assertEquals(2, http.urls.size)
         assertEquals(2, r.size)
+    }
+
+    @Test
+    fun `compilation artists are ignored and song search is used`() = runBlocking {
+        val http = FakeHttp(mapOf("itunes.apple.com" to itunesJson, "musicbrainz.org" to mbJson))
+        MetadataLookupService(http).covers(
+            albumArtist = "Various Artists",
+            album = "Music from and Inspired by Mission: Impossible 2",
+            trackArtist = "Metallica",
+            title = "I Disappear",
+        )
+        assertTrue(http.requested.none { it.contains("Various", ignoreCase = true) })
+        assertTrue(http.requested.any { it.contains("entity=song") && it.contains("Metallica+I+Disappear") })
+        assertTrue(http.requested.any { it.contains("musicbrainz") && !it.contains("artist%3A") })
+        assertTrue(CompilationArtists.isCompilation(" Various Artists "))
+        assertTrue(CompilationArtists.isCompilation("VA"))
+        assertTrue(!CompilationArtists.isCompilation("Metallica"))
+    }
+
+    @Test
+    fun `lyrics with identical text are merged`() {
+        val base = LyricsCandidate(1, "I Disappear", "Metallica", "A", 266.0, "Hey, hey, hey\nHere I go now", null, false)
+        val list = listOf(
+            base,
+            base.copy(id = 2, track = "I disappear", plainLyrics = "hey hey hey\nhere i go now!"),
+            base.copy(id = 3, plainLyrics = "Completely different"),
+            base.copy(id = 4, plainLyrics = null, syncedLyrics = "[00:01.00]Hey, hey, hey\n[00:02.00]Here I go now"),
+        )
+        assertEquals(listOf(1L, 3L), Lrclib.dedupe(list).map { it.id })
     }
 
     private class FakeHttp(private val responses: Map<String, String>, private val failing: Set<String> = emptySet()) : HttpFetcher {

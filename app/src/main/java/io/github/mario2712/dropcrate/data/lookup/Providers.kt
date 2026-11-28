@@ -59,6 +59,10 @@ object ItunesCovers {
     fun searchUrl(query: String, limit: Int = 25) =
         "https://itunes.apple.com/search?media=music&entity=album&limit=$limit&term=${enc(query)}"
 
+    /** Suche nach Songs – liefert das Album (und dessen Cover), auf dem der Song erschienen ist. */
+    fun songSearchUrl(query: String, limit: Int = 15) =
+        "https://itunes.apple.com/search?media=music&entity=song&limit=$limit&term=${enc(query)}"
+
     fun parse(body: String): List<CoverCandidate> = runCatching {
         json.parseToJsonElement(body).jsonObject["results"]?.jsonArray.orEmpty().mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null
@@ -87,6 +91,10 @@ object CoverArtArchive {
         }
         return "https://musicbrainz.org/ws/2/release/?fmt=json&limit=$limit&query=${enc(q)}"
     }
+
+    /** Freitextsuche (sucht v. a. im Release-Titel). */
+    fun freeSearchUrl(text: String, limit: Int = 15) =
+        "https://musicbrainz.org/ws/2/release/?fmt=json&limit=$limit&query=${enc(text.replace("\"", ""))}"
 
     fun parse(body: String): List<CoverCandidate> = runCatching {
         json.parseToJsonElement(body).jsonObject["releases"]?.jsonArray.orEmpty().mapNotNull { el ->
@@ -144,19 +152,62 @@ object Lrclib {
                 },
         )
     }
+
+    /** Entfernt Treffer mit (fast) identischem Text; der erste (bestplatzierte) bleibt. */
+    fun dedupe(candidates: List<LyricsCandidate>): List<LyricsCandidate> =
+        candidates.distinctBy { c -> c.plainText()?.let(::textKey) ?: "id:${c.id}" }
+
+    internal fun textKey(text: String): String =
+        text.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+}
+
+/** Sammel-Interpreten, die bei der Cover-Suche nicht helfen (z. B. Soundtrack-Compilations). */
+object CompilationArtists {
+    private val NAMES = setOf(
+        "various artists", "various", "va", "v.a.", "verschiedene interpreten", "diverse", "diverse interpreten",
+        "artistes divers", "varios artistas", "soundtrack", "original soundtrack", "ost",
+    )
+
+    fun isCompilation(name: String?): Boolean = name != null && name.trim().lowercase() in NAMES
 }
 
 /** Bündelt die Online-Quellen (SRCH-02: nur Interpret, Titel, Album werden gesendet). */
 class MetadataLookupService(private val http: HttpFetcher) {
 
-    suspend fun covers(artist: String?, album: String?, freeQuery: String? = null): List<CoverCandidate> {
-        val query = freeQuery?.takeIf { it.isNotBlank() } ?: listOfNotNull(artist, album).joinToString(" ")
-        if (query.isBlank()) return emptyList()
-        val itunes = runCatching { ItunesCovers.parse(http.text(ItunesCovers.searchUrl(query))) }.getOrDefault(emptyList())
-        val caa = if (!album.isNullOrBlank() && freeQuery.isNullOrBlank()) {
-            runCatching { CoverArtArchive.parse(http.text(CoverArtArchive.searchUrl(album, artist))) }.getOrDefault(emptyList())
-        } else emptyList()
-        return itunes + caa
+    /**
+     * Cover-Suche mit mehreren Strategien. Sammel-Interpreten wie „Various Artists“ werden ignoriert.
+     * [albumArtist] = Album-Künstler (ersatzweise Interpret), [trackArtist]/[title] = Song, um über die
+     * Song-Suche das passende Album zu finden (hilft bei Compilations).
+     */
+    suspend fun covers(
+        albumArtist: String?,
+        album: String?,
+        freeQuery: String? = null,
+        trackArtist: String? = null,
+        title: String? = null,
+    ): List<CoverCandidate> {
+        val results = mutableListOf<CoverCandidate>()
+        suspend fun itunes(url: String) { results += runCatching { ItunesCovers.parse(http.text(url)) }.getOrDefault(emptyList()) }
+        suspend fun caa(url: String) { results += runCatching { CoverArtArchive.parse(http.text(url)) }.getOrDefault(emptyList()) }
+
+        val free = freeQuery?.trim()?.takeIf { it.isNotEmpty() }
+        if (free != null) {
+            itunes(ItunesCovers.searchUrl(free))
+            itunes(ItunesCovers.songSearchUrl(free))
+            caa(CoverArtArchive.freeSearchUrl(free))
+        } else {
+            val artist = albumArtist?.takeUnless { CompilationArtists.isCompilation(it) }?.takeIf { it.isNotBlank() }
+            val alb = album?.takeIf { it.isNotBlank() }
+            val song = trackArtist?.takeUnless { CompilationArtists.isCompilation(it) }?.takeIf { it.isNotBlank() }
+            if (alb != null) {
+                if (artist != null) itunes(ItunesCovers.searchUrl("$artist $alb"))
+                itunes(ItunesCovers.searchUrl(alb))
+            }
+            if (song != null && !title.isNullOrBlank()) itunes(ItunesCovers.songSearchUrl("$song $title"))
+            if (alb != null) caa(CoverArtArchive.searchUrl(alb, artist))
+            if (alb == null && artist != null) itunes(ItunesCovers.searchUrl(artist))
+        }
+        return results.distinctBy { it.fullUrl }
     }
 
     suspend fun lyrics(title: String, artist: String?, album: String?, durationMs: Long? = null): List<LyricsCandidate> {
@@ -165,7 +216,7 @@ class MetadataLookupService(private val http: HttpFetcher) {
         val results = if (withAlbum.isEmpty() && !album.isNullOrBlank()) {
             runCatching { Lrclib.parse(http.text(Lrclib.searchUrl(title, artist, null))) }.getOrDefault(emptyList())
         } else withAlbum
-        return Lrclib.rank(results.filter { !it.instrumental || it.plainText() != null }, title, artist, durationMs)
+        return Lrclib.dedupe(Lrclib.rank(results.filter { !it.instrumental || it.plainText() != null }, title, artist, durationMs))
     }
 
     suspend fun download(url: String): ByteArray = http.bytes(url)

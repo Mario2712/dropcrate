@@ -101,11 +101,14 @@ class TagEditorViewModel @Inject constructor(
 
     fun searchCovers(query: String?) {
         val s = _state.value
-        val artist = s.text(TagField.ALBUM_ARTIST).ifBlank { s.text(TagField.ARTIST) }.substringBefore(";").trim().ifBlank { null }
+        val albumArtist = s.text(TagField.ALBUM_ARTIST).ifBlank { s.text(TagField.ARTIST) }.substringBefore(";").trim().ifBlank { null }
+        val trackArtist = s.text(TagField.ARTIST).substringBefore(";").trim().ifBlank { null }
         val album = s.text(TagField.ALBUM).ifBlank { null }
+        // Bei Mehrfachbearbeitung ist der Titel nicht eindeutig → keine Song-Suche
+        val title = s.text(TagField.TITLE).takeIf { s.session?.isBatch != true }?.ifBlank { null }
         _state.update { it.copy(searching = true, coverResults = emptyList()) }
         viewModelScope.launch {
-            val results = runCatching { lookup.covers(artist, album, query) }.getOrDefault(emptyList())
+            val results = runCatching { lookup.covers(albumArtist, album, query, trackArtist, title) }.getOrDefault(emptyList())
             _state.update { it.copy(searching = false, coverResults = results) }
         }
     }

@@ -165,8 +165,9 @@ fun TagEditorScreen(vm: TagEditorViewModel, onSaved: (SaveResult) -> Unit) {
     }
 
     state.coverResults?.let { results ->
-        val q = listOf(state.text(TagField.ALBUM_ARTIST).ifBlank { state.text(TagField.ARTIST) }.substringBefore(";"), state.text(TagField.ALBUM))
-            .filter { it.isNotBlank() }.joinToString(" ")
+        val coverArtist = state.text(TagField.ALBUM_ARTIST).ifBlank { state.text(TagField.ARTIST) }.substringBefore(";").trim()
+            .takeUnless { io.github.mario2712.dropcrate.data.lookup.CompilationArtists.isCompilation(it) }.orEmpty()
+        val q = listOf(coverArtist, state.text(TagField.ALBUM)).filter { it.isNotBlank() }.joinToString(" ")
         CoverResultsDialog(
             results = results,
             searching = state.searching,
