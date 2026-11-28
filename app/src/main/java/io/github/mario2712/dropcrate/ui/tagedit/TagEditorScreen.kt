@@ -154,8 +154,27 @@ fun TagEditorScreen(vm: TagEditorViewModel, onSaved: (SaveResult) -> Unit) {
             initial = state.text(TagField.LYRICS),
             mixed = state.isMixed(TagField.LYRICS),
             searchQuery = listOf(state.text(TagField.ARTIST), state.text(TagField.TITLE)).filter { it.isNotBlank() }.joinToString(" ") + " lyrics",
-            onDismiss = { lyricsOpen = false },
+            onlineEnabled = state.onlineEnabled,
+            results = state.lyricsResults,
+            searching = state.searching,
+            onOnlineSearch = vm::searchLyrics,
+            onCloseResults = vm::closeLyricsResults,
+            onDismiss = { lyricsOpen = false; vm.closeLyricsResults() },
             onSave = { vm.edit(TagField.LYRICS, it); lyricsOpen = false },
+        )
+    }
+
+    state.coverResults?.let { results ->
+        val q = listOf(state.text(TagField.ALBUM_ARTIST).ifBlank { state.text(TagField.ARTIST) }.substringBefore(";"), state.text(TagField.ALBUM))
+            .filter { it.isNotBlank() }.joinToString(" ")
+        CoverResultsDialog(
+            results = results,
+            searching = state.searching,
+            initialQuery = q,
+            onSearch = vm::searchCovers,
+            onPick = { vm.setCoverFromUrl(it.fullUrl) },
+            onBrowser = { vm.closeCoverResults(); openWebSearch(context, "$q cover", images = true) },
+            onDismiss = vm::closeCoverResults,
         )
     }
 
@@ -167,6 +186,11 @@ fun TagEditorScreen(vm: TagEditorViewModel, onSaved: (SaveResult) -> Unit) {
             title = { Text("Album-Cover ändern") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.onlineEnabled) {
+                        OutlinedButton(onClick = { coverDialog = false; vm.searchCovers(null) }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Filled.Search, null); Spacer(Modifier.width(8.dp)); Text("Online suchen")
+                        }
+                    }
                     OutlinedButton(onClick = {
                         coverDialog = false
                         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -186,7 +210,7 @@ fun TagEditorScreen(vm: TagEditorViewModel, onSaved: (SaveResult) -> Unit) {
                         Icon(Icons.Filled.Language, null); Spacer(Modifier.width(8.dp)); Text("Im Browser suchen")
                     }
                     Text(
-                        "Tipp: Bild im Browser herunterladen und dann „Vom Gerät auswählen“. Die integrierte Suche folgt.",
+                        "Tipp für den Browser: Bild herunterladen und dann „Vom Gerät auswählen“.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -267,7 +291,18 @@ private fun CoverEditor(bytes: ByteArray?, mixed: Boolean, onEdit: () -> Unit, o
 
 /** Vollbild-Songtext-Editor (LYR-03): Suche im Browser, alles markieren, aus Zwischenablage einfügen. */
 @Composable
-private fun LyricsEditor(initial: String, mixed: Boolean, searchQuery: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+private fun LyricsEditor(
+    initial: String,
+    mixed: Boolean,
+    searchQuery: String,
+    onlineEnabled: Boolean,
+    results: List<io.github.mario2712.dropcrate.data.lookup.LyricsCandidate>?,
+    searching: Boolean,
+    onOnlineSearch: () -> Unit,
+    onCloseResults: () -> Unit,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
     val context = LocalContext.current
     var value by remember { mutableStateOf(TextFieldValue(initial)) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -288,7 +323,7 @@ private fun LyricsEditor(initial: String, mixed: Boolean, searchQuery: String, o
                 )
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Color.Transparent)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { openWebSearch(context, searchQuery, images = false) }) {
+                    OutlinedButton(onClick = { if (onlineEnabled) onOnlineSearch() else openWebSearch(context, searchQuery, images = false) }) {
                         Icon(Icons.Filled.Search, null); Spacer(Modifier.width(6.dp)); Text("Suche")
                     }
                     OutlinedButton(onClick = { value = value.copy(selection = TextRange(0, value.text.length)) }) {
@@ -302,6 +337,15 @@ private fun LyricsEditor(initial: String, mixed: Boolean, searchQuery: String, o
                     }) { Icon(Icons.Filled.ContentPaste, contentDescription = "Einfügen") }
                 }
             }
+        }
+        results?.let { list ->
+            LyricsResultsDialog(
+                results = list,
+                searching = searching,
+                onPick = { text -> value = TextFieldValue(text, TextRange(0)); onCloseResults() },
+                onBrowser = { onCloseResults(); openWebSearch(context, searchQuery, images = false) },
+                onDismiss = onCloseResults,
+            )
         }
     }
 }

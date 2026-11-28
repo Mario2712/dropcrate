@@ -11,6 +11,11 @@ import io.github.mario2712.dropcrate.data.tagedit.TagEditRepository
 import io.github.mario2712.dropcrate.data.tags.CoverChange
 import io.github.mario2712.dropcrate.data.tags.TagField
 import io.github.mario2712.dropcrate.playback.PlayerController
+import io.github.mario2712.dropcrate.data.library.LibrarySettings
+import io.github.mario2712.dropcrate.data.lookup.CoverCandidate
+import io.github.mario2712.dropcrate.data.lookup.LyricsCandidate
+import io.github.mario2712.dropcrate.data.lookup.MetadataLookupService
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +35,10 @@ data class TagEditorState(
     val coverChange: CoverChange? = null,
     val saving: Boolean = false,
     val error: String? = null,
+    val onlineEnabled: Boolean = true,
+    val coverResults: List<CoverCandidate>? = null,
+    val lyricsResults: List<LyricsCandidate>? = null,
+    val searching: Boolean = false,
 ) {
     fun text(field: TagField): String = edited[field] ?: session?.values?.get(field)?.value.orEmpty()
     fun isMixed(field: TagField): Boolean = field !in edited && session?.values?.get(field)?.mixed == true
@@ -41,6 +50,8 @@ class TagEditorViewModel @Inject constructor(
     private val repo: TagEditRepository,
     private val covers: CoverProcessor,
     private val player: PlayerController,
+    private val lookup: MetadataLookupService,
+    private val settings: LibrarySettings,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(TagEditorState())
@@ -49,6 +60,7 @@ class TagEditorViewModel @Inject constructor(
     fun open(songIds: List<String>) {
         _state.value = TagEditorState(open = true, loading = true)
         viewModelScope.launch {
+            _state.update { it.copy(onlineEnabled = settings.onlineSearchEnabled.first()) }
             runCatching { repo.load(songIds) }
                 .onSuccess { s ->
                     _state.update {
@@ -84,6 +96,47 @@ class TagEditorViewModel @Inject constructor(
             }
         }
     }
+
+    // ---------- Online-Suche (2.14) ----------
+
+    fun searchCovers(query: String?) {
+        val s = _state.value
+        val artist = s.text(TagField.ALBUM_ARTIST).ifBlank { s.text(TagField.ARTIST) }.substringBefore(";").trim().ifBlank { null }
+        val album = s.text(TagField.ALBUM).ifBlank { null }
+        _state.update { it.copy(searching = true, coverResults = emptyList()) }
+        viewModelScope.launch {
+            val results = runCatching { lookup.covers(artist, album, query) }.getOrDefault(emptyList())
+            _state.update { it.copy(searching = false, coverResults = results) }
+        }
+    }
+
+    fun setCoverFromUrl(url: String) {
+        _state.update { it.copy(searching = true) }
+        viewModelScope.launch {
+            val bytes = runCatching { lookup.download(url) }.getOrNull()
+                ?.let { withContext(Dispatchers.Default) { covers.fromBytes(it) } }
+            _state.update {
+                if (bytes == null) it.copy(searching = false, error = "Cover konnte nicht geladen werden (evtl. nicht vorhanden).")
+                else it.copy(searching = false, coverResults = null, coverPreview = bytes, coverChange = CoverChange.Set(bytes), error = null)
+            }
+        }
+    }
+
+    fun closeCoverResults() = _state.update { it.copy(coverResults = null, searching = false) }
+
+    fun searchLyrics() {
+        val s = _state.value
+        val title = s.text(TagField.TITLE)
+        val artist = s.text(TagField.ARTIST).substringBefore(";").trim().ifBlank { null }
+        val album = s.text(TagField.ALBUM).ifBlank { null }
+        _state.update { it.copy(searching = true, lyricsResults = emptyList()) }
+        viewModelScope.launch {
+            val results = runCatching { lookup.lyrics(title, artist, album) }.getOrDefault(emptyList())
+            _state.update { it.copy(searching = false, lyricsResults = results) }
+        }
+    }
+
+    fun closeLyricsResults() = _state.update { it.copy(lyricsResults = null, searching = false) }
 
     fun save(onDone: (SaveResult) -> Unit) {
         val s = _state.value

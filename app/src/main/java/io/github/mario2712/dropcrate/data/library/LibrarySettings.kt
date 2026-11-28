@@ -19,6 +19,14 @@ class LibrarySettings(private val context: Context) {
     private val localRootKey = stringPreferencesKey("local_root")
     private val separatorsKey = stringPreferencesKey("separators")
     private val maxQueuesKey = intPreferencesKey("max_queues")
+    private val onlineSearchKey = androidx.datastore.preferences.core.booleanPreferencesKey("online_search")
+
+    /** Integrierte Cover-/Songtext-Suche (SRCH-02), global abschaltbar. */
+    val onlineSearchEnabled: Flow<Boolean> = context.libraryDataStore.data.map { it[onlineSearchKey] ?: true }
+
+    suspend fun setOnlineSearchEnabled(enabled: Boolean) {
+        context.libraryDataStore.edit { it[onlineSearchKey] = enabled }
+    }
     private val queueCleanupDaysKey = intPreferencesKey("queue_cleanup_days")
 
     /** Maximale Anzahl Warteschlangen (QUE-01), 1–10. */

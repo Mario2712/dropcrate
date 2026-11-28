@@ -47,6 +47,7 @@ fun MoreScreen(vm: LibraryViewModel) {
     val exceptions by vm.exceptions.collectAsStateWithLifecycle()
     val maxQueues by vm.maxQueues.collectAsStateWithLifecycle()
     val cleanupDays by vm.queueCleanupDays.collectAsStateWithLifecycle()
+    val onlineSearch by vm.onlineSearch.collectAsStateWithLifecycle()
     var editMaxQueues by rememberSaveable { mutableStateOf(false) }
     var editCleanup by rememberSaveable { mutableStateOf(false) }
 
@@ -107,6 +108,19 @@ fun MoreScreen(vm: LibraryViewModel) {
             if (cleanupDays == 0) "nie" else if (cleanupDays == 1) "1 Tag ohne Wiedergabe" else "$cleanupDays Tagen ohne Wiedergabe",
             onClick = { editCleanup = true },
         )
+
+        Section("Online-Suche")
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Text("Cover- und Songtext-Suche", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Nur auf Knopfdruck im Tag-Editor. Gesendet werden nur Interpret, Titel und Album an iTunes, MusicBrainz/Cover Art Archive und LRCLIB.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            androidx.compose.material3.Switch(checked = onlineSearch, onCheckedChange = vm::setOnlineSearch)
+        }
 
         Section("Über diese App")
         InfoRow("Version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")

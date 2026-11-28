@@ -46,6 +46,12 @@ object LibraryModule {
 
     @Provides
     @Singleton
+    fun provideMetadataLookup() = io.github.mario2712.dropcrate.data.lookup.MetadataLookupService(
+        io.github.mario2712.dropcrate.data.lookup.OkHttpFetcher(),
+    )
+
+    @Provides
+    @Singleton
     fun provideCoverProcessor(@ApplicationContext context: Context) = io.github.mario2712.dropcrate.data.tagedit.CoverProcessor(context)
 
     @Provides
