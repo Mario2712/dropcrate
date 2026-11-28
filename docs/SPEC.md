@@ -116,7 +116,7 @@ Vorbild für Bedienung und Informationsdichte, nicht Pixel-Vorlage.
 | NAV-04 | **Ordneransicht** als Baum, lokal + Dropbox über den relativen Pfad zusammengeführt. | MUST |
 | NAV-05 | **Ordner-Sortierung:** natürliche Sortierung nach Ordnername (Default; `2008_…` vor `2010_…`, `2` vor `10`). Songs im Ordner nach Disc/Track-Nr., dann Dateiname. Pro Ordner abweichend wählbar und gemerkt. | MUST |
 | NAV-05b | **Alben eines Interpreten/Album-Künstlers/Komponisten:** nach Jahr-Tag aufsteigend (Default), Fallback Albumname. | MUST |
-| NAV-06 | Globale Suche (Titel, Interpret, Album, Komponist, Genre, Sammlung, Dateiname) mit FTS-Index, Ergebnisse beim Tippen. | MUST |
+| NAV-06 | Globale Suche (Titel, Interpret, Album, Komponist, Genre, Sammlung, Dateiname) Ergebnisse beim Tippen. Umsetzung zunächst per indizierter LIKE-Suche (bei ~1.300 Songs im Millisekundenbereich); FTS nur bei Bedarf. | MUST |
 | NAV-07 | Album-Detail: Cover, Jahr, Disc-Gruppierung, Gesamtdauer. | MUST |
 | NAV-08 | Fast-Scroll mit Buchstaben-Index. | SHOULD |
 | NAV-09 | Mehrfachauswahl → abspielen, als nächstes, anhängen, zu Playlist, Tags bearbeiten, Favorit, aufs Handy laden, nur in Dropbox behalten. | MUST |
