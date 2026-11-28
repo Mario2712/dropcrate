@@ -50,7 +50,18 @@ jobs:
           DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
           DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
           DROPBOX_APP_KEY_DEBUG: ${{ secrets.DROPBOX_APP_KEY_DEBUG }}
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest lintDebug assembleDebug 2>&1 | tee build.log
+
+      # Fehler kompakt als Annotationen ausgeben (über die Checks-API lesbar)
+      - name: Fehler zusammenfassen
+        if: failure()
+        run: |
+          grep -E "^e: |FAILED|> .*Exception|Error: |: Error:|What went wrong|Could not" build.log \
+            | grep -v "^> Task.*UP-TO-DATE" | head -40 | while IFS= read -r line; do
+              echo "::error::${line:0:400}"
+            done || true
 
       - name: Debug-APK hochladen
         uses: actions/upload-artifact@v4
