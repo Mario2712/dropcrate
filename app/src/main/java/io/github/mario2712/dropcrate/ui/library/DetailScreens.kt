@@ -1,0 +1,160 @@
+package io.github.mario2712.dropcrate.ui.library
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.mario2712.dropcrate.data.db.AlbumRow
+import io.github.mario2712.dropcrate.data.db.PersonRole
+import io.github.mario2712.dropcrate.data.db.SongRow
+
+@Composable
+fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActions) {
+    val songs by remember(dest.albumId) { vm.songsOfAlbum(dest.albumId) }.collectAsStateWithLifecycle(emptyList())
+    val album = vm.albums.collectAsStateWithLifecycle().value.firstOrNull { it.albumId == dest.albumId }
+    val totalMs = songs.sumOf { it.durationMs }
+    val multiDisc = songs.mapNotNull { it.discNo }.distinct().size > 1
+    Column(Modifier.fillMaxSize()) {
+        DetailHeader(dest.title, onBack = actions.back)
+        LazyColumn(Modifier.fillMaxSize()) {
+            item {
+                Row(Modifier.fillMaxWidth().padding(16.dp)) {
+                    CoverImage(vm.coverFile(album?.coverKey), size = 140.dp)
+                    Spacer(Modifier.width(16.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(dest.title, style = MaterialTheme.typography.titleMedium)
+                        album?.albumArtistDisplay?.takeIf { it.isNotEmpty() }?.let {
+                            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(
+                            listOfNotNull(album?.year?.toString(), songCountLabel(songs.size), formatDuration(totalMs)).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            var lastDisc: Int? = null
+            songs.forEach { song ->
+                if (multiDisc && song.discNo != lastDisc) {
+                    lastDisc = song.discNo
+                    item(key = "disc-${song.discNo}") { SectionTitle("CD ${song.discNo ?: "?"}") }
+                }
+                item(key = song.songId) {
+                    SongItem(
+                        title = song.title,
+                        relativePath = song.relativePath,
+                        subtitle = song.artistDisplay.takeIf { it != album?.albumArtistDisplay },
+                        durationMs = song.durationMs,
+                        leading = song.trackNo?.toString(),
+                        onClick = { actions.onSongClick(song.songId) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PersonDetail(vm: LibraryViewModel, dest: LibDest.Person, actions: LibraryActions) {
+    val albums by remember(dest) { vm.albumsOfPerson(dest.personId, dest.role) }.collectAsStateWithLifecycle(emptyList())
+    val songs by remember(dest) { vm.songsOfPerson(dest.personId, dest.role) }.collectAsStateWithLifecycle(emptyList())
+    val roleLabel = when (dest.role) {
+        PersonRole.ARTIST -> "Interpret"
+        PersonRole.ALBUM_ARTIST -> "Album-Künstler"
+        PersonRole.COMPOSER -> "Komponist"
+        PersonRole.LYRICIST -> "Songtexter"
+    }
+    AlbumsAndSongs(vm, dest.name, "$roleLabel · ${songCountLabel(songs.size)}", chronological(albums), songs, actions)
+}
+
+@Composable
+fun GenreDetail(vm: LibraryViewModel, dest: LibDest.Genre, actions: LibraryActions) {
+    val songs by remember(dest.genreId) { vm.songsOfGenre(dest.genreId) }.collectAsStateWithLifecycle(emptyList())
+    Column(Modifier.fillMaxSize()) {
+        DetailHeader(dest.name, subtitle = "Genre · ${songCountLabel(songs.size)}", onBack = actions.back)
+        SongList(vm, songs, actions)
+    }
+}
+
+@Composable
+fun CollectionDetail(vm: LibraryViewModel, dest: LibDest.Collection, actions: LibraryActions) {
+    val albums by remember(dest.collectionId) { vm.albumsOfCollection(dest.collectionId) }.collectAsStateWithLifecycle(emptyList())
+    val songs by remember(dest.collectionId) { vm.songsOfCollection(dest.collectionId) }.collectAsStateWithLifecycle(emptyList())
+    AlbumsAndSongs(vm, dest.name, "Sammlung · ${songCountLabel(songs.size)}", chronological(albums), songs, actions)
+}
+
+/** Kopf mit chronologischer Album-Leiste und darunter alle Titel. */
+@Composable
+private fun AlbumsAndSongs(
+    vm: LibraryViewModel,
+    title: String,
+    subtitle: String,
+    albums: List<AlbumRow>,
+    songs: List<SongRow>,
+    actions: LibraryActions,
+) {
+    Column(Modifier.fillMaxSize()) {
+        DetailHeader(title, subtitle = subtitle, onBack = actions.back)
+        LazyColumn(Modifier.fillMaxSize()) {
+            if (albums.isNotEmpty()) {
+                item { SectionTitle("Alben") }
+                item {
+                    LazyRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                        items(albums, key = { it.albumId }) { album ->
+                            Column(Modifier.width(140.dp)) {
+                                AlbumTile(
+                                    title = album.title,
+                                    subtitle = album.year?.toString() ?: "",
+                                    cover = vm.coverFile(album.coverKey),
+                                    onClick = { actions.navigate(LibDest.Album(album.albumId, album.title)) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item { SectionTitle("Titel") }
+            items(songs, key = { it.songId }) { song -> SongRowItem(vm, song, actions) }
+        }
+    }
+}
+
+@Composable
+private fun SongList(vm: LibraryViewModel, songs: List<SongRow>, actions: LibraryActions) {
+    if (songs.isEmpty()) {
+        EmptyHint("Keine Titel.")
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        items(songs, key = { it.songId }) { song -> SongRowItem(vm, song, actions) }
+    }
+}
+
+@Composable
+private fun SongRowItem(vm: LibraryViewModel, song: SongRow, actions: LibraryActions) {
+    SongItem(
+        title = song.title,
+        relativePath = song.relativePath,
+        subtitle = listOfNotNull(song.artistDisplay, song.albumTitle).joinToString(" · "),
+        durationMs = song.durationMs,
+        cover = vm.coverFile(song.coverKey),
+        showCover = true,
+        onClick = { actions.onSongClick(song.songId) },
+    )
+}

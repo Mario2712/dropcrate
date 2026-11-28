@@ -1,0 +1,184 @@
+package io.github.mario2712.dropcrate.ui.library
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.mario2712.dropcrate.data.db.AlbumRow
+import io.github.mario2712.dropcrate.data.db.PersonRole
+import io.github.mario2712.dropcrate.data.library.FolderTree
+import io.github.mario2712.dropcrate.util.NaturalOrderComparator
+
+// ---------- Ordner ----------
+
+@Composable
+fun FoldersTab(vm: LibraryViewModel, path: String, actions: LibraryActions) {
+    val all by vm.folderSongs.collectAsStateWithLifecycle()
+    val listing = remember(all, path) { FolderTree.listing(all, path) }
+    var query by rememberSaveable(path) { mutableStateOf("") }
+    Column(Modifier.fillMaxSize()) {
+        if (path.isNotEmpty()) {
+            DetailHeader(FolderTree.displayName(path), subtitle = path, onBack = actions.back)
+        }
+        FilterBar<Unit>(query, { query = it }, placeholder = "Ordner durchsuchen …")
+        val folders = listing.folders.filterBy(query) { it.name }
+        val songs = listing.songs.filterBy(query) { (it.title ?: FolderTree.fileName(it.relativePath)) + " " + it.artistDisplay.orEmpty() }
+        if (folders.isEmpty() && songs.isEmpty()) {
+            EmptyHint(if (all.isEmpty()) "Noch keine Musik gefunden." else "Keine Treffer.")
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(folders, key = { "f:" + it.path }) { folder ->
+                    NamedItem(folder.name, songCountLabel(folder.songCount), Icons.Filled.Folder) {
+                        actions.navigate(LibDest.Folder(folder.path))
+                    }
+                }
+                items(songs, key = { "s:" + it.relativePath }) { song ->
+                    SongItem(
+                        title = song.title,
+                        relativePath = song.relativePath,
+                        subtitle = song.artistDisplay,
+                        durationMs = song.durationMs,
+                        leading = song.trackNo?.toString(),
+                        onClick = { actions.onSongClick(song.songId) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---------- Alben ----------
+
+enum class AlbumSort(val label: String) { TITLE("Titel"), ARTIST("Album-Künstler"), YEAR("Jahr") }
+
+fun sortAlbums(albums: List<AlbumRow>, sort: AlbumSort): List<AlbumRow> = when (sort) {
+    AlbumSort.TITLE -> albums.sortedWith(compareBy(NaturalOrderComparator) { it.title })
+    AlbumSort.ARTIST -> albums.sortedWith(
+        compareBy<AlbumRow, String>(NaturalOrderComparator) { it.albumArtistDisplay }.thenBy { it.year ?: Int.MAX_VALUE }.thenBy { it.title },
+    )
+    AlbumSort.YEAR -> albums.sortedWith(compareBy<AlbumRow> { it.year ?: Int.MAX_VALUE }.thenBy { it.title.lowercase() })
+}
+
+/** Alben chronologisch (NAV-05b): nach Jahr, ohne Jahr ans Ende, dann Titel. */
+fun chronological(albums: List<AlbumRow>) = sortAlbums(albums, AlbumSort.YEAR)
+
+@Composable
+fun AlbumsTab(vm: LibraryViewModel, actions: LibraryActions) {
+    val albums by vm.albums.collectAsStateWithLifecycle()
+    var query by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf(AlbumSort.TITLE) }
+    Column(Modifier.fillMaxSize()) {
+        FilterBar(query, { query = it }, "Alben durchsuchen …", AlbumSort.entries.map { it to it.label }, sort, { sort = it })
+        val shown = remember(albums, query, sort) { sortAlbums(albums.filterBy(query) { it.title + " " + it.albumArtistDisplay }, sort) }
+        AlbumGrid(vm, shown, actions, emptyText = if (albums.isEmpty()) "Noch keine Alben." else "Keine Treffer.")
+    }
+}
+
+@Composable
+fun AlbumGrid(vm: LibraryViewModel, albums: List<AlbumRow>, actions: LibraryActions, emptyText: String = "Keine Alben.") {
+    if (albums.isEmpty()) {
+        EmptyHint(emptyText)
+        return
+    }
+    LazyVerticalGrid(columns = GridCells.Adaptive(150.dp), modifier = Modifier.fillMaxSize()) {
+        items(albums, key = { it.albumId }) { album ->
+            AlbumTile(
+                title = album.title,
+                subtitle = listOfNotNull(album.albumArtistDisplay.ifEmpty { null }, album.year?.toString()).joinToString(" · "),
+                cover = vm.coverFile(album.coverKey),
+                onClick = { actions.navigate(LibDest.Album(album.albumId, album.title)) },
+            )
+        }
+    }
+}
+
+// ---------- Interpreten ----------
+
+enum class NamedSort(val label: String) { NAME("Name"), COUNT("Anzahl Titel") }
+
+private val ROLE_CHIPS = listOf(
+    PersonRole.ARTIST to "Interpreten",
+    PersonRole.ALBUM_ARTIST to "Album-Künstler",
+    PersonRole.COMPOSER to "Komponisten",
+)
+
+@Composable
+fun ArtistsTab(vm: LibraryViewModel, actions: LibraryActions) {
+    var role by rememberSaveable { mutableStateOf(PersonRole.ALBUM_ARTIST) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf(NamedSort.NAME) }
+    val persons by remember(role) { vm.persons(role) }.collectAsStateWithLifecycle(emptyList())
+    Column(Modifier.fillMaxSize()) {
+        ChipRow(ROLE_CHIPS, role) { role = it }
+        val label = ROLE_CHIPS.first { it.first == role }.second
+        FilterBar(query, { query = it }, "$label durchsuchen …", NamedSort.entries.map { it to it.label }, sort, { sort = it })
+        val shown = remember(persons, query, sort) {
+            val f = persons.filterBy(query) { it.name }
+            if (sort == NamedSort.COUNT) f.sortedByDescending { it.songCount } else f
+        }
+        if (shown.isEmpty()) {
+            EmptyHint(if (persons.isEmpty()) "Keine Einträge." else "Keine Treffer.")
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(shown, key = { it.id }) { p ->
+                    NamedItem(p.name, songCountLabel(p.songCount)) { actions.navigate(LibDest.Person(p.id, p.name, role)) }
+                }
+            }
+        }
+    }
+}
+
+// ---------- Genres & Sammlungen ----------
+
+enum class GenreMode(val label: String) { GENRES("Genres"), COLLECTIONS("Sammlungen") }
+
+@Composable
+fun GenresTab(vm: LibraryViewModel, actions: LibraryActions) {
+    var mode by rememberSaveable { mutableStateOf(GenreMode.GENRES) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf(NamedSort.NAME) }
+    val genres by vm.genres.collectAsStateWithLifecycle()
+    val collections by vm.collections.collectAsStateWithLifecycle()
+    val source = if (mode == GenreMode.GENRES) genres else collections
+    Column(Modifier.fillMaxSize()) {
+        ChipRow(GenreMode.entries.map { it to it.label }, mode) { mode = it }
+        FilterBar(query, { query = it }, "${mode.label} durchsuchen …", NamedSort.entries.map { it to it.label }, sort, { sort = it })
+        val shown = remember(source, query, sort) {
+            val f = source.filterBy(query) { it.name }
+            if (sort == NamedSort.COUNT) f.sortedByDescending { it.songCount } else f
+        }
+        if (shown.isEmpty()) {
+            EmptyHint(
+                when {
+                    source.isNotEmpty() -> "Keine Treffer."
+                    mode == GenreMode.COLLECTIONS -> "Noch keine Sammlungen. Sammlungen werden im Tag \"Grouping\" gespeichert."
+                    else -> "Keine Genres."
+                },
+            )
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(shown, key = { it.id }) { g ->
+                    NamedItem(g.name, songCountLabel(g.songCount)) {
+                        actions.navigate(
+                            if (mode == GenreMode.GENRES) LibDest.Genre(g.id, g.name) else LibDest.Collection(g.id, g.name),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

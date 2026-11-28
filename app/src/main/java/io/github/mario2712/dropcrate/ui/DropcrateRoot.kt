@@ -26,46 +26,126 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import android.os.Environment
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.mario2712.dropcrate.data.library.ScanState
+import io.github.mario2712.dropcrate.ui.library.AlbumDetail
+import io.github.mario2712.dropcrate.ui.library.AlbumsTab
+import io.github.mario2712.dropcrate.ui.library.ArtistsTab
+import io.github.mario2712.dropcrate.ui.library.CollectionDetail
+import io.github.mario2712.dropcrate.ui.library.FoldersTab
+import io.github.mario2712.dropcrate.ui.library.GenreDetail
+import io.github.mario2712.dropcrate.ui.library.GenresTab
+import io.github.mario2712.dropcrate.ui.library.LibDest
+import io.github.mario2712.dropcrate.ui.library.LibraryActions
+import io.github.mario2712.dropcrate.ui.library.LibraryViewModel
+import io.github.mario2712.dropcrate.ui.library.PersonDetail
+import io.github.mario2712.dropcrate.ui.library.StatusBanner
 import io.github.mario2712.dropcrate.ui.navigation.MainTab
 import io.github.mario2712.dropcrate.ui.screens.MoreScreen
 import io.github.mario2712.dropcrate.ui.screens.PlaceholderScreen
-import io.github.mario2712.dropcrate.ui.theme.DropcrateTheme
 import kotlinx.coroutines.launch
 
 /** Hauptgerüst: swipebare Tabs (HorizontalPager) + untere Icon-Leiste mit Indikator über dem aktiven Tab. */
 @Composable
-fun DropcrateRoot() {
+fun DropcrateRoot(vm: LibraryViewModel) {
     val tabs = MainTab.entries
     val pagerState = rememberPagerState(initialPage = MainTab.Folders.ordinal) { tabs.size }
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val scanState by vm.scanState.collectAsStateWithLifecycle()
+
+    // Zurück-Stapel je Tab
+    val stacks = remember { mutableStateMapOf<MainTab, List<LibDest>>() }
+    fun stackOf(tab: MainTab): List<LibDest> = stacks[tab] ?: listOf(if (tab == MainTab.Folders) LibDest.Folder("") else LibDest.Root)
+    val currentTab = tabs[pagerState.currentPage]
+
+    // Berechtigung bei jedem Zurückkehren in die App prüfen; sobald erteilt, scannen.
+    var hasPermission by remember { mutableStateOf(Environment.isExternalStorageManager()) }
+    val latestScanState by rememberUpdatedState(scanState)
+    LifecycleResumeEffect(Unit) {
+        val granted = Environment.isExternalStorageManager()
+        val state = latestScanState
+        if (granted && (!hasPermission || state is ScanState.Idle || state is ScanState.PermissionMissing)) vm.scan()
+        hasPermission = granted
+        onPauseOrDispose { }
+    }
+
+    BackHandler(enabled = stackOf(currentTab).size > 1) {
+        stacks[currentTab] = stackOf(currentTab).dropLast(1)
+    }
+
+    fun actionsFor(tab: MainTab) = LibraryActions(
+        navigate = { dest -> stacks[tab] = stackOf(tab) + dest },
+        back = { if (stackOf(tab).size > 1) stacks[tab] = stackOf(tab).dropLast(1) },
+        onSongClick = { scope.launch { snackbar.showSnackbar("Wiedergabe folgt in Phase M2.") } },
+    )
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             BottomTabBar(
                 tabs = tabs,
                 selectedIndex = pagerState.currentPage,
-                onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+                onSelect = { index ->
+                    val tab = tabs[index]
+                    if (index == pagerState.currentPage) {
+                        stacks.remove(tab) // erneutes Antippen: zurück zur Tab-Wurzel
+                    } else {
+                        scope.launch { pagerState.animateScrollToPage(index) }
+                    }
+                },
             )
         },
     ) { innerPadding ->
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier
+        Column(
+            Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .statusBarsPadding(),
-            beyondViewportPageCount = 1,
-        ) { page ->
-            when (val tab = tabs[page]) {
-                MainTab.More -> MoreScreen()
-                else -> PlaceholderScreen(tab)
+        ) {
+            if (currentTab in LIBRARY_TABS) {
+                StatusBanner(scanState, hasPermission, onOpenSettings = { scope.launch { pagerState.animateScrollToPage(MainTab.More.ordinal) } })
+            }
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                beyondViewportPageCount = 1,
+            ) { page ->
+                val tab = tabs[page]
+                val actions = actionsFor(tab)
+                when (val dest = stackOf(tab).last()) {
+                    is LibDest.Folder -> FoldersTab(vm, dest.path, actions)
+                    is LibDest.Album -> AlbumDetail(vm, dest, actions)
+                    is LibDest.Person -> PersonDetail(vm, dest, actions)
+                    is LibDest.Genre -> GenreDetail(vm, dest, actions)
+                    is LibDest.Collection -> CollectionDetail(vm, dest, actions)
+                    LibDest.Root -> when (tab) {
+                        MainTab.Albums -> AlbumsTab(vm, actions)
+                        MainTab.Artists -> ArtistsTab(vm, actions)
+                        MainTab.Genres -> GenresTab(vm, actions)
+                        MainTab.More -> MoreScreen(vm)
+                        else -> PlaceholderScreen(tab)
+                    }
+                }
             }
         }
     }
 }
+
+private val LIBRARY_TABS = setOf(MainTab.Folders, MainTab.Albums, MainTab.Artists, MainTab.Genres, MainTab.Playlists)
 
 @Composable
 private fun BottomTabBar(
@@ -123,10 +203,4 @@ private fun BottomTabBar(
             }
         }
     }
-}
-
-@Preview(showBackground = true, backgroundColor = 0xFF000000)
-@Composable
-private fun DropcrateRootPreview() {
-    DropcrateTheme { DropcrateRoot() }
 }

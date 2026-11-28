@@ -35,10 +35,16 @@ data class NamedCountRow(
     val songCount: Int,
 )
 
-/** Leichtgewichtige Datei-Zeile für den Ordnerbaum. */
-data class FolderFileRow(
+/** Datei mit Song-Infos für die Ordneransicht. */
+data class FolderSongRow(
     val songId: String,
     val relativePath: String,
+    val title: String?,
+    val artistDisplay: String?,
+    val trackNo: Int?,
+    val discNo: Int?,
+    val durationMs: Long,
+    val coverKey: String?,
 )
 
 /** Lesende Abfragen für die Bibliotheks-Tabs. Es werden nur Songs mit vorhandener Datei gezeigt. */
@@ -48,8 +54,14 @@ interface BrowseDao {
     @Query("SELECT COUNT(*) FROM song WHERE EXISTS (SELECT 1 FROM song_file f WHERE f.songId = song.songId AND f.status = 'OK')")
     fun observeAvailableSongCount(): Flow<Int>
 
-    @Query("SELECT songId, relativePath FROM song_file WHERE status = 'OK' AND songId IS NOT NULL AND source = :source")
-    fun observeFolderFiles(source: FileSource): Flow<List<FolderFileRow>>
+    @Query(
+        """
+        SELECT s.songId, f.relativePath, s.title, s.artistDisplay, s.trackNo, s.discNo, s.durationMs, s.coverKey
+        FROM song_file f JOIN song s ON s.songId = f.songId
+        WHERE f.status = 'OK' AND f.source = :source
+        """,
+    )
+    fun observeFolderSongs(source: FileSource): Flow<List<FolderSongRow>>
 
     @Query(
         """

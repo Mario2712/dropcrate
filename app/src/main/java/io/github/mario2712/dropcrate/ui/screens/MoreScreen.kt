@@ -1,23 +1,55 @@
 package io.github.mario2712.dropcrate.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mario2712.dropcrate.BuildConfig
+import io.github.mario2712.dropcrate.data.library.LibrarySettings
+import io.github.mario2712.dropcrate.data.library.ScanState
+import io.github.mario2712.dropcrate.ui.library.LibraryViewModel
+import java.text.DateFormat
+import java.util.Date
 
-/** „Mehr“-Tab. Vorerst nur App-Info, damit Debug- und Release-Build eindeutig erkennbar sind. */
+/** „Mehr“-Tab: Bibliothek (Ordner, Scan, Trennzeichen, Ausnahmen) und App-Info. */
 @Composable
-fun MoreScreen() {
+fun MoreScreen(vm: LibraryViewModel) {
+    val scanState by vm.scanState.collectAsStateWithLifecycle()
+    val songCount by vm.songCount.collectAsStateWithLifecycle()
+    val localRoot by vm.localRoot.collectAsStateWithLifecycle()
+    val separators by vm.separators.collectAsStateWithLifecycle()
+    val exceptions by vm.exceptions.collectAsStateWithLifecycle()
+
+    var editRoot by rememberSaveable { mutableStateOf(false) }
+    var editSeparators by rememberSaveable { mutableStateOf(false) }
+    var newException by rememberSaveable { mutableStateOf("") }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -25,29 +57,124 @@ fun MoreScreen() {
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
         Text("Mehr", style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(16.dp))
+
+        Section("Bibliothek")
+        InfoRow("Titel in der Bibliothek", songCount.toString())
+        InfoRow("Lokaler Musikordner", localRoot, onClick = { editRoot = true })
+        InfoRow("Status", scanStateText(scanState))
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = vm::scan, enabled = scanState !is ScanState.Running) { Text("Jetzt scannen") }
+
+        Section("Trennzeichen für Mehrfachwerte")
         Text(
-            "Einstellungen, Export/Import und Bibliotheksverwaltung folgen in späteren Phasen.",
-            style = MaterialTheme.typography.bodyMedium,
+            "Gilt für Interpret, Album-Künstler, Komponist, Songtexter, Genre und Sammlung – nicht für Titel und Album.",
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(24.dp))
-        Text("Über diese App", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(8.dp))
+        InfoRow("Trennzeichen", LibrarySettings.formatForUser(separators), onClick = { editSeparators = true })
+
+        Section("Ausnahmen (werden nie getrennt)")
+        if (exceptions.isEmpty()) {
+            Text("Keine Ausnahmen, z. B. \"AC/DC\" oder \"Simon & Garfunkel\".", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        exceptions.forEach { value ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text(value, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                IconButton(onClick = { vm.removeException(value) }) { Icon(Icons.Filled.Close, contentDescription = "Entfernen") }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = newException,
+                onValueChange = { newException = it },
+                label = { Text("Neue Ausnahme") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { vm.addException(newException); newException = "" }, enabled = newException.isNotBlank()) {
+                Text("Hinzufügen")
+            }
+        }
+
+        Section("Über diese App")
         InfoRow("Version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         InfoRow("Variante", if (BuildConfig.DEBUG) "Debug" else "Release")
         InfoRow("Paket", BuildConfig.APPLICATION_ID)
-        InfoRow("Lokaler Musikordner (Standard)", BuildConfig.DEFAULT_LOCAL_ROOT)
         InfoRow("Dropbox-Ordner (Standard)", BuildConfig.DEFAULT_DROPBOX_ROOT)
         InfoRow("Dropbox-App-Key", if (BuildConfig.DROPBOX_APP_KEY.isBlank()) "nicht konfiguriert" else "konfiguriert")
     }
+
+    if (editRoot) {
+        TextInputDialog(
+            title = "Lokaler Musikordner",
+            initial = localRoot,
+            hint = "Vollständiger Pfad, z. B. /storage/emulated/0/Musik",
+            onDismiss = { editRoot = false },
+            onConfirm = { vm.setLocalRoot(it); editRoot = false },
+        )
+    }
+    if (editSeparators) {
+        TextInputDialog(
+            title = "Trennzeichen",
+            initial = LibrarySettings.formatForUser(separators),
+            hint = "Durch Leerzeichen getrennt, z. B. , ; / | & ft. feat.",
+            onDismiss = { editSeparators = false },
+            onConfirm = { vm.setSeparators(it); editSeparators = false },
+        )
+    }
+}
+
+fun scanStateText(state: ScanState): String = when (state) {
+    ScanState.Idle -> "Bereit"
+    is ScanState.Running -> if (state.total == 0) "Suche Dateien …" else "Scanne ${state.done} / ${state.total}"
+    is ScanState.Finished -> {
+        val r = state.result
+        val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(state.finishedAt))
+        buildString {
+            append("Zuletzt gescannt um $time: ${r.total} Dateien")
+            if (r.added > 0) append(", ${r.added} neu")
+            if (r.updated > 0) append(", ${r.updated} geändert")
+            if (r.missing > 0) append(", ${r.missing} fehlen")
+            if (r.moved > 0) append(", ${r.moved} verschoben")
+            if (r.failed > 0) append(", ${r.failed} nicht lesbar")
+        }
+    }
+    is ScanState.Failed -> "Fehler: ${state.message}"
+    ScanState.PermissionMissing -> "Berechtigung „Zugriff auf alle Dateien“ fehlt"
+    is ScanState.RootMissing -> "Ordner nicht gefunden: ${state.path}"
 }
 
 @Composable
-private fun InfoRow(label: String, value: String) {
-    Column(Modifier.padding(vertical = 8.dp)) {
+private fun Section(title: String) {
+    Spacer(Modifier.height(24.dp))
+    Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+    Spacer(Modifier.height(4.dp))
+}
+
+@Composable
+private fun InfoRow(label: String, value: String, onClick: (() -> Unit)? = null) {
+    val m = if (onClick != null) Modifier.fillMaxWidth().clickable(onClick = onClick) else Modifier.fillMaxWidth()
+    Column(m.padding(vertical = 8.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyLarge)
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 0.5.dp)
+}
+
+@Composable
+private fun TextInputDialog(title: String, initial: String, hint: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var text by rememberSaveable { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(text) }) { Text("Speichern") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
 }
