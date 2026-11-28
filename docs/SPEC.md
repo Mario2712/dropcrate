@@ -405,7 +405,7 @@ Arbeitet auf `SongFile.relative_path` (virtueller Baum aus beiden Quellen), alle
 | Wiedergabe | Media3 `ExoPlayer` + `MediaSessionService` + `MediaSession` |
 | Cache | Media3 `SimpleCache` + `LeastRecentlyUsedCacheEvictor` + `CacheDataSource`, eigener `CacheKeyFactory` |
 | DB | Room + FTS4, Paging 3 |
-| Tags | TagLib via JNI (fertiges Android-Binding, z. B. `Kyant0/taglib`, sonst eigener NDK-Build) |
+| Tags | **Eigene ID3-Implementierung in Kotlin** (ID3v1, v2.2–v2.4 lesen; v2.4 schreiben ab M5). Statt TagLib, weil nur MP3 benötigt wird: kein NDK, vollständig unit-testbar, arbeitet direkt auf Byte-Bereichen (ideal für Dropbox-Range-Requests). |
 | Dropbox | Dropbox Java SDK (Auth, Metadaten, Upload) + OkHttp (Range-Requests) |
 | Online-Suche | OkHttp + kotlinx.serialization (iTunes, Cover Art Archive, LRCLIB) |
 | DI | Hilt |
@@ -434,7 +434,7 @@ io.github.mario2712.dropcrate
 │   ├── repo/    Library-, Queue-, Playlist-, UserState-, TagEdit-, Backup-Repository
 │   ├── local/   LocalScanner, FileOps (Download/Delete/Hash)
 │   ├── dropbox/ Auth, Indexer, RangeReader, Uploader, Outbox
-│   ├── tags/    TagLib-Wrapper, MultiValueSplitter, Fingerprint
+│   ├── tags/    ID3-Reader/-Writer, MP3-Analyse, MultiValueSplitter, Fingerprint
 │   ├── lookup/  Cover-/Lyrics-Provider
 │   └── network/ NetworkStateMonitor, NetworkPolicyEvaluator
 └── work/        Worker (Scan, Sync, Outbox, Download, Backup, QueueCleanup)
