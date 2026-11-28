@@ -10,6 +10,7 @@ import io.github.mario2712.dropcrate.data.tagedit.SaveResult
 import io.github.mario2712.dropcrate.data.tagedit.TagEditRepository
 import io.github.mario2712.dropcrate.data.tags.CoverChange
 import io.github.mario2712.dropcrate.data.tags.TagField
+import io.github.mario2712.dropcrate.playback.PlayerController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +40,7 @@ data class TagEditorState(
 class TagEditorViewModel @Inject constructor(
     private val repo: TagEditRepository,
     private val covers: CoverProcessor,
+    private val player: PlayerController,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(TagEditorState())
@@ -91,6 +93,7 @@ class TagEditorViewModel @Inject constructor(
         viewModelScope.launch {
             val result = runCatching { repo.save(session, s.edited, s.coverChange) }
                 .getOrElse { SaveResult(0, listOf(it.message ?: "Fehler")) }
+            player.refreshMetadata(result.songIds)
             if (result.failed.isEmpty()) {
                 close()
             } else {
@@ -101,6 +104,10 @@ class TagEditorViewModel @Inject constructor(
     }
 
     fun genreToCollection(genreId: Long, name: String, onDone: (SaveResult) -> Unit) {
-        viewModelScope.launch { onDone(repo.genreToCollection(genreId, name)) }
+        viewModelScope.launch {
+            val result = repo.genreToCollection(genreId, name)
+            player.refreshMetadata(result.songIds)
+            onDone(result)
+        }
     }
 }

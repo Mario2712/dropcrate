@@ -28,7 +28,8 @@ data class EditSession(
     val isBatch: Boolean get() = files.size > 1
 }
 
-data class SaveResult(val saved: Int, val failed: List<String>)
+/** [songIds] = erfolgreich geschriebene Songs (z. B. um laufende Wiedergabe-Metadaten zu aktualisieren). */
+data class SaveResult(val saved: Int, val failed: List<String>, val songIds: List<String> = emptyList())
 
 class TagEditRepository(
     private val browse: BrowseDao,
@@ -60,16 +61,17 @@ class TagEditRepository(
         withContext(Dispatchers.IO) {
             val splitter = scanner.splitter()
             val fields = TagEditModel.changes(session.values, edited, splitter)
-            var saved = 0
+            val saved = mutableListOf<String>()
             val failed = mutableListOf<String>()
             for ((songId, file) in session.files) {
                 val changes = TagChanges(fields, cover, dropcrateId = songId)
                 runCatching { Mp3TagWriter.write(file, changes) }
-                    .onSuccess { saved++ }
+                    .onSuccess { saved += songId }
                     .onFailure { failed += "${file.name}: ${it.message}" }
             }
-            scanner.scanLocal()
-            SaveResult(saved, failed)
+            // Auf den Scan warten, damit die Datenbank die neuen Tags kennt, bevor die Wiedergabe aktualisiert wird.
+            scanner.scanLocal()?.join()
+            SaveResult(saved.size, failed, saved)
         }
 
     /** Verschiebt ein Genre bei allen betroffenen Songs in die Sammlungen (COL-03). */
@@ -78,7 +80,7 @@ class TagEditRepository(
         val splitter = scanner.splitter()
         val songIds = browse.songIdsOfGenre(genreId)
         val rows = songIds.chunked(500).flatMap { browse.playable(it) }.associateBy { it.songId }
-        var saved = 0
+        val saved = mutableListOf<String>()
         val failed = mutableListOf<String>()
         for (songId in songIds) {
             val row = rows[songId]
@@ -90,10 +92,10 @@ class TagEditRepository(
             )
             val changes = TagChanges(mapOf(TagField.GENRE to genres, TagField.GROUPING to collections), dropcrateId = songId)
             runCatching { Mp3TagWriter.write(file, changes) }
-                .onSuccess { saved++ }
+                .onSuccess { saved += songId }
                 .onFailure { failed += "${file.name}: ${it.message}" }
         }
-        scanner.scanLocal()
-        SaveResult(saved, failed)
+        scanner.scanLocal()?.join()
+        SaveResult(saved.size, failed, saved)
     }
 }

@@ -239,6 +239,25 @@ class PlayerController(
         }
     }
 
+    /**
+     * Lädt die Metadaten (Titel, Interpret, Album, Cover) der angegebenen Songs in der laufenden Queue neu,
+     * z. B. nach dem Bearbeiten der Tags. Die Wiedergabe wird dabei nicht unterbrochen.
+     */
+    fun refreshMetadata(songIds: Collection<String>) {
+        if (songIds.isEmpty()) return
+        val wanted = songIds.toSet()
+        scope.launch {
+            val c = controller ?: return@launch
+            val targets = currentIds(c).withIndex().filter { it.value.songId in wanted }
+            if (targets.isEmpty()) return@launch
+            val rebuilt = items.build(targets.map { it.value }).associateBy { it.mediaId }
+            for ((index, id) in targets) {
+                val item = rebuilt[id.encode()] ?: continue
+                if (index < c.mediaItemCount && c.getMediaItemAt(index).mediaId == item.mediaId) c.replaceMediaItem(index, item)
+            }
+        }
+    }
+
     // ---------- Warteschlangen verwalten (QUE-08) ----------
 
     fun renameQueue(queueId: Long, name: String) {
