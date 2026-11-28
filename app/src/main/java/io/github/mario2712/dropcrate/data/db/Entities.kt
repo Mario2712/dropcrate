@@ -1,0 +1,247 @@
+package io.github.mario2712.dropcrate.data.db
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+// Datenmodell laut Spezifikation Kap. 4 und 5.6.
+// Kernidee: Song = logische Identität (trägt Benutzerdaten), SongFile = physische Datei (lokal/Dropbox).
+// Songs werden nie automatisch gelöscht, damit Favoriten/Playlists das Löschen einer Datei überleben.
+
+@Entity(
+    tableName = "album",
+    indices = [Index(value = ["title", "albumArtistDisplay"], unique = true)],
+)
+data class AlbumEntity(
+    @PrimaryKey(autoGenerate = true) val albumId: Long = 0,
+    val title: String,
+    val albumArtistDisplay: String?,
+    val year: Int?,
+    val coverKey: String?,
+)
+
+@Entity(
+    tableName = "song",
+    foreignKeys = [
+        ForeignKey(
+            entity = AlbumEntity::class,
+            parentColumns = ["albumId"],
+            childColumns = ["albumId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [
+        Index("albumId"),
+        Index("dropcrateId"),
+        Index("audioFingerprint"),
+        Index("metadataKey"),
+    ],
+)
+data class SongEntity(
+    /** Stabile UUID, wird nie neu vergeben. */
+    @PrimaryKey val songId: String,
+    /** Optional aus dem Tag TXXX:DROPCRATE_ID gelesen (Kap. 4.2, Stufe 2). */
+    val dropcrateId: String?,
+    /** SHA-1 über die Audiodaten ohne Tags (Kap. 4.2, Stufe 3). */
+    val audioFingerprint: String?,
+    /** Normalisierter Metadaten-Schlüssel als Fallback (Kap. 4.2, Stufe 4). */
+    val metadataKey: String?,
+    val title: String?,
+    val albumId: Long?,
+    val year: Int?,
+    val trackNo: Int?,
+    val trackTotal: Int?,
+    val discNo: Int?,
+    val discTotal: Int?,
+    val durationMs: Long,
+    val hasLyrics: Boolean,
+    val dateAdded: Long,
+    val coverKey: String?,
+)
+
+@Entity(
+    tableName = "song_file",
+    foreignKeys = [
+        ForeignKey(
+            entity = SongEntity::class,
+            parentColumns = ["songId"],
+            childColumns = ["songId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [
+        Index(value = ["source", "relativePath"], unique = true),
+        Index("songId"),
+        Index("dropboxId"),
+    ],
+)
+data class SongFileEntity(
+    @PrimaryKey(autoGenerate = true) val fileId: Long = 0,
+    val songId: String?,
+    val source: FileSource,
+    /** Pfad relativ zum jeweiligen Wurzelordner, z. B. "2012_The Avengers/01 - Arrival.mp3". */
+    val relativePath: String,
+    val dropboxId: String?,
+    val rev: String?,
+    val contentHash: String?,
+    val size: Long,
+    val mtime: Long,
+    val bitrate: Int?,
+    val sampleRate: Int?,
+    val status: FileStatus,
+    val lastSeen: Long,
+    val cacheState: CacheState = CacheState.NONE,
+)
+
+@Entity(tableName = "person", indices = [Index(value = ["name"], unique = true)])
+data class PersonEntity(
+    @PrimaryKey(autoGenerate = true) val personId: Long = 0,
+    val name: String,
+    val sortName: String?,
+)
+
+@Entity(
+    tableName = "song_person",
+    primaryKeys = ["songId", "personId", "role"],
+    foreignKeys = [
+        ForeignKey(entity = SongEntity::class, parentColumns = ["songId"], childColumns = ["songId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = PersonEntity::class, parentColumns = ["personId"], childColumns = ["personId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("personId")],
+)
+data class SongPersonCrossRef(
+    val songId: String,
+    val personId: Long,
+    val role: PersonRole,
+    /** Reihenfolge innerhalb des Tags (erster Interpret = primär). */
+    val position: Int,
+)
+
+@Entity(tableName = "genre", indices = [Index(value = ["name"], unique = true)])
+data class GenreEntity(
+    @PrimaryKey(autoGenerate = true) val genreId: Long = 0,
+    val name: String,
+)
+
+@Entity(
+    tableName = "song_genre",
+    primaryKeys = ["songId", "genreId"],
+    foreignKeys = [
+        ForeignKey(entity = SongEntity::class, parentColumns = ["songId"], childColumns = ["songId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = GenreEntity::class, parentColumns = ["genreId"], childColumns = ["genreId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("genreId")],
+)
+data class SongGenreCrossRef(
+    val songId: String,
+    val genreId: Long,
+)
+
+/** Sammlungen (Kap. 2.3b), gespeichert im Tag "Grouping" (ID3 TIT1). */
+@Entity(tableName = "collection", indices = [Index(value = ["name"], unique = true)])
+data class CollectionEntity(
+    @PrimaryKey(autoGenerate = true) val collectionId: Long = 0,
+    val name: String,
+)
+
+@Entity(
+    tableName = "song_collection",
+    primaryKeys = ["songId", "collectionId"],
+    foreignKeys = [
+        ForeignKey(entity = SongEntity::class, parentColumns = ["songId"], childColumns = ["songId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = CollectionEntity::class, parentColumns = ["collectionId"], childColumns = ["collectionId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("collectionId")],
+)
+data class SongCollectionCrossRef(
+    val songId: String,
+    val collectionId: Long,
+)
+
+@Entity(
+    tableName = "user_song_state",
+    foreignKeys = [
+        ForeignKey(entity = SongEntity::class, parentColumns = ["songId"], childColumns = ["songId"], onDelete = ForeignKey.CASCADE),
+    ],
+)
+data class UserSongStateEntity(
+    @PrimaryKey val songId: String,
+    val favorite: Boolean = false,
+    val favoritedAt: Long? = null,
+    /** Reserviert für eine spätere Sterne-Bewertung (FAV-02). */
+    val rating: Int? = null,
+    val playCount: Int = 0,
+    val skipCount: Int = 0,
+    val lastPlayed: Long? = null,
+)
+
+@Entity(tableName = "playlist")
+data class PlaylistEntity(
+    @PrimaryKey(autoGenerate = true) val playlistId: Long = 0,
+    val name: String,
+    val created: Long,
+    val updated: Long,
+)
+
+@Entity(
+    tableName = "playlist_entry",
+    primaryKeys = ["playlistId", "position"],
+    foreignKeys = [
+        ForeignKey(entity = PlaylistEntity::class, parentColumns = ["playlistId"], childColumns = ["playlistId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = SongEntity::class, parentColumns = ["songId"], childColumns = ["songId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("songId")],
+)
+data class PlaylistEntryEntity(
+    val playlistId: Long,
+    val position: Int,
+    /** Verweis auf die Song-Identität, nicht auf eine Datei (PLS-02). */
+    val songId: String,
+)
+
+@Entity(tableName = "queue")
+data class QueueEntity(
+    @PrimaryKey(autoGenerate = true) val queueId: Long = 0,
+    val name: String,
+    val sourceType: QueueSourceType,
+    /** Kennung der Quelle (z. B. Album-ID, Ordnerpfad, Playlist-ID), um bestehende Queues wiederzuverwenden. */
+    val sourceRef: String?,
+    val positionIndex: Int = 0,
+    val positionMs: Long = 0,
+    val shuffle: Boolean = false,
+    val repeatMode: RepeatMode = RepeatMode.OFF,
+    val lastPlayedAt: Long,
+    /** Reihenfolge im Warteschlangen-Dialog. */
+    val orderIdx: Int,
+)
+
+@Entity(
+    tableName = "queue_entry",
+    primaryKeys = ["queueId", "position"],
+    foreignKeys = [
+        ForeignKey(entity = QueueEntity::class, parentColumns = ["queueId"], childColumns = ["queueId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = SongEntity::class, parentColumns = ["songId"], childColumns = ["songId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("songId")],
+)
+data class QueueEntryEntity(
+    val queueId: Long,
+    val position: Int,
+    val songId: String,
+    /** Ursprüngliche Position vor dem Mischen (Unshuffle, PLY-03b). */
+    val originalPosition: Int,
+)
+
+/** Gemerkte Sortierung pro Ordner (NAV-05). */
+@Entity(tableName = "folder_sort_pref")
+data class FolderSortPrefEntity(
+    @PrimaryKey val relativePath: String,
+    val sortMode: String,
+)
+
+/** Namen, die trotz Trennzeichen nicht aufgeteilt werden, z. B. "AC/DC" (TAG-03). */
+@Entity(tableName = "split_exception")
+data class SplitExceptionEntity(
+    @PrimaryKey val value: String,
+)

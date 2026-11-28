@@ -1,0 +1,20 @@
+# Gradle / Android Studio
+.gradle/
+build/
+/local.properties
+/captures/
+.externalNativeBuild/
+.cxx/
+*.iml
+.idea/
+.kotlin/
+
+# Signing – niemals committen
+*.jks
+*.keystore
+*.b64
+keystore.properties
+
+# OS
+.DS_Store
+Thumbs.db

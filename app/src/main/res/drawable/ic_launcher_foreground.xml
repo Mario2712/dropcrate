@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kiste (Crate) mit Musiknote. Sichere Zone des adaptiven Icons: 66dp-Kreis in der Mitte. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Kistenrahmen -->
+    <path
+        android:strokeColor="@color/ic_launcher_accent"
+        android:strokeWidth="4"
+        android:strokeLineJoin="round"
+        android:pathData="M32,52 L76,52 L76,80 L32,80 Z" />
+    <!-- Latten -->
+    <path
+        android:strokeColor="@color/ic_launcher_accent"
+        android:strokeWidth="3"
+        android:pathData="M32,61.5 L76,61.5 M32,70.5 L76,70.5" />
+    <!-- Notenkopf -->
+    <path
+        android:fillColor="@color/ic_launcher_accent"
+        android:pathData="M45,42 a7,6 0 1,0 14,0 a7,6 0 1,0 -14,0 Z" />
+    <!-- Notenhals -->
+    <path
+        android:fillColor="@color/ic_launcher_accent"
+        android:pathData="M55,20 L59,20 L59,42 L55,42 Z" />
+    <!-- Fähnchen -->
+    <path
+        android:fillColor="@color/ic_launcher_accent"
+        android:pathData="M59,20 L70,25 L70,31 L59,26 Z" />
+</vector>

@@ -1,0 +1,119 @@
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+    alias(libs.plugins.room)
+}
+
+// Werte kommen aus Umgebungsvariablen (GitHub Actions) oder lokal aus keystore.properties (nicht im Repo).
+val localSecrets = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+fun secret(name: String): String? =
+    System.getenv(name)?.takeIf { it.isNotBlank() } ?: localSecrets.getProperty(name)?.takeIf { it.isNotBlank() }
+
+val releaseKeystore = secret("RELEASE_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+val debugKeystore = secret("DEBUG_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+
+android {
+    namespace = "io.github.mario2712.dropcrate"
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = "io.github.mario2712.dropcrate"
+        minSdk = 34
+        targetSdk = 37
+        versionCode = secret("VERSION_CODE")?.toIntOrNull() ?: 1
+        versionName = secret("VERSION_NAME") ?: "0.1.0-dev"
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            // Fester Debug-Schlüssel, damit Debug-Builds aus CI sich gegenseitig aktualisieren können.
+            if (debugKeystore != null) {
+                storeFile = debugKeystore
+                storePassword = secret("DEBUG_KEYSTORE_PASSWORD") ?: "android"
+                keyAlias = secret("DEBUG_KEY_ALIAS") ?: "dropcrate-debug"
+                keyPassword = secret("DEBUG_KEYSTORE_PASSWORD") ?: "android"
+            }
+        }
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = secret("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = secret("RELEASE_KEY_ALIAS")
+                keyPassword = secret("RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            buildConfigField("String", "DEFAULT_LOCAL_ROOT", "\"/storage/emulated/0/MusikDebug\"")
+            buildConfigField("String", "DEFAULT_DROPBOX_ROOT", "\"/Musik\"")
+            buildConfigField("String", "DROPBOX_APP_KEY", "\"${secret("DROPBOX_APP_KEY_DEBUG") ?: ""}\"")
+        }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
+            buildConfigField("String", "DEFAULT_LOCAL_ROOT", "\"/storage/emulated/0/Musik\"")
+            buildConfigField("String", "DEFAULT_DROPBOX_ROOT", "\"/Musik\"")
+            buildConfigField("String", "DROPBOX_APP_KEY", "\"${secret("DROPBOX_APP_KEY_RELEASE") ?: ""}\"")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+}
+
+room {
+    schemaDirectory("$projectDir/schemas")
+}
+
+dependencies {
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.kotlinx.coroutines.android)
+
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.extended)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+
+    implementation(libs.androidx.datastore.preferences)
+
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+
+    testImplementation(libs.junit)
+}
