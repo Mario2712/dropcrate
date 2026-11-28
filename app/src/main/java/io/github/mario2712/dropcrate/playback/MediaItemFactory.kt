@@ -1,5 +1,7 @@
 package io.github.mario2712.dropcrate.playback
 
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -15,6 +17,7 @@ import java.io.File
  * Baut Media3-[MediaItem]s für Queue-Einträge. Songs ohne vorhandene lokale Datei werden übersprungen
  * (Dropbox-Streaming folgt in M6).
  */
+@OptIn(markerClass = [UnstableApi::class])
 class MediaItemFactory(
     private val browse: BrowseDao,
     private val settings: LibrarySettings,

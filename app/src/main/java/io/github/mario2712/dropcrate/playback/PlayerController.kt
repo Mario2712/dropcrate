@@ -1,5 +1,7 @@
 package io.github.mario2712.dropcrate.playback
 
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import android.content.ComponentName
 import android.content.Context
 import androidx.media3.common.MediaItem
@@ -63,6 +65,7 @@ data class PlayerState(
  * App-seitige Steuerung der Wiedergabe über einen Media3-[MediaController].
  * Erstellt Queues (über [QueueRepository]) und überträgt sie an den [PlaybackService].
  */
+@OptIn(markerClass = [UnstableApi::class])
 class PlayerController(
     private val context: Context,
     private val queues: QueueRepository,

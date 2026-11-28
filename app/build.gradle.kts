@@ -18,7 +18,9 @@ fun secret(name: String): String? =
     System.getenv(name)?.takeIf { it.isNotBlank() } ?: localSecrets.getProperty(name)?.takeIf { it.isNotBlank() }
 
 val releaseKeystore = secret("RELEASE_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
-val debugKeystore = secret("DEBUG_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+// Debug: fester, bewusst öffentlicher Schlüssel im Repo (app/debug.keystore), damit Debug-Builds
+// sich ohne Secrets gegenseitig aktualisieren lassen. Optional per DEBUG_KEYSTORE_FILE überschreibbar.
+val debugKeystore = (secret("DEBUG_KEYSTORE_FILE")?.let { file(it) } ?: file("debug.keystore")).takeIf { it.exists() }
 
 android {
     namespace = "io.github.mario2712.dropcrate"
@@ -79,6 +81,12 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    lint {
+        // Alle Befunde direkt im CI-Log ausgeben
+        textReport = true
+        textOutput = file("stdout")
     }
 
     testOptions {

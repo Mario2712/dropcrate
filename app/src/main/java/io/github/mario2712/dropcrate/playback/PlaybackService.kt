@@ -1,5 +1,7 @@
 package io.github.mario2712.dropcrate.playback
 
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
@@ -30,6 +32,7 @@ import javax.inject.Inject
  * Wiedergabe-Dienst (Media3). Liefert Benachrichtigung, Sperrbildschirm- und Bluetooth-Steuerung,
  * pausiert bei getrenntem Kopfhörer und speichert Reihenfolge und Position der aktiven Queue laufend.
  */
+@OptIn(markerClass = [UnstableApi::class])
 @AndroidEntryPoint
 class PlaybackService : MediaSessionService() {
 
@@ -185,12 +188,14 @@ class PlaybackService : MediaSessionService() {
     }
 }
 
+@OptIn(markerClass = [UnstableApi::class])
 fun RepeatMode.toPlayer(): Int = when (this) {
     RepeatMode.OFF -> Player.REPEAT_MODE_OFF
     RepeatMode.QUEUE -> Player.REPEAT_MODE_ALL
     RepeatMode.SONG -> Player.REPEAT_MODE_ONE
 }
 
+@OptIn(markerClass = [UnstableApi::class])
 fun Int.toRepeatMode(): RepeatMode = when (this) {
     Player.REPEAT_MODE_ALL -> RepeatMode.QUEUE
     Player.REPEAT_MODE_ONE -> RepeatMode.SONG

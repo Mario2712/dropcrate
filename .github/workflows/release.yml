@@ -41,7 +41,7 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
           DROPBOX_APP_KEY_RELEASE: ${{ secrets.DROPBOX_APP_KEY_RELEASE }}
-        run: ./gradlew --stacktrace testReleaseUnitTest assembleRelease
+        run: ./gradlew testReleaseUnitTest assembleRelease
 
       - name: APK benennen und Prüfsumme erzeugen
         run: |

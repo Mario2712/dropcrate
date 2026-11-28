@@ -28,8 +28,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # Fester Debug-Schlüssel, falls als Secret hinterlegt (siehe docs/SIGNING.md).
-      # Ohne Secret wird ein zufälliger Debug-Schlüssel verwendet (Updates der Debug-App scheitern dann).
+      # Optional: eigener Debug-Schlüssel als Secret. Standard ist app/debug.keystore aus dem Repository.
       - name: Debug-Keystore bereitstellen
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
@@ -39,7 +38,7 @@ jobs:
             echo "DEBUG_KEYSTORE_FILE=$RUNNER_TEMP/debug.jks" >> "$GITHUB_ENV"
             echo "Fester Debug-Keystore wird verwendet."
           else
-            echo "::warning::Secret DEBUG_KEYSTORE_BASE64 fehlt – zufälliger Debug-Schlüssel."
+            echo "Kein DEBUG_KEYSTORE_BASE64 gesetzt – verwende app/debug.keystore aus dem Repository."
           fi
 
       - name: Build
@@ -48,7 +47,7 @@ jobs:
           DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
           DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
           DROPBOX_APP_KEY_DEBUG: ${{ secrets.DROPBOX_APP_KEY_DEBUG }}
-        run: ./gradlew --stacktrace testDebugUnitTest lintDebug assembleDebug
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug
 
       - name: Debug-APK hochladen
         uses: actions/upload-artifact@v4

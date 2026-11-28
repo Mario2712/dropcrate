@@ -6,9 +6,11 @@ Deshalb brauchen wir zwei feste Schlüssel (Keystores), die GitHub Actions beim 
 | Keystore | Zweck | Wie wertvoll? |
 |---|---|---|
 | `dropcrate-release.jks` | signiert die Release-App | **sehr** – geht er verloren, sind keine Updates mehr möglich (nur Deinstallieren → App-Daten weg) |
-| `dropcrate-debug.jks` | signiert die Debug-App | gering – verhindert nur, dass jeder CI-Build einen neuen Zufallsschlüssel bekommt |
+| `app/debug.keystore` | signiert die Debug-App | keiner – liegt bewusst **öffentlich im Repository**, damit Debug-Builds ohne Secrets updatefähig sind |
 
-> Die Dateien und Passwörter kommen **niemals** ins Repository (es ist öffentlich). Sie liegen nur
+> Der Release-Keystore und sein Passwort kommen **niemals** ins Repository (es ist öffentlich).
+> Der Debug-Schlüssel ist dagegen absichtlich öffentlich: Er schützt nichts Wertvolles, sorgt aber dafür,
+> dass sich jede neue Debug-APK über die vorhandene installieren lässt. Sie liegen nur
 > bei dir (Backup) und als verschlüsselte **GitHub Secrets**.
 
 ---
@@ -51,21 +53,11 @@ keytool -genkeypair -v \
 - Am Ende mit `ja`/`yes` bestätigen.
 - Wird nach einem separaten Schlüssel-Passwort gefragt: **dasselbe Passwort** verwenden (das moderne PKCS12-Format nutzt ohnehin nur eines).
 
-## 3. Debug-Keystore erzeugen
+## 3. Debug-Keystore
 
-Hier ist ein einfaches Passwort ok:
+Nichts zu tun – `app/debug.keystore` liegt bereits im Repository (Passwort `android`, Alias `dropcrate-debug`).
 
-```bash
-keytool -genkeypair -v \
-  -keystore dropcrate-debug.jks \
-  -alias dropcrate-debug \
-  -keyalg RSA -keysize 2048 \
-  -validity 10000 \
-  -storepass android -keypass android \
-  -dname "CN=Dropcrate Debug"
-```
-
-## 4. Keystores in Base64 umwandeln
+## 4. Release-Keystore in Base64 umwandeln
 
 GitHub Secrets können nur Text speichern, daher wandeln wir die Dateien in Base64-Text um.
 
@@ -80,10 +72,8 @@ base64 -w0 dropcrate-release.jks > dropcrate-release.b64   # Linux
 
 ```powershell
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("dropcrate-release.jks")) | Set-Content -NoNewline dropcrate-release.b64
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("dropcrate-debug.jks"))   | Set-Content -NoNewline dropcrate-debug.b64
 ```
 
-(Für den Debug-Keystore unter macOS/Linux entsprechend.)
 
 ## 5. GitHub Secrets anlegen
 
@@ -96,9 +86,6 @@ Im Browser: Repository **mario2712/dropcrate** → **Settings** → **Secrets an
 | `RELEASE_KEYSTORE_PASSWORD` | dein Release-Passwort |
 | `RELEASE_KEY_ALIAS` | `dropcrate` |
 | `RELEASE_KEY_PASSWORD` | dein Release-Passwort (dasselbe) |
-| `DEBUG_KEYSTORE_BASE64` | gesamter Inhalt von `dropcrate-debug.b64` |
-| `DEBUG_KEYSTORE_PASSWORD` | `android` |
-| `DEBUG_KEY_ALIAS` | `dropcrate-debug` |
 
 Tipp: Die `.b64`-Datei in einem Texteditor öffnen, alles markieren, kopieren, einfügen. Es ist eine
 einzige sehr lange Zeile.
@@ -111,7 +98,6 @@ Die Dropbox-App-Keys (`DROPBOX_APP_KEY_RELEASE`, `DROPBOX_APP_KEY_DEBUG`) kommen
    Nicht ungeschützt in die Dropbox legen.
 2. Das Passwort steht im Passwort-Manager.
 3. Die `.b64`-Dateien löschen – sie werden nicht mehr gebraucht.
-4. Den Debug-Keystore kannst du ebenfalls aufheben, er ist aber verzichtbar (notfalls neu erzeugen → Debug-App einmal neu installieren).
 
 ## 7. Prüfen (optional)
 
@@ -124,5 +110,5 @@ mit diesem Schlüssel signiert wurde.
 
 ---
 
-Sobald die Secrets angelegt sind, gib mir kurz Bescheid. Die Workflows (`ci.yml`, `release.yml`) lesen sie
-dann automatisch aus. Fehlen sie, baut `ci.yml` trotzdem, aber mit einem zufälligen Debug-Schlüssel.
+Sobald die Secrets angelegt sind, gib mir kurz Bescheid. `release.yml` liest sie automatisch aus.
+Für Debug-Builds (`ci.yml`) sind keine Secrets nötig.

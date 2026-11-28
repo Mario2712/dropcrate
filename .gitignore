@@ -12,6 +12,8 @@ build/
 # Signing – niemals committen
 *.jks
 *.keystore
+# Ausnahme: öffentlicher Debug-Schlüssel (kein Geheimnis, siehe docs/SIGNING.md)
+!app/debug.keystore
 *.b64
 keystore.properties
 
