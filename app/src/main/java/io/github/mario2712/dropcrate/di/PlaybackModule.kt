@@ -36,5 +36,6 @@ object PlaybackModule {
         queues: QueueRepository,
         items: MediaItemFactory,
         userState: UserStateDao,
-    ) = PlayerController(context, queues, items, userState)
+        settings: LibrarySettings,
+    ) = PlayerController(context, queues, items, userState, settings)
 }

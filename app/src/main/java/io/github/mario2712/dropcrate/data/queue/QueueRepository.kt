@@ -52,7 +52,7 @@ class QueueRepository(
      * - Gibt es sie, aber der Song fehlt (Inhalt hat sich geändert), wird ihr Inhalt ersetzt.
      * - Sonst wird eine neue Queue angelegt; ist das Maximum erreicht, wird die am längsten nicht gespielte entfernt.
      */
-    suspend fun open(source: QueueSource, songIds: List<String>, startIndex: Int): OpenedQueue = db.withTransaction {
+    suspend fun open(source: QueueSource, songIds: List<String>, startIndex: Int, maxQueues: Int = this.maxQueues): OpenedQueue = db.withTransaction {
         require(songIds.isNotEmpty()) { "Leere Queue" }
         val index = startIndex.coerceIn(0, songIds.lastIndex)
         val now = clock()
@@ -133,6 +133,20 @@ class QueueRepository(
     }
 
     suspend fun delete(queueId: Long) = dao.deleteQueue(queueId)
+
+    /** „Alle anderen Warteschlangen löschen“ (QUE-08). */
+    suspend fun deleteAllExcept(queueId: Long) = db.withTransaction {
+        dao.queues().filter { it.queueId != queueId }.forEach { dao.deleteQueue(it.queueId) }
+    }
+
+    /** Neue Reihenfolge im Warteschlangen-Dialog. */
+    suspend fun reorder(queueIds: List<Long>) = db.withTransaction {
+        queueIds.forEachIndexed { i, id -> dao.queue(id)?.let { dao.updateQueue(it.copy(orderIdx = i)) } }
+    }
+
+    /** Zuletzt gespielte Queue außer [excludeId]. */
+    suspend fun mostRecentExcept(excludeId: Long): QueueEntity? =
+        dao.queues().filter { it.queueId != excludeId }.maxByOrNull { it.lastPlayedAt }
 
     /** Entfernt Queues, die seit [maxAgeMs] nicht gespielt wurden – außer der aktiven (QUE-11). */
     suspend fun cleanup(maxAgeMs: Long = DEFAULT_MAX_AGE_MS): Int = db.withTransaction {

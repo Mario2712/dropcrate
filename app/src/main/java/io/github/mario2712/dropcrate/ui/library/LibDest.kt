@@ -19,4 +19,12 @@ class LibraryActions(
     val back: () -> Unit,
     /** Spielt die Liste [songIds] ab Position [index] als Queue aus [source]. */
     val onPlay: (source: QueueSource, songIds: List<String>, index: Int) -> Unit,
-)
+    /** „Als nächstes abspielen“ ([next] = true) oder „Zur Warteschlange hinzufügen“. */
+    val onAddToQueue: (songIds: List<String>, next: Boolean, label: String) -> Unit,
+) {
+    /** Kontextmenü für einen einzelnen Song (Long-Press). */
+    fun songMenu(songId: String, label: String): List<Pair<String, () -> Unit>> = listOf(
+        "Als nächstes abspielen" to { onAddToQueue(listOf(songId), true, label) },
+        "Zur Warteschlange hinzufügen" to { onAddToQueue(listOf(songId), false, label) },
+    )
+}

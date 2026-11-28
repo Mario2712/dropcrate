@@ -84,3 +84,21 @@ class QueueOrderTest {
         assertEquals("2012_The Avengers", QueueNaming.name(QueueSource(t.first { it.name == "FOLDER" }, "x", "2012_The Avengers")))
     }
 }
+
+class QueueOrderAppendTest {
+    @Test
+    fun `appended items get positions after the maximum`() {
+        val existing = listOf(QueueItemId(1, "a", 0), QueueItemId(1, "b", 5), QueueItemId(1, "c", 2))
+        assertEquals(listOf(6, 7, 8), QueueOrder.nextOriginalPositions(existing, 3))
+        assertEquals(listOf(0, 1), QueueOrder.nextOriginalPositions(emptyList(), 2))
+    }
+
+    @Test
+    fun `unshuffle after appending keeps appended items at the end`() {
+        val existing = (0 until 4).map { QueueItemId(1, "s$it", it) }
+        val shuffled = QueueOrder.shuffled(existing, 2, kotlin.random.Random(5))
+        val appended = QueueOrder.nextOriginalPositions(shuffled, 2).mapIndexed { i, p -> QueueItemId(1, "n$i", p) }
+        val restored = QueueOrder.unshuffled(shuffled + appended)
+        assertEquals(listOf("s0", "s1", "s2", "s3", "n0", "n1"), restored.map { it.songId })
+    }
+}

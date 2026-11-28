@@ -45,6 +45,10 @@ fun MoreScreen(vm: LibraryViewModel) {
     val localRoot by vm.localRoot.collectAsStateWithLifecycle()
     val separators by vm.separators.collectAsStateWithLifecycle()
     val exceptions by vm.exceptions.collectAsStateWithLifecycle()
+    val maxQueues by vm.maxQueues.collectAsStateWithLifecycle()
+    val cleanupDays by vm.queueCleanupDays.collectAsStateWithLifecycle()
+    var editMaxQueues by rememberSaveable { mutableStateOf(false) }
+    var editCleanup by rememberSaveable { mutableStateOf(false) }
 
     var editRoot by rememberSaveable { mutableStateOf(false) }
     var editSeparators by rememberSaveable { mutableStateOf(false) }
@@ -96,6 +100,14 @@ fun MoreScreen(vm: LibraryViewModel) {
             }
         }
 
+        Section("Warteschlangen")
+        InfoRow("Maximale Anzahl", maxQueues.toString(), onClick = { editMaxQueues = true })
+        InfoRow(
+            "Automatisch entfernen nach",
+            if (cleanupDays == 0) "nie" else if (cleanupDays == 1) "1 Tag ohne Wiedergabe" else "$cleanupDays Tagen ohne Wiedergabe",
+            onClick = { editCleanup = true },
+        )
+
         Section("Über diese App")
         InfoRow("Version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         InfoRow("Variante", if (BuildConfig.DEBUG) "Debug" else "Release")
@@ -111,6 +123,24 @@ fun MoreScreen(vm: LibraryViewModel) {
             hint = "Vollständiger Pfad, z. B. /storage/emulated/0/Musik",
             onDismiss = { editRoot = false },
             onConfirm = { vm.setLocalRoot(it); editRoot = false },
+        )
+    }
+    if (editMaxQueues) {
+        TextInputDialog(
+            title = "Maximale Anzahl Warteschlangen",
+            initial = maxQueues.toString(),
+            hint = "1 bis 10. Bei Überschreitung wird die am längsten nicht gespielte ersetzt.",
+            onDismiss = { editMaxQueues = false },
+            onConfirm = { vm.setMaxQueues(it); editMaxQueues = false },
+        )
+    }
+    if (editCleanup) {
+        TextInputDialog(
+            title = "Warteschlangen automatisch entfernen",
+            initial = cleanupDays.toString(),
+            hint = "Anzahl Tage ohne Wiedergabe (0 = nie). Die aktive Warteschlange bleibt immer erhalten.",
+            onDismiss = { editCleanup = false },
+            onConfirm = { vm.setQueueCleanupDays(it); editCleanup = false },
         )
     }
     if (editSeparators) {

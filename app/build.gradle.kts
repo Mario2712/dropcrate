@@ -129,6 +129,7 @@ dependencies {
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.coil.compose)
+    implementation(libs.reorderable)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.session)
 

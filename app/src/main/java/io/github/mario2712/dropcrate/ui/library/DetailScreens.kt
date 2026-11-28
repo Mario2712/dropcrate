@@ -67,6 +67,7 @@ fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActio
                         subtitle = song.artistDisplay.takeIf { it != album?.albumArtistDisplay },
                         durationMs = song.durationMs,
                         leading = song.trackNo?.toString(),
+                        menu = actions.songMenu(song.songId, song.title ?: dest.title),
                         onClick = { actions.onPlay(source, ids, index) },
                     )
                 }
@@ -144,7 +145,7 @@ private fun AlbumsAndSongs(
                 }
             }
             item { SectionTitle("Titel") }
-            itemsIndexed(songs, key = { _, s -> s.songId }) { index, song -> SongRowItem(vm, song) { actions.onPlay(source, ids, index) } }
+            itemsIndexed(songs, key = { _, s -> s.songId }) { index, song -> SongRowItem(vm, song, actions.songMenu(song.songId, song.title ?: source.label)) { actions.onPlay(source, ids, index) } }
         }
     }
 }
@@ -157,12 +158,12 @@ private fun SongList(vm: LibraryViewModel, songs: List<SongRow>, source: QueueSo
         return
     }
     LazyColumn(Modifier.fillMaxSize()) {
-        itemsIndexed(songs, key = { _, s -> s.songId }) { index, song -> SongRowItem(vm, song) { actions.onPlay(source, ids, index) } }
+        itemsIndexed(songs, key = { _, s -> s.songId }) { index, song -> SongRowItem(vm, song, actions.songMenu(song.songId, song.title ?: source.label)) { actions.onPlay(source, ids, index) } }
     }
 }
 
 @Composable
-private fun SongRowItem(vm: LibraryViewModel, song: SongRow, onClick: () -> Unit) {
+private fun SongRowItem(vm: LibraryViewModel, song: SongRow, menu: List<Pair<String, () -> Unit>>, onClick: () -> Unit) {
     SongItem(
         title = song.title,
         relativePath = song.relativePath,
@@ -170,6 +171,7 @@ private fun SongRowItem(vm: LibraryViewModel, song: SongRow, onClick: () -> Unit
         durationMs = song.durationMs,
         cover = vm.coverFile(song.coverKey),
         showCover = true,
+        menu = menu,
         onClick = onClick,
     )
 }

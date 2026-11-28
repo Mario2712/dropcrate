@@ -6,6 +6,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mario2712.dropcrate.data.db.QueueEntity
 import io.github.mario2712.dropcrate.data.db.UserSongStateEntity
 import io.github.mario2712.dropcrate.data.queue.QueueRepository
+import io.github.mario2712.dropcrate.data.library.LibrarySettings
+import androidx.media3.common.MediaItem
+import kotlinx.coroutines.flow.first
 import io.github.mario2712.dropcrate.data.queue.QueueSource
 import io.github.mario2712.dropcrate.playback.PlayerController
 import io.github.mario2712.dropcrate.playback.PlayerState
@@ -26,6 +29,7 @@ import javax.inject.Inject
 class PlayerViewModel @Inject constructor(
     private val player: PlayerController,
     private val queues: QueueRepository,
+    private val settings: LibrarySettings,
 ) : ViewModel() {
 
     val state: StateFlow<PlayerState> = player.state
@@ -41,7 +45,10 @@ class PlayerViewModel @Inject constructor(
 
     init {
         player.connect()
-        viewModelScope.launch { queues.cleanup() }
+        viewModelScope.launch {
+            val days = settings.queueCleanupDays.first()
+            if (days > 0) queues.cleanup(days * 24L * 60 * 60 * 1000)
+        }
     }
 
     fun play(source: QueueSource, songIds: List<String>, startIndex: Int) = player.play(source, songIds, startIndex)
@@ -54,8 +61,14 @@ class PlayerViewModel @Inject constructor(
     fun toggleShuffle() = player.toggleShuffle()
     fun toggleFavorite() { state.value.songId?.let(player::toggleFavorite) }
     fun switchQueue(queueId: Long) = player.switchTo(queueId)
-    fun removeItem(index: Int) = player.removeItem(index)
+    fun removeItem(index: Int): MediaItem? = player.removeItem(index)
+    fun reinsertItem(index: Int, item: MediaItem) = player.reinsertItem(index, item)
     fun moveItem(from: Int, to: Int) = player.moveItem(from, to)
+    fun addSongs(songIds: List<String>, next: Boolean, label: String) = player.addSongs(songIds, next, label)
+    fun renameQueue(queueId: Long, name: String) = player.renameQueue(queueId, name)
+    fun deleteQueue(queueId: Long) = player.deleteQueue(queueId)
+    fun deleteOtherQueues() = player.deleteOtherQueues()
+    fun reorderQueues(ids: List<Long>) = player.reorderQueues(ids)
 
     suspend fun lyrics(songId: String): String? = player.lyrics(songId)
 

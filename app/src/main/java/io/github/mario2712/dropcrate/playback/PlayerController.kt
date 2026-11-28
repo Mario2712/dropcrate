@@ -12,6 +12,9 @@ import com.google.common.util.concurrent.MoreExecutors
 import io.github.mario2712.dropcrate.data.db.RepeatMode
 import io.github.mario2712.dropcrate.data.db.UserSongStateEntity
 import io.github.mario2712.dropcrate.data.db.UserStateDao
+import io.github.mario2712.dropcrate.data.db.QueueSourceType
+import io.github.mario2712.dropcrate.data.library.LibrarySettings
+import kotlinx.coroutines.flow.first
 import io.github.mario2712.dropcrate.data.queue.QueueItemId
 import io.github.mario2712.dropcrate.data.queue.QueueOrder
 import io.github.mario2712.dropcrate.data.queue.QueueRepository
@@ -71,6 +74,7 @@ class PlayerController(
     private val queues: QueueRepository,
     private val items: MediaItemFactory,
     private val userState: UserStateDao,
+    private val settings: LibrarySettings,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) {
     private val _state = MutableStateFlow(PlayerState())
@@ -116,7 +120,7 @@ class PlayerController(
     fun play(source: QueueSource, songIds: List<String>, startIndex: Int) {
         if (songIds.isEmpty()) return
         scope.launch {
-            val opened = queues.open(source, songIds, startIndex)
+            val opened = queues.open(source, songIds, startIndex, settings.maxQueues.first())
             startQueue(opened.queue.queueId, opened.entries.map { QueueItemId(opened.queue.queueId, it.songId, it.originalPosition) },
                 opened.startIndex, 0L, opened.queue.repeatMode)
         }
@@ -194,8 +198,77 @@ class PlayerController(
         _state.update { it.copy(shuffle = turnOn) }
     }
 
-    fun moveItem(from: Int, to: Int) { controller?.moveMediaItem(from, to) }
-    fun removeItem(index: Int) { controller?.removeMediaItem(index) }
+    fun moveItem(from: Int, to: Int) {
+        val c = controller ?: return
+        if (from in 0 until c.mediaItemCount && to in 0 until c.mediaItemCount && from != to) c.moveMediaItem(from, to)
+    }
+
+    /** Entfernt einen Eintrag und liefert ihn zurück (für „Rückgängig“). */
+    fun removeItem(index: Int): MediaItem? {
+        val c = controller ?: return null
+        if (index !in 0 until c.mediaItemCount) return null
+        val item = c.getMediaItemAt(index)
+        c.removeMediaItem(index)
+        return item
+    }
+
+    fun reinsertItem(index: Int, item: MediaItem) {
+        val c = controller ?: return
+        c.addMediaItem(index.coerceIn(0, c.mediaItemCount), item)
+    }
+
+    /**
+     * „Als nächstes abspielen“ ([next] = true) bzw. „Zur Warteschlange hinzufügen“ (QUE-04).
+     * Läuft nichts, wird daraus eine neue Warteschlange.
+     */
+    fun addSongs(songIds: List<String>, next: Boolean, label: String) {
+        if (songIds.isEmpty()) return
+        scope.launch {
+            val c = awaitController() ?: return@launch
+            val current = currentIds(c)
+            if (current.isEmpty()) {
+                play(QueueSource(QueueSourceType.CUSTOM, null, label), songIds, 0)
+                return@launch
+            }
+            val queueId = current.first().queueId
+            val positions = QueueOrder.nextOriginalPositions(current, songIds.size)
+            val newItems = items.build(songIds.zip(positions) { id, pos -> QueueItemId(queueId, id, pos) })
+            if (newItems.isEmpty()) return@launch
+            val index = if (next) c.currentMediaItemIndex + 1 else c.mediaItemCount
+            c.addMediaItems(index.coerceIn(0, c.mediaItemCount), newItems)
+        }
+    }
+
+    // ---------- Warteschlangen verwalten (QUE-08) ----------
+
+    fun renameQueue(queueId: Long, name: String) {
+        scope.launch { queues.rename(queueId, name) }
+    }
+
+    /** Löscht eine Queue; ist es die laufende, wird zur zuletzt gespielten anderen gewechselt. */
+    fun deleteQueue(queueId: Long) {
+        scope.launch {
+            if (queueId == _state.value.queueId) {
+                val next = queues.mostRecentExcept(queueId)
+                if (next != null) {
+                    switchTo(next.queueId)
+                } else {
+                    controller?.stop()
+                    controller?.clearMediaItems()
+                }
+            }
+            queues.delete(queueId)
+        }
+    }
+
+    fun deleteOtherQueues() {
+        val current = _state.value.queueId ?: return
+        scope.launch { queues.deleteAllExcept(current) }
+    }
+
+    fun reorderQueues(queueIds: List<Long>) {
+        scope.launch { queues.reorder(queueIds) }
+    }
 
     // ---------- Favoriten & Lyrics ----------
 

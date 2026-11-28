@@ -2,6 +2,7 @@ package io.github.mario2712.dropcrate.data.library
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.mario2712.dropcrate.BuildConfig
@@ -17,6 +18,22 @@ class LibrarySettings(private val context: Context) {
 
     private val localRootKey = stringPreferencesKey("local_root")
     private val separatorsKey = stringPreferencesKey("separators")
+    private val maxQueuesKey = intPreferencesKey("max_queues")
+    private val queueCleanupDaysKey = intPreferencesKey("queue_cleanup_days")
+
+    /** Maximale Anzahl Warteschlangen (QUE-01), 1–10. */
+    val maxQueues: Flow<Int> = context.libraryDataStore.data.map { it[maxQueuesKey] ?: DEFAULT_MAX_QUEUES }
+
+    /** Queues ohne Wiedergabe seit so vielen Tagen werden entfernt (QUE-11), 0 = nie. */
+    val queueCleanupDays: Flow<Int> = context.libraryDataStore.data.map { it[queueCleanupDaysKey] ?: DEFAULT_QUEUE_CLEANUP_DAYS }
+
+    suspend fun setMaxQueues(value: Int) {
+        context.libraryDataStore.edit { it[maxQueuesKey] = value.coerceIn(1, 10) }
+    }
+
+    suspend fun setQueueCleanupDays(value: Int) {
+        context.libraryDataStore.edit { it[queueCleanupDaysKey] = value.coerceIn(0, 365) }
+    }
 
     val localRoot: Flow<String> = context.libraryDataStore.data.map { it[localRootKey] ?: BuildConfig.DEFAULT_LOCAL_ROOT }
 
@@ -36,6 +53,8 @@ class LibrarySettings(private val context: Context) {
     }
 
     companion object {
+        const val DEFAULT_MAX_QUEUES = 5
+        const val DEFAULT_QUEUE_CLEANUP_DAYS = 7
         private const val SEP = '\u001F'
         fun encode(list: List<String>) = list.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(SEP.toString())
         fun decode(value: String) = if (value.isEmpty()) emptyList() else value.split(SEP)

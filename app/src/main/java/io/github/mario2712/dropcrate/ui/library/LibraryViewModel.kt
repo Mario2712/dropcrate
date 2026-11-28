@@ -44,6 +44,17 @@ class LibraryViewModel @Inject constructor(
 
     val localRoot: StateFlow<String> = settings.localRoot.stateIn(viewModelScope, SharingStarted.Eagerly, "")
     val separators: StateFlow<List<String>> = settings.separators.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val maxQueues: StateFlow<Int> = settings.maxQueues.stateIn(viewModelScope, SharingStarted.Eagerly, LibrarySettings.DEFAULT_MAX_QUEUES)
+    val queueCleanupDays: StateFlow<Int> =
+        settings.queueCleanupDays.stateIn(viewModelScope, SharingStarted.Eagerly, LibrarySettings.DEFAULT_QUEUE_CLEANUP_DAYS)
+
+    fun setMaxQueues(input: String) {
+        input.trim().toIntOrNull()?.let { viewModelScope.launch { settings.setMaxQueues(it) } }
+    }
+
+    fun setQueueCleanupDays(input: String) {
+        input.trim().toIntOrNull()?.let { viewModelScope.launch { settings.setQueueCleanupDays(it) } }
+    }
 
     private val _exceptions = MutableStateFlow<List<String>>(emptyList())
     val exceptions: StateFlow<List<String>> = _exceptions.asStateFlow()

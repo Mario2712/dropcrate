@@ -29,7 +29,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import android.os.Environment
 import androidx.activity.compose.BackHandler
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -95,6 +97,10 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel) {
         navigate = { dest -> stacks[tab] = stackOf(tab) + dest },
         back = { if (stackOf(tab).size > 1) stacks[tab] = stackOf(tab).dropLast(1) },
         onPlay = { source, ids, index -> playerVm.play(source, ids, index) },
+        onAddToQueue = { ids, next, label ->
+            playerVm.addSongs(ids, next, label)
+            scope.launch { snackbar.showSnackbar(if (next) "Wird als nächstes gespielt" else "Zur Warteschlange hinzugefügt") }
+        },
     )
 
     Scaffold(
@@ -155,7 +161,12 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel) {
                         MainTab.NowPlaying -> NowPlayingScreen(playerVm) {
                             scope.launch { pagerState.animateScrollToPage(MainTab.Queues.ordinal) }
                         }
-                        MainTab.Queues -> QueueScreen(playerVm)
+                        MainTab.Queues -> QueueScreen(playerVm) { message, undo ->
+                            scope.launch {
+                                val result = snackbar.showSnackbar(message, actionLabel = "Rückgängig", duration = SnackbarDuration.Short)
+                                if (result == SnackbarResult.ActionPerformed) undo()
+                            }
+                        }
                         else -> PlaceholderScreen(tab)
                     }
                 }

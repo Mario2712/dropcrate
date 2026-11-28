@@ -51,6 +51,12 @@ object QueueOrder {
         return result
     }
 
+    /** Originalpositionen für [count] neu angehängte Einträge (fortlaufend nach dem bisherigen Maximum). */
+    fun nextOriginalPositions(existing: List<QueueItemId>, count: Int): List<Int> {
+        val start = (existing.maxOfOrNull { it.originalPosition } ?: -1) + 1
+        return List(count) { start + it }
+    }
+
     /** Wendet [moves] auf eine Liste an (für Tests und lokale Vorschau). */
     fun <T> apply(list: List<T>, moves: List<Pair<Int, Int>>): List<T> {
         val w = list.toMutableList()

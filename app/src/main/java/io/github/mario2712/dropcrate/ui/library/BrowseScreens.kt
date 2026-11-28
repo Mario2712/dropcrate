@@ -56,6 +56,7 @@ fun FoldersTab(vm: LibraryViewModel, path: String, actions: LibraryActions) {
                         subtitle = song.artistDisplay,
                         durationMs = song.durationMs,
                         leading = song.trackNo?.toString(),
+                        menu = actions.songMenu(song.songId, song.title ?: FolderTree.fileName(song.relativePath)),
                         onClick = {
                             actions.onPlay(
                                 QueueSource(QueueSourceType.FOLDER, path, FolderTree.displayName(path)),

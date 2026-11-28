@@ -155,6 +155,40 @@ class QueueRepositoryTest {
     }
 
     @Test
+    fun `delete all except keeps only the given queue`() = runBlocking {
+        val a = repo.open(album(1), songs, 0).queue.queueId
+        repo.open(album(2), songs, 0)
+        repo.open(album(3), songs, 0)
+        repo.deleteAllExcept(a)
+        assertEquals(listOf(a), db.queueDao().queues().map { it.queueId })
+    }
+
+    @Test
+    fun `reorder changes dialog order`() = runBlocking {
+        val a = repo.open(album(1), songs, 0).queue.queueId
+        val b = repo.open(album(2), songs, 0).queue.queueId
+        val c = repo.open(album(3), songs, 0).queue.queueId
+        repo.reorder(listOf(c, a, b))
+        assertEquals(listOf(c, a, b), db.queueDao().queues().map { it.queueId })
+    }
+
+    @Test
+    fun `most recent except returns next candidate`() = runBlocking {
+        val a = repo.open(album(1), songs, 0).queue.queueId
+        now += 10
+        val b = repo.open(album(2), songs, 0).queue.queueId
+        assertEquals(a, repo.mostRecentExcept(b)!!.queueId)
+        repo.delete(a)
+        assertNull(repo.mostRecentExcept(b))
+    }
+
+    @Test
+    fun `explicit max queues parameter is respected`() = runBlocking {
+        (1..4).forEach { now += 10; repo.open(album(it), songs, 0, maxQueues = 2) }
+        assertEquals(2, db.queueDao().queues().size)
+    }
+
+    @Test
     fun `start index is clamped`() = runBlocking {
         assertEquals(3, repo.open(album(1), songs, 99).startIndex)
     }

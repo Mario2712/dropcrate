@@ -2,6 +2,7 @@ package io.github.mario2712.dropcrate.ui.library
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,12 +86,15 @@ fun SongItem(
     leading: String? = null,
     cover: File? = null,
     showCover: Boolean = false,
+    menu: List<Pair<String, () -> Unit>> = emptyList(),
     onClick: () -> Unit,
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = { if (menu.isNotEmpty()) menuOpen = true })
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -132,6 +136,12 @@ fun SongItem(
             Spacer(Modifier.width(8.dp))
             Text(formatDuration(durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+        menu.forEach { (label, action) ->
+            DropdownMenuItem(text = { Text(label) }, onClick = { menuOpen = false; action() })
+        }
+    }
     }
 }
 
