@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import io.github.mario2712.dropcrate.data.db.QueueSourceType
+import io.github.mario2712.dropcrate.data.queue.QueueSource
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,7 +53,9 @@ fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActio
                 }
             }
             var lastDisc: Int? = null
-            songs.forEach { song ->
+            val source = QueueSource(QueueSourceType.ALBUM, dest.albumId.toString(), dest.title)
+            val ids = songs.map { it.songId }
+            songs.forEachIndexed { index, song ->
                 if (multiDisc && song.discNo != lastDisc) {
                     lastDisc = song.discNo
                     item(key = "disc-${song.discNo}") { SectionTitle("CD ${song.discNo ?: "?"}") }
@@ -62,7 +67,7 @@ fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActio
                         subtitle = song.artistDisplay.takeIf { it != album?.albumArtistDisplay },
                         durationMs = song.durationMs,
                         leading = song.trackNo?.toString(),
-                        onClick = { actions.onSongClick(song.songId) },
+                        onClick = { actions.onPlay(source, ids, index) },
                     )
                 }
             }
@@ -80,7 +85,13 @@ fun PersonDetail(vm: LibraryViewModel, dest: LibDest.Person, actions: LibraryAct
         PersonRole.COMPOSER -> "Komponist"
         PersonRole.LYRICIST -> "Songtexter"
     }
-    AlbumsAndSongs(vm, dest.name, "$roleLabel · ${songCountLabel(songs.size)}", chronological(albums), songs, actions)
+    val type = when (dest.role) {
+        PersonRole.ARTIST, PersonRole.LYRICIST -> QueueSourceType.ARTIST
+        PersonRole.ALBUM_ARTIST -> QueueSourceType.ALBUM_ARTIST
+        PersonRole.COMPOSER -> QueueSourceType.COMPOSER
+    }
+    val source = QueueSource(type, dest.personId.toString(), dest.name)
+    AlbumsAndSongs(vm, dest.name, "$roleLabel · ${songCountLabel(songs.size)}", chronological(albums), songs, source, actions)
 }
 
 @Composable
@@ -88,7 +99,7 @@ fun GenreDetail(vm: LibraryViewModel, dest: LibDest.Genre, actions: LibraryActio
     val songs by remember(dest.genreId) { vm.songsOfGenre(dest.genreId) }.collectAsStateWithLifecycle(emptyList())
     Column(Modifier.fillMaxSize()) {
         DetailHeader(dest.name, subtitle = "Genre · ${songCountLabel(songs.size)}", onBack = actions.back)
-        SongList(vm, songs, actions)
+        SongList(vm, songs, QueueSource(QueueSourceType.GENRE, dest.genreId.toString(), dest.name), actions)
     }
 }
 
@@ -96,7 +107,8 @@ fun GenreDetail(vm: LibraryViewModel, dest: LibDest.Genre, actions: LibraryActio
 fun CollectionDetail(vm: LibraryViewModel, dest: LibDest.Collection, actions: LibraryActions) {
     val albums by remember(dest.collectionId) { vm.albumsOfCollection(dest.collectionId) }.collectAsStateWithLifecycle(emptyList())
     val songs by remember(dest.collectionId) { vm.songsOfCollection(dest.collectionId) }.collectAsStateWithLifecycle(emptyList())
-    AlbumsAndSongs(vm, dest.name, "Sammlung · ${songCountLabel(songs.size)}", chronological(albums), songs, actions)
+    val source = QueueSource(QueueSourceType.COLLECTION, dest.collectionId.toString(), dest.name)
+    AlbumsAndSongs(vm, dest.name, "Sammlung · ${songCountLabel(songs.size)}", chronological(albums), songs, source, actions)
 }
 
 /** Kopf mit chronologischer Album-Leiste und darunter alle Titel. */
@@ -107,8 +119,10 @@ private fun AlbumsAndSongs(
     subtitle: String,
     albums: List<AlbumRow>,
     songs: List<SongRow>,
+    source: QueueSource,
     actions: LibraryActions,
 ) {
+    val ids = songs.map { it.songId }
     Column(Modifier.fillMaxSize()) {
         DetailHeader(title, subtitle = subtitle, onBack = actions.back)
         LazyColumn(Modifier.fillMaxSize()) {
@@ -130,24 +144,25 @@ private fun AlbumsAndSongs(
                 }
             }
             item { SectionTitle("Titel") }
-            items(songs, key = { it.songId }) { song -> SongRowItem(vm, song, actions) }
+            itemsIndexed(songs, key = { _, s -> s.songId }) { index, song -> SongRowItem(vm, song) { actions.onPlay(source, ids, index) } }
         }
     }
 }
 
 @Composable
-private fun SongList(vm: LibraryViewModel, songs: List<SongRow>, actions: LibraryActions) {
+private fun SongList(vm: LibraryViewModel, songs: List<SongRow>, source: QueueSource, actions: LibraryActions) {
+    val ids = songs.map { it.songId }
     if (songs.isEmpty()) {
         EmptyHint("Keine Titel.")
         return
     }
     LazyColumn(Modifier.fillMaxSize()) {
-        items(songs, key = { it.songId }) { song -> SongRowItem(vm, song, actions) }
+        itemsIndexed(songs, key = { _, s -> s.songId }) { index, song -> SongRowItem(vm, song) { actions.onPlay(source, ids, index) } }
     }
 }
 
 @Composable
-private fun SongRowItem(vm: LibraryViewModel, song: SongRow, actions: LibraryActions) {
+private fun SongRowItem(vm: LibraryViewModel, song: SongRow, onClick: () -> Unit) {
     SongItem(
         title = song.title,
         relativePath = song.relativePath,
@@ -155,6 +170,6 @@ private fun SongRowItem(vm: LibraryViewModel, song: SongRow, actions: LibraryAct
         durationMs = song.durationMs,
         cover = vm.coverFile(song.coverKey),
         showCover = true,
-        onClick = { actions.onSongClick(song.songId) },
+        onClick = onClick,
     )
 }

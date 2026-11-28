@@ -47,6 +47,17 @@ data class FolderSongRow(
     val coverKey: String?,
 )
 
+/** Alles, was für die Wiedergabe eines Songs nötig ist (beste lokale Datei). */
+data class PlayableRow(
+    val songId: String,
+    val title: String?,
+    val artistDisplay: String?,
+    val albumTitle: String?,
+    val coverKey: String?,
+    val durationMs: Long,
+    val relativePath: String,
+)
+
 /** Lesende Abfragen für die Bibliotheks-Tabs. Es werden nur Songs mit vorhandener Datei gezeigt. */
 @Dao
 interface BrowseDao {
@@ -157,6 +168,18 @@ interface BrowseDao {
 
     @Query("$SONG_SELECT WHERE s.songId IN (:songIds)")
     suspend fun songsByIds(songIds: List<String>): List<SongRow>
+
+    @Query(
+        """
+        SELECT s.songId, s.title, s.artistDisplay, al.title AS albumTitle, s.coverKey, s.durationMs, MIN(f.relativePath) AS relativePath
+        FROM song s
+        LEFT JOIN album al ON al.albumId = s.albumId
+        JOIN song_file f ON f.songId = s.songId AND f.source = 'LOCAL' AND f.status = 'OK'
+        WHERE s.songId IN (:songIds)
+        GROUP BY s.songId
+        """,
+    )
+    suspend fun playable(songIds: List<String>): List<PlayableRow>
 
     companion object {
         const val SONG_SELECT = """

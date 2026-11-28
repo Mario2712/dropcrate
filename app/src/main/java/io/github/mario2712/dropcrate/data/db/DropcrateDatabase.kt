@@ -28,6 +28,8 @@ import androidx.room.RoomDatabase
 abstract class DropcrateDatabase : RoomDatabase() {
     abstract fun indexDao(): IndexDao
     abstract fun browseDao(): BrowseDao
+    abstract fun queueDao(): QueueDao
+    abstract fun userStateDao(): UserStateDao
 
     companion object {
         const val NAME = "dropcrate.db"

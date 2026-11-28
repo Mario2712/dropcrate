@@ -1,0 +1,53 @@
+package io.github.mario2712.dropcrate.playback
+
+import android.net.Uri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import io.github.mario2712.dropcrate.data.db.BrowseDao
+import io.github.mario2712.dropcrate.data.db.PlayableRow
+import io.github.mario2712.dropcrate.data.library.CoverStore
+import io.github.mario2712.dropcrate.data.library.FolderTree
+import io.github.mario2712.dropcrate.data.library.LibrarySettings
+import io.github.mario2712.dropcrate.data.queue.QueueItemId
+import java.io.File
+
+/**
+ * Baut Media3-[MediaItem]s für Queue-Einträge. Songs ohne vorhandene lokale Datei werden übersprungen
+ * (Dropbox-Streaming folgt in M6).
+ */
+class MediaItemFactory(
+    private val browse: BrowseDao,
+    private val settings: LibrarySettings,
+    private val coverStore: CoverStore,
+) {
+    suspend fun build(items: List<QueueItemId>): List<MediaItem> {
+        if (items.isEmpty()) return emptyList()
+        val root = File(settings.currentLocalRoot())
+        val rows = items.map { it.songId }.distinct().chunked(500).flatMap { browse.playable(it) }.associateBy { it.songId }
+        return items.mapNotNull { id -> rows[id.songId]?.let { toMediaItem(id, it, root) } }
+    }
+
+    /** Pfad der lokalen Datei eines Songs, oder null. */
+    suspend fun localFile(songId: String): File? {
+        val row = browse.playable(listOf(songId)).firstOrNull() ?: return null
+        return File(settings.currentLocalRoot(), row.relativePath).takeIf { it.isFile }
+    }
+
+    private fun toMediaItem(id: QueueItemId, row: PlayableRow, root: File): MediaItem {
+        val file = File(root, row.relativePath)
+        val metadata = MediaMetadata.Builder()
+            .setTitle(row.title ?: FolderTree.fileName(row.relativePath))
+            .setArtist(row.artistDisplay)
+            .setAlbumTitle(row.albumTitle)
+            .setArtworkUri(row.coverKey?.let { coverStore.fileFor(it) }?.let { Uri.fromFile(it) })
+            .setDurationMs(row.durationMs.takeIf { it > 0 })
+            .setIsPlayable(true)
+            .setIsBrowsable(false)
+            .build()
+        return MediaItem.Builder()
+            .setMediaId(id.encode())
+            .setUri(Uri.fromFile(file))
+            .setMediaMetadata(metadata)
+            .build()
+    }
+}

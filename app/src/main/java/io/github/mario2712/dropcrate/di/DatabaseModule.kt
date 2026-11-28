@@ -27,5 +27,11 @@ object DatabaseModule {
     fun provideIndexDao(db: DropcrateDatabase): IndexDao = db.indexDao()
 
     @Provides
+    fun provideQueueDao(db: DropcrateDatabase): io.github.mario2712.dropcrate.data.db.QueueDao = db.queueDao()
+
+    @Provides
+    fun provideUserStateDao(db: DropcrateDatabase): io.github.mario2712.dropcrate.data.db.UserStateDao = db.userStateDao()
+
+    @Provides
     fun provideBrowseDao(db: DropcrateDatabase): BrowseDao = db.browseDao()
 }

@@ -53,18 +53,23 @@ import io.github.mario2712.dropcrate.ui.library.LibraryViewModel
 import io.github.mario2712.dropcrate.ui.library.PersonDetail
 import io.github.mario2712.dropcrate.ui.library.StatusBanner
 import io.github.mario2712.dropcrate.ui.navigation.MainTab
+import io.github.mario2712.dropcrate.ui.player.MiniPlayer
+import io.github.mario2712.dropcrate.ui.player.NowPlayingScreen
+import io.github.mario2712.dropcrate.ui.player.PlayerViewModel
+import io.github.mario2712.dropcrate.ui.player.QueueScreen
 import io.github.mario2712.dropcrate.ui.screens.MoreScreen
 import io.github.mario2712.dropcrate.ui.screens.PlaceholderScreen
 import kotlinx.coroutines.launch
 
 /** Hauptgerüst: swipebare Tabs (HorizontalPager) + untere Icon-Leiste mit Indikator über dem aktiven Tab. */
 @Composable
-fun DropcrateRoot(vm: LibraryViewModel) {
+fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel) {
     val tabs = MainTab.entries
     val pagerState = rememberPagerState(initialPage = MainTab.Folders.ordinal) { tabs.size }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val scanState by vm.scanState.collectAsStateWithLifecycle()
+    val playerState by playerVm.state.collectAsStateWithLifecycle()
 
     // Zurück-Stapel je Tab
     val stacks = remember { mutableStateMapOf<MainTab, List<LibDest>>() }
@@ -89,13 +94,22 @@ fun DropcrateRoot(vm: LibraryViewModel) {
     fun actionsFor(tab: MainTab) = LibraryActions(
         navigate = { dest -> stacks[tab] = stackOf(tab) + dest },
         back = { if (stackOf(tab).size > 1) stacks[tab] = stackOf(tab).dropLast(1) },
-        onSongClick = { scope.launch { snackbar.showSnackbar("Wiedergabe folgt in Phase M2.") } },
+        onPlay = { source, ids, index -> playerVm.play(source, ids, index) },
     )
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
+          Column {
+            if (playerState.hasMedia && currentTab != MainTab.NowPlaying) {
+                MiniPlayer(
+                    state = playerState,
+                    onOpen = { scope.launch { pagerState.animateScrollToPage(MainTab.NowPlaying.ordinal) } },
+                    onPlayPause = playerVm::togglePlayPause,
+                    onNext = playerVm::next,
+                )
+            }
             BottomTabBar(
                 tabs = tabs,
                 selectedIndex = pagerState.currentPage,
@@ -108,6 +122,7 @@ fun DropcrateRoot(vm: LibraryViewModel) {
                     }
                 },
             )
+          }
         },
     ) { innerPadding ->
         Column(
@@ -137,6 +152,10 @@ fun DropcrateRoot(vm: LibraryViewModel) {
                         MainTab.Artists -> ArtistsTab(vm, actions)
                         MainTab.Genres -> GenresTab(vm, actions)
                         MainTab.More -> MoreScreen(vm)
+                        MainTab.NowPlaying -> NowPlayingScreen(playerVm) {
+                            scope.launch { pagerState.animateScrollToPage(MainTab.Queues.ordinal) }
+                        }
+                        MainTab.Queues -> QueueScreen(playerVm)
                         else -> PlaceholderScreen(tab)
                     }
                 }

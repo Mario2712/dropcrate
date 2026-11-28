@@ -1,0 +1,198 @@
+package io.github.mario2712.dropcrate.playback
+
+import android.app.PendingIntent
+import android.content.Intent
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
+import androidx.media3.session.MediaSessionService
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
+import dagger.hilt.android.AndroidEntryPoint
+import io.github.mario2712.dropcrate.MainActivity
+import io.github.mario2712.dropcrate.data.db.RepeatMode
+import io.github.mario2712.dropcrate.data.queue.QueueItemId
+import io.github.mario2712.dropcrate.data.queue.QueueRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * Wiedergabe-Dienst (Media3). Liefert Benachrichtigung, Sperrbildschirm- und Bluetooth-Steuerung,
+ * pausiert bei getrenntem Kopfhörer und speichert Reihenfolge und Position der aktiven Queue laufend.
+ */
+@AndroidEntryPoint
+class PlaybackService : MediaSessionService() {
+
+    @Inject lateinit var queues: QueueRepository
+    @Inject lateinit var items: MediaItemFactory
+
+    private val scope: CoroutineScope = MainScope()
+    private var session: MediaSession? = null
+    private lateinit var player: ExoPlayer
+    private var positionJob: Job? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        player = ExoPlayer.Builder(this)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+                /* handleAudioFocus = */ true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_LOCAL)
+            .build()
+        player.addListener(PersistListener())
+
+        val openApp = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        session = MediaSession.Builder(this, player)
+            .setCallback(Callback())
+            .setSessionActivity(openApp)
+            .build()
+
+        scope.launch { restoreIfEmpty() }
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // App aus der Übersicht gewischt: weiterlaufen, solange abgespielt wird; sonst beenden.
+        if (!player.playWhenReady || player.mediaItemCount == 0) {
+            savePositionNow()
+            stopSelf()
+        }
+    }
+
+    override fun onDestroy() {
+        savePositionNow()
+        session?.release()
+        session = null
+        player.release()
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    /** Stellt nach dem Start des Dienstes die zuletzt aktive Queue wieder her (pausiert, PLY-04). */
+    private suspend fun restoreIfEmpty() {
+        if (player.mediaItemCount > 0) return
+        val restored = loadActive() ?: return
+        if (player.mediaItemCount > 0) return
+        player.setMediaItems(restored.mediaItems, restored.startIndex, restored.startPositionMs)
+        player.prepare()
+    }
+
+    private suspend fun loadActive(): MediaItemsWithStartPosition? {
+        val active = queues.active() ?: return null
+        val ids = active.entries.map { QueueItemId(active.queue.queueId, it.songId, it.originalPosition) }
+        val mediaItems = items.build(ids)
+        if (mediaItems.isEmpty()) return null
+        // Startindex auf die tatsächlich verfügbaren Einträge abbilden
+        val wanted = ids.getOrNull(active.startIndex)?.encode()
+        val index = mediaItems.indexOfFirst { it.mediaId == wanted }.takeIf { it >= 0 } ?: 0
+        val position = if (mediaItems[index].mediaId == wanted) active.queue.positionMs else 0L
+        player.repeatMode = active.queue.repeatMode.toPlayer()
+        return MediaItemsWithStartPosition(mediaItems, index, position)
+    }
+
+    private fun currentQueueId(): Long? = player.currentMediaItem?.mediaId?.let(QueueItemId::decode)?.queueId
+
+    private fun savePositionNow() {
+        val queueId = currentQueueId() ?: return
+        val index = player.currentMediaItemIndex
+        val pos = player.currentPosition
+        scope.launch { queues.savePosition(queueId, index, pos) }
+    }
+
+    private fun saveOrder() {
+        val ids = (0 until player.mediaItemCount).mapNotNull { QueueItemId.decode(player.getMediaItemAt(it).mediaId) }
+        val queueId = ids.firstOrNull()?.queueId ?: return
+        val order = ids.filter { it.queueId == queueId }.map { it.songId to it.originalPosition }
+        scope.launch { queues.saveOrder(queueId, order) }
+    }
+
+    private inner class PersistListener : Player.Listener {
+        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) saveOrder()
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = savePositionNow()
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            savePositionNow()
+            positionJob?.cancel()
+            if (isPlaying) {
+                positionJob = scope.launch {
+                    while (isActive) {
+                        delay(POSITION_SAVE_INTERVAL_MS)
+                        savePositionNow()
+                    }
+                }
+            }
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            val queueId = currentQueueId() ?: return
+            scope.launch { queues.saveModes(queueId, repeat = repeatMode.toRepeatMode()) }
+        }
+    }
+
+    private inner class Callback : MediaSession.Callback {
+        /** Controller übertragen keine Datei-URIs → hier anhand der Media-ID auflösen. */
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+        ): ListenableFuture<MutableList<MediaItem>> {
+            val future = SettableFuture.create<MutableList<MediaItem>>()
+            scope.launch {
+                runCatching {
+                    val ids = mediaItems.mapNotNull { QueueItemId.decode(it.mediaId) }
+                    items.build(ids).toMutableList()
+                }.onSuccess(future::set).onFailure(future::setException)
+            }
+            return future
+        }
+
+        /** Fortsetzen über System-Mediensteuerung (z. B. nach Neustart, Bluetooth-Play). */
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<MediaItemsWithStartPosition> {
+            val future = SettableFuture.create<MediaItemsWithStartPosition>()
+            scope.launch {
+                runCatching { loadActive() ?: MediaItemsWithStartPosition(emptyList(), 0, 0) }
+                    .onSuccess(future::set).onFailure(future::setException)
+            }
+            return future
+        }
+    }
+
+    companion object {
+        private const val POSITION_SAVE_INTERVAL_MS = 5_000L
+    }
+}
+
+fun RepeatMode.toPlayer(): Int = when (this) {
+    RepeatMode.OFF -> Player.REPEAT_MODE_OFF
+    RepeatMode.QUEUE -> Player.REPEAT_MODE_ALL
+    RepeatMode.SONG -> Player.REPEAT_MODE_ONE
+}
+
+fun Int.toRepeatMode(): RepeatMode = when (this) {
+    Player.REPEAT_MODE_ALL -> RepeatMode.QUEUE
+    Player.REPEAT_MODE_ONE -> RepeatMode.SONG
+    else -> RepeatMode.OFF
+}

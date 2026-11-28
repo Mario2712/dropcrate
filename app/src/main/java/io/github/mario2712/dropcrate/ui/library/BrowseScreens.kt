@@ -7,6 +7,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import io.github.mario2712.dropcrate.data.db.QueueSourceType
+import io.github.mario2712.dropcrate.data.queue.QueueSource
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.runtime.Composable
@@ -46,14 +49,20 @@ fun FoldersTab(vm: LibraryViewModel, path: String, actions: LibraryActions) {
                         actions.navigate(LibDest.Folder(folder.path))
                     }
                 }
-                items(songs, key = { "s:" + it.relativePath }) { song ->
+                itemsIndexed(songs, key = { _, s -> "s:" + s.relativePath }) { index, song ->
                     SongItem(
                         title = song.title,
                         relativePath = song.relativePath,
                         subtitle = song.artistDisplay,
                         durationMs = song.durationMs,
                         leading = song.trackNo?.toString(),
-                        onClick = { actions.onSongClick(song.songId) },
+                        onClick = {
+                            actions.onPlay(
+                                QueueSource(QueueSourceType.FOLDER, path, FolderTree.displayName(path)),
+                                songs.map { it.songId },
+                                index,
+                            )
+                        },
                     )
                 }
             }

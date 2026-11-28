@@ -1,6 +1,7 @@
 package io.github.mario2712.dropcrate.ui.library
 
 import io.github.mario2712.dropcrate.data.db.PersonRole
+import io.github.mario2712.dropcrate.data.queue.QueueSource
 
 /** Ziele innerhalb eines Bibliotheks-Tabs. Jeder Tab hat seinen eigenen Zurück-Stapel. */
 sealed interface LibDest {
@@ -16,5 +17,6 @@ sealed interface LibDest {
 class LibraryActions(
     val navigate: (LibDest) -> Unit,
     val back: () -> Unit,
-    val onSongClick: (songId: String) -> Unit,
+    /** Spielt die Liste [songIds] ab Position [index] als Queue aus [source]. */
+    val onPlay: (source: QueueSource, songIds: List<String>, index: Int) -> Unit,
 )

@@ -1,0 +1,277 @@
+package io.github.mario2712.dropcrate.playback
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.MoreExecutors
+import io.github.mario2712.dropcrate.data.db.RepeatMode
+import io.github.mario2712.dropcrate.data.db.UserSongStateEntity
+import io.github.mario2712.dropcrate.data.db.UserStateDao
+import io.github.mario2712.dropcrate.data.queue.QueueItemId
+import io.github.mario2712.dropcrate.data.queue.QueueOrder
+import io.github.mario2712.dropcrate.data.queue.QueueRepository
+import io.github.mario2712.dropcrate.data.queue.QueueSource
+import io.github.mario2712.dropcrate.data.tags.FileByteSource
+import io.github.mario2712.dropcrate.data.tags.Mp3Analyzer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class QueueItemUi(
+    val mediaId: String,
+    val songId: String,
+    val title: String,
+    val artist: String?,
+    val durationMs: Long,
+)
+
+data class PlayerState(
+    val connected: Boolean = false,
+    val songId: String? = null,
+    val title: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
+    val artworkUri: android.net.Uri? = null,
+    val isPlaying: Boolean = false,
+    val positionMs: Long = 0,
+    val durationMs: Long = 0,
+    val repeat: RepeatMode = RepeatMode.OFF,
+    val shuffle: Boolean = false,
+    val queueId: Long? = null,
+    val queueName: String? = null,
+    val items: List<QueueItemUi> = emptyList(),
+    val currentIndex: Int = -1,
+) {
+    val hasMedia: Boolean get() = songId != null
+}
+
+/**
+ * App-seitige Steuerung der Wiedergabe über einen Media3-[MediaController].
+ * Erstellt Queues (über [QueueRepository]) und überträgt sie an den [PlaybackService].
+ */
+class PlayerController(
+    private val context: Context,
+    private val queues: QueueRepository,
+    private val items: MediaItemFactory,
+    private val userState: UserStateDao,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+) {
+    private val _state = MutableStateFlow(PlayerState())
+    val state: StateFlow<PlayerState> = _state.asStateFlow()
+
+    private var controller: MediaController? = null
+    private var connecting = false
+    private var ticker: Job? = null
+
+    init {
+        scope.launch {
+            queues.observeActiveQueue().collectLatest { q ->
+                _state.update { it.copy(shuffle = q?.shuffle ?: false, queueName = q?.name) }
+            }
+        }
+    }
+
+    /** Verbindet sich mit dem Dienst (startet ihn bei Bedarf). Mehrfachaufruf ist unkritisch. */
+    fun connect() {
+        if (controller != null || connecting) return
+        connecting = true
+        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val future = MediaController.Builder(context, token).buildAsync()
+        future.addListener({
+            connecting = false
+            val c = runCatching { future.get() }.getOrNull() ?: return@addListener
+            controller = c
+            c.addListener(object : Player.Listener {
+                override fun onEvents(player: Player, events: Player.Events) = refresh()
+            })
+            refresh()
+        }, MoreExecutors.directExecutor())
+    }
+
+    fun release() {
+        controller?.release()
+        controller = null
+    }
+
+    // ---------- Abspielen ----------
+
+    /** Spielt [songIds] ab [startIndex] aus [source] (neue oder wiederverwendete Queue). */
+    fun play(source: QueueSource, songIds: List<String>, startIndex: Int) {
+        if (songIds.isEmpty()) return
+        scope.launch {
+            val opened = queues.open(source, songIds, startIndex)
+            startQueue(opened.queue.queueId, opened.entries.map { QueueItemId(opened.queue.queueId, it.songId, it.originalPosition) },
+                opened.startIndex, 0L, opened.queue.repeatMode)
+        }
+    }
+
+    /** Wechselt zu einer bestehenden Queue und setzt dort fort, wo sie zuletzt war. */
+    fun switchTo(queueId: Long) {
+        scope.launch {
+            savePosition()
+            val opened = queues.activate(queueId) ?: return@launch
+            startQueue(queueId, opened.entries.map { QueueItemId(queueId, it.songId, it.originalPosition) },
+                opened.startIndex, opened.queue.positionMs, opened.queue.repeatMode, autoplay = false)
+        }
+    }
+
+    private suspend fun startQueue(
+        queueId: Long,
+        ids: List<QueueItemId>,
+        startIndex: Int,
+        positionMs: Long,
+        repeat: RepeatMode,
+        autoplay: Boolean = true,
+    ) {
+        val c = awaitController() ?: return
+        val mediaItems = items.build(ids)
+        if (mediaItems.isEmpty()) return
+        val wanted = ids.getOrNull(startIndex)?.encode()
+        val index = mediaItems.indexOfFirst { it.mediaId == wanted }.takeIf { it >= 0 } ?: 0
+        c.setMediaItems(mediaItems, index, positionMs)
+        c.repeatMode = repeat.toPlayer()
+        c.prepare()
+        if (autoplay) c.play()
+        queues.savePosition(queueId, index, positionMs)
+    }
+
+    fun togglePlayPause() {
+        val c = controller ?: return connect()
+        if (c.isPlaying) c.pause() else {
+            if (c.playbackState == Player.STATE_ENDED) c.seekToDefaultPosition(0)
+            c.play()
+        }
+    }
+
+    fun next() { controller?.seekToNext() }
+    fun previous() { controller?.seekToPrevious() }
+    fun seekTo(positionMs: Long) { controller?.seekTo(positionMs) }
+
+    fun skipTo(index: Int) {
+        val c = controller ?: return
+        if (index in 0 until c.mediaItemCount) {
+            c.seekToDefaultPosition(index)
+            c.play()
+        }
+    }
+
+    fun cycleRepeat() {
+        val c = controller ?: return
+        c.repeatMode = when (c.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
+    /** Sichtbares Mischen bzw. Wiederherstellen der Originalreihenfolge (PLY-03b), ohne die Wiedergabe zu unterbrechen. */
+    fun toggleShuffle() {
+        val c = controller ?: return
+        val current = currentIds(c)
+        if (current.isEmpty()) return
+        val queueId = current.first().queueId
+        val turnOn = !_state.value.shuffle
+        val target = if (turnOn) QueueOrder.shuffled(current, c.currentMediaItemIndex) else QueueOrder.unshuffled(current)
+        QueueOrder.moves(current, target).forEach { (from, to) -> c.moveMediaItem(from, to) }
+        scope.launch { queues.saveModes(queueId, shuffle = turnOn) }
+        _state.update { it.copy(shuffle = turnOn) }
+    }
+
+    fun moveItem(from: Int, to: Int) { controller?.moveMediaItem(from, to) }
+    fun removeItem(index: Int) { controller?.removeMediaItem(index) }
+
+    // ---------- Favoriten & Lyrics ----------
+
+    fun observeUserState(songId: String): Flow<UserSongStateEntity?> = userState.observe(songId)
+
+    fun toggleFavorite(songId: String) {
+        scope.launch {
+            val old = userState.get(songId) ?: UserSongStateEntity(songId)
+            val fav = !old.favorite
+            userState.upsert(old.copy(favorite = fav, favoritedAt = if (fav) System.currentTimeMillis() else null))
+        }
+    }
+
+    /** Liest die eingebetteten Lyrics (USLT) direkt aus der Datei. */
+    suspend fun lyrics(songId: String): String? = withContext(Dispatchers.IO) {
+        val file = items.localFile(songId) ?: return@withContext null
+        runCatching { FileByteSource(file).use { Mp3Analyzer.analyze(it).tags.lyrics } }.getOrNull()
+    }
+
+    // ---------- intern ----------
+
+    private suspend fun awaitController(): MediaController? {
+        connect()
+        repeat(50) {
+            controller?.let { return it }
+            delay(100)
+        }
+        return controller
+    }
+
+    private suspend fun savePosition() {
+        val c = controller ?: return
+        val id = c.currentMediaItem?.mediaId?.let(QueueItemId::decode) ?: return
+        queues.savePosition(id.queueId, c.currentMediaItemIndex, c.currentPosition)
+    }
+
+    private fun currentIds(c: Player): List<QueueItemId> =
+        (0 until c.mediaItemCount).mapNotNull { QueueItemId.decode(c.getMediaItemAt(it).mediaId) }
+
+    private fun refresh() {
+        val c = controller ?: return
+        val item: MediaItem? = c.currentMediaItem
+        val id = item?.mediaId?.let(QueueItemId::decode)
+        val md = item?.mediaMetadata
+        val list = (0 until c.mediaItemCount).map { i ->
+            val mi = c.getMediaItemAt(i)
+            QueueItemUi(
+                mediaId = mi.mediaId,
+                songId = QueueItemId.decode(mi.mediaId)?.songId ?: mi.mediaId,
+                title = mi.mediaMetadata.title?.toString() ?: "",
+                artist = mi.mediaMetadata.artist?.toString(),
+                durationMs = mi.mediaMetadata.durationMs ?: 0,
+            )
+        }
+        _state.update {
+            it.copy(
+                connected = true,
+                songId = id?.songId,
+                title = md?.title?.toString(),
+                artist = md?.artist?.toString(),
+                album = md?.albumTitle?.toString(),
+                artworkUri = md?.artworkUri,
+                isPlaying = c.isPlaying,
+                positionMs = c.currentPosition.coerceAtLeast(0),
+                durationMs = c.duration.takeIf { d -> d > 0 } ?: (md?.durationMs ?: 0),
+                repeat = c.repeatMode.toRepeatMode(),
+                queueId = id?.queueId,
+                items = list,
+                currentIndex = c.currentMediaItemIndex,
+            )
+        }
+        ticker?.cancel()
+        if (c.isPlaying) {
+            ticker = scope.launch {
+                while (isActive) {
+                    delay(500)
+                    _state.update { s -> s.copy(positionMs = c.currentPosition.coerceAtLeast(0)) }
+                }
+            }
+        }
+    }
+}
