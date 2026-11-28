@@ -114,7 +114,10 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
     fun actionsFor(tab: MainTab) = LibraryActions(
         navigate = { dest -> stacks[tab] = stackOf(tab) + dest },
         back = { if (stackOf(tab).size > 1) stacks[tab] = stackOf(tab).dropLast(1) },
-        onPlay = { source, ids, index -> playerVm.play(source, ids, index) },
+        onPlay = { source, ids, index ->
+            playerVm.play(source, ids, index)
+            if (vm.jumpToNowPlaying.value) scope.launch { pagerState.animateScrollToPage(MainTab.NowPlaying.ordinal) }
+        },
         onAddToQueue = { ids, next, label ->
             playerVm.addSongs(ids, next, label)
             scope.launch { snackbar.showSnackbar(if (next) "Wird als nächstes gespielt" else "Zur Warteschlange hinzugefügt") }

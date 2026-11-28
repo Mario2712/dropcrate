@@ -48,6 +48,7 @@ fun MoreScreen(vm: LibraryViewModel) {
     val maxQueues by vm.maxQueues.collectAsStateWithLifecycle()
     val cleanupDays by vm.queueCleanupDays.collectAsStateWithLifecycle()
     val onlineSearch by vm.onlineSearch.collectAsStateWithLifecycle()
+    val jumpToNowPlaying by vm.jumpToNowPlaying.collectAsStateWithLifecycle()
     var editMaxQueues by rememberSaveable { mutableStateOf(false) }
     var editCleanup by rememberSaveable { mutableStateOf(false) }
 
@@ -99,6 +100,15 @@ fun MoreScreen(vm: LibraryViewModel) {
             TextButton(onClick = { vm.addException(newException); newException = "" }, enabled = newException.isNotBlank()) {
                 Text("Hinzufügen")
             }
+        }
+
+        Section("Wiedergabe")
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Text("Nach dem Abspielen zum Wiedergabe-Tab wechseln", style = MaterialTheme.typography.bodyLarge)
+                Text("Beim Antippen eines Titels (nicht bei „Als nächstes“ / „Anhängen“).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.Switch(checked = jumpToNowPlaying, onCheckedChange = vm::setJumpToNowPlaying)
         }
 
         Section("Warteschlangen")

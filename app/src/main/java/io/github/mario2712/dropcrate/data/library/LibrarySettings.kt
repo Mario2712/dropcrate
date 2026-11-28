@@ -20,6 +20,14 @@ class LibrarySettings(private val context: Context) {
     private val separatorsKey = stringPreferencesKey("separators")
     private val maxQueuesKey = intPreferencesKey("max_queues")
     private val onlineSearchKey = androidx.datastore.preferences.core.booleanPreferencesKey("online_search")
+    private val jumpToNowPlayingKey = androidx.datastore.preferences.core.booleanPreferencesKey("jump_to_now_playing")
+
+    /** Nach dem Starten einer Wiedergabe direkt in den Wiedergabe-Tab wechseln (wie Musicolet). */
+    val jumpToNowPlaying: Flow<Boolean> = context.libraryDataStore.data.map { it[jumpToNowPlayingKey] ?: true }
+
+    suspend fun setJumpToNowPlaying(enabled: Boolean) {
+        context.libraryDataStore.edit { it[jumpToNowPlayingKey] = enabled }
+    }
 
     /** Integrierte Cover-/Songtext-Suche (SRCH-02), global abschaltbar. */
     val onlineSearchEnabled: Flow<Boolean> = context.libraryDataStore.data.map { it[onlineSearchKey] ?: true }

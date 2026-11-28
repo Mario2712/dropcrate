@@ -97,6 +97,9 @@ class LibraryViewModel @Inject constructor(
     val queueCleanupDays: StateFlow<Int> =
         settings.queueCleanupDays.stateIn(viewModelScope, SharingStarted.Eagerly, LibrarySettings.DEFAULT_QUEUE_CLEANUP_DAYS)
 
+    val jumpToNowPlaying: StateFlow<Boolean> = settings.jumpToNowPlaying.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    fun setJumpToNowPlaying(enabled: Boolean) { viewModelScope.launch { settings.setJumpToNowPlaying(enabled) } }
+
     val onlineSearch: StateFlow<Boolean> = settings.onlineSearchEnabled.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     fun setOnlineSearch(enabled: Boolean) { viewModelScope.launch { settings.setOnlineSearchEnabled(enabled) } }
 
