@@ -17,6 +17,9 @@ import com.google.common.util.concurrent.SettableFuture
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.mario2712.dropcrate.MainActivity
 import io.github.mario2712.dropcrate.data.db.RepeatMode
+import io.github.mario2712.dropcrate.data.db.UserSongStateEntity
+import io.github.mario2712.dropcrate.data.db.UserStateDao
+import io.github.mario2712.dropcrate.data.playlist.PlayCountTracker
 import io.github.mario2712.dropcrate.data.queue.QueueItemId
 import io.github.mario2712.dropcrate.data.queue.QueueRepository
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +41,14 @@ class PlaybackService : MediaSessionService() {
 
     @Inject lateinit var queues: QueueRepository
     @Inject lateinit var items: MediaItemFactory
+    @Inject lateinit var userState: UserStateDao
+
+    /** Zählt Wiedergaben und Skips (FAV-03). */
+    private val playCounter = PlayCountTracker(
+        clock = System::currentTimeMillis,
+        onPlayed = { songId -> scope.launch { userState.insertIfMissing(UserSongStateEntity(songId)); userState.incrementPlay(songId, System.currentTimeMillis()) } },
+        onSkipped = { songId -> scope.launch { userState.insertIfMissing(UserSongStateEntity(songId)); userState.incrementSkip(songId) } },
+    )
 
     private val scope: CoroutineScope = MainScope()
     private var session: MediaSession? = null
@@ -131,9 +142,21 @@ class PlaybackService : MediaSessionService() {
             if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) saveOrder()
         }
 
-        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = savePositionNow()
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            savePositionNow()
+            playCounter.onTrackChanged(
+                newSongId = mediaItem?.mediaId?.let(QueueItemId::decode)?.songId,
+                newDurationMs = mediaItem?.mediaMetadata?.durationMs ?: 0,
+                userSkip = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK,
+            )
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY) playCounter.onDurationKnown(player.duration)
+        }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            playCounter.onPlayingChanged(isPlaying)
             savePositionNow()
             positionJob?.cancel()
             if (isPlaying) {
@@ -141,6 +164,7 @@ class PlaybackService : MediaSessionService() {
                     while (isActive) {
                         delay(POSITION_SAVE_INTERVAL_MS)
                         savePositionNow()
+                        playCounter.tick()
                     }
                 }
             }

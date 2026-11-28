@@ -11,6 +11,8 @@ sealed interface LibDest {
     data class Person(val personId: Long, val name: String, val role: PersonRole) : LibDest
     data class Genre(val genreId: Long, val name: String) : LibDest
     data class Collection(val collectionId: Long, val name: String) : LibDest
+    data class Smart(val kind: SmartList) : LibDest
+    data class Playlist(val playlistId: Long, val name: String) : LibDest
 }
 
 /** Aktionen, die Bibliotheks-Screens auslösen können. */
@@ -21,10 +23,15 @@ class LibraryActions(
     val onPlay: (source: QueueSource, songIds: List<String>, index: Int) -> Unit,
     /** „Als nächstes abspielen“ ([next] = true) oder „Zur Warteschlange hinzufügen“. */
     val onAddToQueue: (songIds: List<String>, next: Boolean, label: String) -> Unit,
+    /** Öffnet die Auswahl „Zu Playlist hinzufügen“. */
+    val onAddToPlaylist: (songIds: List<String>) -> Unit,
+    val onToggleFavorite: (songId: String) -> Unit,
 ) {
     /** Kontextmenü für einen einzelnen Song (Long-Press). */
     fun songMenu(songId: String, label: String): List<Pair<String, () -> Unit>> = listOf(
         "Als nächstes abspielen" to { onAddToQueue(listOf(songId), true, label) },
         "Zur Warteschlange hinzufügen" to { onAddToQueue(listOf(songId), false, label) },
+        "Zu Playlist hinzufügen …" to { onAddToPlaylist(listOf(songId)) },
+        "Favorit an/aus" to { onToggleFavorite(songId) },
     )
 }

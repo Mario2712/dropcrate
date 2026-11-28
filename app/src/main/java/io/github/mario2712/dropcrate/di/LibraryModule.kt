@@ -34,6 +34,10 @@ object LibraryModule {
 
     @Provides
     @Singleton
+    fun providePlaylistRepository(db: DropcrateDatabase) = io.github.mario2712.dropcrate.data.playlist.PlaylistRepository(db)
+
+    @Provides
+    @Singleton
     fun provideLibraryScanner(db: DropcrateDatabase, indexer: LibraryIndexer, settings: LibrarySettings) =
         LibraryScanner(db, indexer, settings)
 }

@@ -60,6 +60,8 @@ class PlayerViewModel @Inject constructor(
     fun cycleRepeat() = player.cycleRepeat()
     fun toggleShuffle() = player.toggleShuffle()
     fun toggleFavorite() { state.value.songId?.let(player::toggleFavorite) }
+    fun toggleFavorite(songId: String) = player.toggleFavorite(songId)
+    fun currentQueueSongIds(): List<String> = state.value.items.map { it.songId }
     fun switchQueue(queueId: Long) = player.switchTo(queueId)
     fun removeItem(index: Int): MediaItem? = player.removeItem(index)
     fun reinsertItem(index: Int, item: MediaItem) = player.reinsertItem(index, item)

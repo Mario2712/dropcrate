@@ -57,7 +57,7 @@ import io.github.mario2712.dropcrate.ui.library.formatDuration
 
 /** Titelbildschirm des aktuellen Songs (Spezifikation 2.6). */
 @Composable
-fun NowPlayingScreen(vm: PlayerViewModel, onOpenQueue: () -> Unit) {
+fun NowPlayingScreen(vm: PlayerViewModel, onAddToPlaylist: (songId: String) -> Unit, onOpenQueue: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val userState by vm.currentUserState.collectAsStateWithLifecycle()
     var showLyrics by remember { mutableStateOf(false) }
@@ -110,7 +110,7 @@ fun NowPlayingScreen(vm: PlayerViewModel, onOpenQueue: () -> Unit) {
                 )
             }
             IconButton(onClick = { showInfo = true }) { Icon(Icons.Filled.Info, contentDescription = "Info") }
-            IconButton(onClick = {}, enabled = false) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Zu Playlist (folgt)") }
+            IconButton(onClick = { state.songId?.let(onAddToPlaylist) }) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Zu Playlist hinzufügen") }
             IconButton(onClick = {}, enabled = false) { Icon(Icons.Filled.MoreHoriz, contentDescription = "Mehr (folgt)") }
             Spacer(Modifier.weight(1f))
             IconButton(onClick = vm::cycleRepeat) {

@@ -33,5 +33,8 @@ object DatabaseModule {
     fun provideUserStateDao(db: DropcrateDatabase): io.github.mario2712.dropcrate.data.db.UserStateDao = db.userStateDao()
 
     @Provides
+    fun providePlaylistDao(db: DropcrateDatabase): io.github.mario2712.dropcrate.data.db.PlaylistDao = db.playlistDao()
+
+    @Provides
     fun provideBrowseDao(db: DropcrateDatabase): BrowseDao = db.browseDao()
 }

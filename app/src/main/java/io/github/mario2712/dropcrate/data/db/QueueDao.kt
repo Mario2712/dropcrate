@@ -64,4 +64,13 @@ interface UserStateDao {
 
     @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
     suspend fun upsert(state: UserSongStateEntity)
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    suspend fun insertIfMissing(state: UserSongStateEntity)
+
+    @Query("UPDATE user_song_state SET playCount = playCount + 1, lastPlayed = :time WHERE songId = :songId")
+    suspend fun incrementPlay(songId: String, time: Long)
+
+    @Query("UPDATE user_song_state SET skipCount = skipCount + 1 WHERE songId = :songId")
+    suspend fun incrementSkip(songId: String)
 }

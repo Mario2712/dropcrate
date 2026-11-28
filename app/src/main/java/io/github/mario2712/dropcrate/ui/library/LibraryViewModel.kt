@@ -10,6 +10,11 @@ import io.github.mario2712.dropcrate.data.db.FolderSongRow
 import io.github.mario2712.dropcrate.data.db.NamedCountRow
 import io.github.mario2712.dropcrate.data.db.PersonRole
 import io.github.mario2712.dropcrate.data.db.SongRow
+import io.github.mario2712.dropcrate.util.LikePattern
+import io.github.mario2712.dropcrate.data.db.PlaylistEntryRow
+import io.github.mario2712.dropcrate.data.db.PlaylistRow
+import io.github.mario2712.dropcrate.data.playlist.AddResult
+import io.github.mario2712.dropcrate.data.playlist.PlaylistRepository
 import io.github.mario2712.dropcrate.data.library.CoverStore
 import io.github.mario2712.dropcrate.data.library.LibraryScanner
 import io.github.mario2712.dropcrate.data.library.LibrarySettings
@@ -30,7 +35,51 @@ class LibraryViewModel @Inject constructor(
     private val scanner: LibraryScanner,
     private val settings: LibrarySettings,
     private val coverStore: CoverStore,
+    private val playlists: PlaylistRepository,
 ) : ViewModel() {
+
+    // ---------- Playlists & automatische Listen ----------
+
+    val playlistRows: StateFlow<List<PlaylistRow>> =
+        playlists.observePlaylists().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun smartList(kind: SmartList): Flow<List<SongRow>> = when (kind) {
+        SmartList.ALL -> browse.observeAllSongs()
+        SmartList.FAVORITES -> browse.observeFavorites()
+        SmartList.RECENTLY_ADDED -> browse.observeRecentlyAdded(SMART_LIMIT)
+        SmartList.RECENTLY_PLAYED -> browse.observeRecentlyPlayed(SMART_LIMIT)
+        SmartList.MOST_PLAYED -> browse.observeMostPlayed(SMART_LIMIT)
+        SmartList.NEVER_PLAYED -> browse.observeNeverPlayed()
+    }
+
+    fun playlistEntries(playlistId: Long): Flow<List<PlaylistEntryRow>> = playlists.observeEntries(playlistId)
+
+    suspend fun createPlaylist(name: String, songIds: List<String> = emptyList()): Long = playlists.create(name, songIds)
+    suspend fun addToPlaylist(playlistId: Long, songIds: List<String>): AddResult = playlists.add(playlistId, songIds)
+    fun renamePlaylist(id: Long, name: String) { viewModelScope.launch { playlists.rename(id, name) } }
+    fun deletePlaylist(id: Long) { viewModelScope.launch { playlists.delete(id) } }
+    fun removeFromPlaylist(id: Long, index: Int) { viewModelScope.launch { playlists.removeAt(id, index) } }
+    fun movePlaylistEntry(id: Long, from: Int, to: Int) { viewModelScope.launch { playlists.move(id, from, to) } }
+
+    // ---------- Suche ----------
+
+    suspend fun search(query: String): SearchResults {
+        val q = query.trim()
+        if (q.length < 2) return SearchResults()
+        val pattern = LikePattern.contains(q)
+        return SearchResults(
+            songs = browse.searchSongs(pattern, 100),
+            albums = browse.searchAlbums(pattern, 30),
+            artists = browse.searchPersons(pattern, PersonRole.ARTIST, 30),
+            albumArtists = browse.searchPersons(pattern, PersonRole.ALBUM_ARTIST, 30),
+            composers = browse.searchPersons(pattern, PersonRole.COMPOSER, 30),
+        )
+    }
+
+    companion object {
+        const val SMART_LIMIT = 200
+    }
+
 
     val scanState: StateFlow<ScanState> = scanner.state
 
@@ -108,4 +157,24 @@ class LibraryViewModel @Inject constructor(
             scanner.resplit()
         }
     }
+}
+
+data class SearchResults(
+    val songs: List<SongRow> = emptyList(),
+    val albums: List<AlbumRow> = emptyList(),
+    val artists: List<NamedCountRow> = emptyList(),
+    val albumArtists: List<NamedCountRow> = emptyList(),
+    val composers: List<NamedCountRow> = emptyList(),
+) {
+    val isEmpty: Boolean get() = songs.isEmpty() && albums.isEmpty() && artists.isEmpty() && albumArtists.isEmpty() && composers.isEmpty()
+}
+
+/** Automatische Listen im Playlists-Tab (PLS-06). */
+enum class SmartList(val label: String) {
+    ALL("Alle Titel"),
+    FAVORITES("Favoriten"),
+    RECENTLY_ADDED("Zuletzt hinzugefügt"),
+    RECENTLY_PLAYED("Zuletzt gespielt"),
+    MOST_PLAYED("Meistgespielt"),
+    NEVER_PLAYED("Nicht gespielt"),
 }

@@ -54,6 +54,12 @@ import io.github.mario2712.dropcrate.ui.library.LibraryActions
 import io.github.mario2712.dropcrate.ui.library.LibraryViewModel
 import io.github.mario2712.dropcrate.ui.library.PersonDetail
 import io.github.mario2712.dropcrate.ui.library.StatusBanner
+import io.github.mario2712.dropcrate.ui.library.AddToPlaylistDialog
+import io.github.mario2712.dropcrate.ui.library.NameDialog
+import io.github.mario2712.dropcrate.ui.library.PlaylistDetail
+import io.github.mario2712.dropcrate.ui.library.PlaylistsTab
+import io.github.mario2712.dropcrate.ui.library.SearchTab
+import io.github.mario2712.dropcrate.ui.library.SmartListDetail
 import io.github.mario2712.dropcrate.ui.navigation.MainTab
 import io.github.mario2712.dropcrate.ui.player.MiniPlayer
 import io.github.mario2712.dropcrate.ui.player.NowPlayingScreen
@@ -72,6 +78,8 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel) {
     val snackbar = remember { SnackbarHostState() }
     val scanState by vm.scanState.collectAsStateWithLifecycle()
     val playerState by playerVm.state.collectAsStateWithLifecycle()
+    var addToPlaylist by remember { mutableStateOf<List<String>?>(null) }
+    var saveQueue by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
 
     // Zurück-Stapel je Tab
     val stacks = remember { mutableStateMapOf<MainTab, List<LibDest>>() }
@@ -101,6 +109,8 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel) {
             playerVm.addSongs(ids, next, label)
             scope.launch { snackbar.showSnackbar(if (next) "Wird als nächstes gespielt" else "Zur Warteschlange hinzugefügt") }
         },
+        onAddToPlaylist = { ids -> addToPlaylist = ids },
+        onToggleFavorite = { id -> playerVm.toggleFavorite(id) },
     )
 
     Scaffold(
@@ -153,15 +163,19 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel) {
                     is LibDest.Person -> PersonDetail(vm, dest, actions)
                     is LibDest.Genre -> GenreDetail(vm, dest, actions)
                     is LibDest.Collection -> CollectionDetail(vm, dest, actions)
+                    is LibDest.Smart -> SmartListDetail(vm, dest, actions)
+                    is LibDest.Playlist -> PlaylistDetail(vm, dest, actions)
                     LibDest.Root -> when (tab) {
                         MainTab.Albums -> AlbumsTab(vm, actions)
                         MainTab.Artists -> ArtistsTab(vm, actions)
                         MainTab.Genres -> GenresTab(vm, actions)
+                        MainTab.Playlists -> PlaylistsTab(vm, actions)
+                        MainTab.Search -> SearchTab(vm, actions)
                         MainTab.More -> MoreScreen(vm)
-                        MainTab.NowPlaying -> NowPlayingScreen(playerVm) {
+                        MainTab.NowPlaying -> NowPlayingScreen(playerVm, onAddToPlaylist = { addToPlaylist = listOf(it) }) {
                             scope.launch { pagerState.animateScrollToPage(MainTab.Queues.ordinal) }
                         }
-                        MainTab.Queues -> QueueScreen(playerVm) { message, undo ->
+                        MainTab.Queues -> QueueScreen(playerVm, onSaveAsPlaylist = { name, ids -> saveQueue = name to ids }) { message, undo ->
                             scope.launch {
                                 val result = snackbar.showSnackbar(message, actionLabel = "Rückgängig", duration = SnackbarDuration.Short)
                                 if (result == SnackbarResult.ActionPerformed) undo()
@@ -173,9 +187,26 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel) {
             }
         }
     }
+
+    addToPlaylist?.let { ids ->
+        AddToPlaylistDialog(
+            vm, ids,
+            onDone = { msg -> addToPlaylist = null; scope.launch { snackbar.showSnackbar(msg) } },
+            onDismiss = { addToPlaylist = null },
+        )
+    }
+    saveQueue?.let { (name, ids) ->
+        NameDialog("Warteschlange als Playlist speichern", name, onDismiss = { saveQueue = null }) { newName ->
+            saveQueue = null
+            scope.launch {
+                vm.createPlaylist(newName, ids)
+                snackbar.showSnackbar("Wiedergabeliste gespeichert")
+            }
+        }
+    }
 }
 
-private val LIBRARY_TABS = setOf(MainTab.Folders, MainTab.Albums, MainTab.Artists, MainTab.Genres, MainTab.Playlists)
+private val LIBRARY_TABS = setOf(MainTab.Folders, MainTab.Albums, MainTab.Artists, MainTab.Genres, MainTab.Playlists, MainTab.Search)
 
 @Composable
 private fun BottomTabBar(

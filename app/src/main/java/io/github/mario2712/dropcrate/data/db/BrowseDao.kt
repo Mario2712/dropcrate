@@ -166,6 +166,73 @@ interface BrowseDao {
     )
     fun observeAlbumsOfCollection(collectionId: Long): Flow<List<AlbumRow>>
 
+    // ---------- Automatische Listen (PLS-06) ----------
+
+    @Query("$SONG_SELECT WHERE 1 = 1 $AVAILABLE ORDER BY s.title COLLATE NOCASE")
+    fun observeAllSongs(): Flow<List<SongRow>>
+
+    @Query(
+        """$SONG_SELECT JOIN user_song_state u ON u.songId = s.songId WHERE u.favorite = 1 $AVAILABLE
+        ORDER BY u.favoritedAt DESC""",
+    )
+    fun observeFavorites(): Flow<List<SongRow>>
+
+    @Query("$SONG_SELECT WHERE 1 = 1 $AVAILABLE ORDER BY s.dateAdded DESC LIMIT :limit")
+    fun observeRecentlyAdded(limit: Int): Flow<List<SongRow>>
+
+    @Query(
+        """$SONG_SELECT JOIN user_song_state u ON u.songId = s.songId WHERE u.lastPlayed IS NOT NULL $AVAILABLE
+        ORDER BY u.lastPlayed DESC LIMIT :limit""",
+    )
+    fun observeRecentlyPlayed(limit: Int): Flow<List<SongRow>>
+
+    @Query(
+        """$SONG_SELECT JOIN user_song_state u ON u.songId = s.songId WHERE u.playCount > 0 $AVAILABLE
+        ORDER BY u.playCount DESC, u.lastPlayed DESC LIMIT :limit""",
+    )
+    fun observeMostPlayed(limit: Int): Flow<List<SongRow>>
+
+    @Query(
+        """$SONG_SELECT WHERE NOT EXISTS (SELECT 1 FROM user_song_state u WHERE u.songId = s.songId AND u.playCount > 0) $AVAILABLE
+        ORDER BY s.title COLLATE NOCASE""",
+    )
+    fun observeNeverPlayed(): Flow<List<SongRow>>
+
+    // ---------- Suche (NAV-06) ----------
+
+    /** Suche über Titel, Interpreten, Album, Komponisten, Genres, Sammlungen und Dateiname. [pattern] im LIKE-Format, z. B. "%abc%". */
+    @Query(
+        """$SONG_SELECT WHERE (
+            s.title LIKE :pattern ESCAPE '\' OR s.artistDisplay LIKE :pattern ESCAPE '\' OR al.title LIKE :pattern ESCAPE '\'
+            OR s.rawComposers LIKE :pattern ESCAPE '\' OR s.rawGenres LIKE :pattern ESCAPE '\' OR s.rawGroupings LIKE :pattern ESCAPE '\'
+            OR EXISTS (SELECT 1 FROM song_file f3 WHERE f3.songId = s.songId AND f3.relativePath LIKE :pattern ESCAPE '\')
+        ) $AVAILABLE ORDER BY s.title COLLATE NOCASE LIMIT :limit""",
+    )
+    suspend fun searchSongs(pattern: String, limit: Int): List<SongRow>
+
+    @Query(
+        """
+        SELECT a.albumId, a.title, a.albumArtistDisplay, MIN(s.year) AS year, COUNT(*) AS songCount,
+               COALESCE(a.coverKey, MAX(s.coverKey)) AS coverKey
+        FROM album a JOIN song s ON s.albumId = a.albumId
+        WHERE (a.title LIKE :pattern ESCAPE '\' OR a.albumArtistDisplay LIKE :pattern ESCAPE '\')
+          AND EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK')
+        GROUP BY a.albumId ORDER BY a.title COLLATE NOCASE LIMIT :limit
+        """,
+    )
+    suspend fun searchAlbums(pattern: String, limit: Int): List<AlbumRow>
+
+    @Query(
+        """
+        SELECT p.personId AS id, p.name AS name, COUNT(DISTINCT sp.songId) AS songCount
+        FROM person p JOIN song_person sp ON sp.personId = p.personId
+        WHERE p.name LIKE :pattern ESCAPE '\' AND sp.role = :role
+          AND EXISTS (SELECT 1 FROM song_file f WHERE f.songId = sp.songId AND f.status = 'OK')
+        GROUP BY p.personId ORDER BY p.name COLLATE NOCASE LIMIT :limit
+        """,
+    )
+    suspend fun searchPersons(pattern: String, role: PersonRole, limit: Int): List<NamedCountRow>
+
     @Query("$SONG_SELECT WHERE s.songId IN (:songIds)")
     suspend fun songsByIds(songIds: List<String>): List<SongRow>
 

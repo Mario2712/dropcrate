@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
@@ -50,7 +51,11 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
  * „Rückgängig“, Antippen springt zum Titel. Oben rechts öffnet sich der Warteschlangen-Dialog (QUE-08).
  */
 @Composable
-fun QueueScreen(vm: PlayerViewModel, showUndo: (message: String, undo: () -> Unit) -> Unit) {
+fun QueueScreen(
+    vm: PlayerViewModel,
+    onSaveAsPlaylist: (name: String, songIds: List<String>) -> Unit,
+    showUndo: (message: String, undo: () -> Unit) -> Unit,
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     var showQueues by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -76,6 +81,11 @@ fun QueueScreen(vm: PlayerViewModel, showUndo: (message: String, undo: () -> Uni
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+            if (items.isNotEmpty()) {
+                IconButton(onClick = { onSaveAsPlaylist(state.queueName ?: "Warteschlange", items.map { it.songId }) }) {
+                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Als Playlist speichern")
                 }
             }
             IconButton(onClick = { showQueues = true }) {

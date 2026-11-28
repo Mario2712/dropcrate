@@ -30,6 +30,7 @@ abstract class DropcrateDatabase : RoomDatabase() {
     abstract fun browseDao(): BrowseDao
     abstract fun queueDao(): QueueDao
     abstract fun userStateDao(): UserStateDao
+    abstract fun playlistDao(): PlaylistDao
 
     companion object {
         const val NAME = "dropcrate.db"
