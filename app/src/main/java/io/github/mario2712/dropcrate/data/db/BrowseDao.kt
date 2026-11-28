@@ -233,6 +233,9 @@ interface BrowseDao {
     )
     suspend fun searchPersons(pattern: String, role: PersonRole, limit: Int): List<NamedCountRow>
 
+    @Query("SELECT songId FROM song_genre WHERE genreId = :genreId")
+    suspend fun songIdsOfGenre(genreId: Long): List<String>
+
     @Query("$SONG_SELECT WHERE s.songId IN (:songIds)")
     suspend fun songsByIds(songIds: List<String>): List<SongRow>
 

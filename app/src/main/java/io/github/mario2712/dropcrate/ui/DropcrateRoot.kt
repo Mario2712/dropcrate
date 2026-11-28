@@ -54,6 +54,9 @@ import io.github.mario2712.dropcrate.ui.library.LibraryActions
 import io.github.mario2712.dropcrate.ui.library.LibraryViewModel
 import io.github.mario2712.dropcrate.ui.library.PersonDetail
 import io.github.mario2712.dropcrate.ui.library.StatusBanner
+import io.github.mario2712.dropcrate.ui.tagedit.TagEditorScreen
+import io.github.mario2712.dropcrate.ui.tagedit.TagEditorViewModel
+import androidx.compose.material3.Text
 import io.github.mario2712.dropcrate.ui.library.AddToPlaylistDialog
 import io.github.mario2712.dropcrate.ui.library.NameDialog
 import io.github.mario2712.dropcrate.ui.library.PlaylistDetail
@@ -71,7 +74,7 @@ import kotlinx.coroutines.launch
 
 /** Hauptgerüst: swipebare Tabs (HorizontalPager) + untere Icon-Leiste mit Indikator über dem aktiven Tab. */
 @Composable
-fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel) {
+fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEditorViewModel) {
     val tabs = MainTab.entries
     val pagerState = rememberPagerState(initialPage = MainTab.Folders.ordinal) { tabs.size }
     val scope = rememberCoroutineScope()
@@ -80,6 +83,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel) {
     val playerState by playerVm.state.collectAsStateWithLifecycle()
     var addToPlaylist by remember { mutableStateOf<List<String>?>(null) }
     var saveQueue by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
+    var genreToCollection by remember { mutableStateOf<Pair<Long, String>?>(null) }
 
     // Zurück-Stapel je Tab
     val stacks = remember { mutableStateMapOf<MainTab, List<LibDest>>() }
@@ -111,6 +115,8 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel) {
         },
         onAddToPlaylist = { ids -> addToPlaylist = ids },
         onToggleFavorite = { id -> playerVm.toggleFavorite(id) },
+        onEditTags = { ids -> if (ids.isNotEmpty()) tagVm.open(ids) },
+        onGenreToCollection = { id, name -> genreToCollection = id to name },
     )
 
     Scaffold(
@@ -172,7 +178,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel) {
                         MainTab.Playlists -> PlaylistsTab(vm, actions)
                         MainTab.Search -> SearchTab(vm, actions)
                         MainTab.More -> MoreScreen(vm)
-                        MainTab.NowPlaying -> NowPlayingScreen(playerVm, onAddToPlaylist = { addToPlaylist = listOf(it) }) {
+                        MainTab.NowPlaying -> NowPlayingScreen(playerVm, onAddToPlaylist = { addToPlaylist = listOf(it) }, onEditTags = { tagVm.open(listOf(it)) }) {
                             scope.launch { pagerState.animateScrollToPage(MainTab.Queues.ordinal) }
                         }
                         MainTab.Queues -> QueueScreen(playerVm, onSaveAsPlaylist = { name, ids -> saveQueue = name to ids }) { message, undo ->
@@ -193,6 +199,31 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel) {
             vm, ids,
             onDone = { msg -> addToPlaylist = null; scope.launch { snackbar.showSnackbar(msg) } },
             onDismiss = { addToPlaylist = null },
+        )
+    }
+    TagEditorScreen(tagVm) { result ->
+        scope.launch {
+            snackbar.showSnackbar(
+                if (result.failed.isEmpty()) "Tags gespeichert (${result.saved} Titel)" else "${result.failed.size} Titel konnten nicht gespeichert werden",
+            )
+        }
+    }
+    genreToCollection?.let { (id, name) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { genreToCollection = null },
+            title = { Text("„$name“ in Sammlung umwandeln?") },
+            text = { Text("Bei allen Titeln mit diesem Genre wird „$name“ aus dem Genre entfernt und als Sammlung (Tag „Grouping“) eingetragen. Die Dateien werden dabei neu geschrieben.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    genreToCollection = null
+                    tagVm.genreToCollection(id, name) { r ->
+                        scope.launch {
+                            snackbar.showSnackbar(if (r.failed.isEmpty()) "${r.saved} Titel umgestellt" else "${r.saved} umgestellt, ${r.failed.size} fehlgeschlagen")
+                        }
+                    }
+                }) { Text("Umwandeln") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { genreToCollection = null }) { Text("Abbrechen") } },
         )
     }
     saveQueue?.let { (name, ids) ->

@@ -26,6 +26,10 @@ class LibraryActions(
     /** Öffnet die Auswahl „Zu Playlist hinzufügen“. */
     val onAddToPlaylist: (songIds: List<String>) -> Unit,
     val onToggleFavorite: (songId: String) -> Unit,
+    /** Öffnet den Tag-Editor für einen oder mehrere Songs. */
+    val onEditTags: (songIds: List<String>) -> Unit,
+    /** „Genre → Sammlung verschieben“ (COL-03). */
+    val onGenreToCollection: (genreId: Long, name: String) -> Unit,
 ) {
     /** Kontextmenü für einen einzelnen Song (Long-Press). */
     fun songMenu(songId: String, label: String): List<Pair<String, () -> Unit>> = listOf(
@@ -33,5 +37,6 @@ class LibraryActions(
         "Zur Warteschlange hinzufügen" to { onAddToQueue(listOf(songId), false, label) },
         "Zu Playlist hinzufügen …" to { onAddToPlaylist(listOf(songId)) },
         "Favorit an/aus" to { onToggleFavorite(songId) },
+        "Tags bearbeiten" to { onEditTags(listOf(songId)) },
     )
 }

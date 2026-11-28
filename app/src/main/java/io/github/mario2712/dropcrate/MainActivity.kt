@@ -10,6 +10,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import io.github.mario2712.dropcrate.ui.DropcrateRoot
 import io.github.mario2712.dropcrate.ui.library.LibraryViewModel
 import io.github.mario2712.dropcrate.ui.player.PlayerViewModel
+import io.github.mario2712.dropcrate.ui.tagedit.TagEditorViewModel
 import io.github.mario2712.dropcrate.ui.theme.DropcrateTheme
 
 @AndroidEntryPoint
@@ -17,6 +18,7 @@ class MainActivity : ComponentActivity() {
 
     private val libraryViewModel: LibraryViewModel by viewModels()
     private val playerViewModel: PlayerViewModel by viewModels()
+    private val tagEditorViewModel: TagEditorViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Die App ist immer dunkel → helle Systemleisten-Icons erzwingen.
@@ -27,7 +29,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             DropcrateTheme {
-                DropcrateRoot(libraryViewModel, playerViewModel)
+                DropcrateRoot(libraryViewModel, playerViewModel, tagEditorViewModel)
             }
         }
     }

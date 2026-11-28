@@ -57,7 +57,12 @@ import io.github.mario2712.dropcrate.ui.library.formatDuration
 
 /** Titelbildschirm des aktuellen Songs (Spezifikation 2.6). */
 @Composable
-fun NowPlayingScreen(vm: PlayerViewModel, onAddToPlaylist: (songId: String) -> Unit, onOpenQueue: () -> Unit) {
+fun NowPlayingScreen(
+    vm: PlayerViewModel,
+    onAddToPlaylist: (songId: String) -> Unit,
+    onEditTags: (songId: String) -> Unit,
+    onOpenQueue: () -> Unit,
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     val userState by vm.currentUserState.collectAsStateWithLifecycle()
     var showLyrics by remember { mutableStateOf(false) }
@@ -111,7 +116,14 @@ fun NowPlayingScreen(vm: PlayerViewModel, onAddToPlaylist: (songId: String) -> U
             }
             IconButton(onClick = { showInfo = true }) { Icon(Icons.Filled.Info, contentDescription = "Info") }
             IconButton(onClick = { state.songId?.let(onAddToPlaylist) }) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Zu Playlist hinzufügen") }
-            IconButton(onClick = {}, enabled = false) { Icon(Icons.Filled.MoreHoriz, contentDescription = "Mehr (folgt)") }
+            Box {
+                var moreOpen by remember { mutableStateOf(false) }
+                IconButton(onClick = { moreOpen = true }) { Icon(Icons.Filled.MoreHoriz, contentDescription = "Mehr") }
+                androidx.compose.material3.DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Tags bearbeiten") }, onClick = { moreOpen = false; state.songId?.let(onEditTags) })
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Songtext") }, onClick = { moreOpen = false; showLyrics = true })
+                }
+            }
             Spacer(Modifier.weight(1f))
             IconButton(onClick = vm::cycleRepeat) {
                 Icon(

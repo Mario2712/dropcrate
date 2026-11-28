@@ -38,6 +38,18 @@ object LibraryModule {
 
     @Provides
     @Singleton
+    fun provideTagEditRepository(
+        browse: io.github.mario2712.dropcrate.data.db.BrowseDao,
+        settings: LibrarySettings,
+        scanner: LibraryScanner,
+    ) = io.github.mario2712.dropcrate.data.tagedit.TagEditRepository(browse, settings, scanner)
+
+    @Provides
+    @Singleton
+    fun provideCoverProcessor(@ApplicationContext context: Context) = io.github.mario2712.dropcrate.data.tagedit.CoverProcessor(context)
+
+    @Provides
+    @Singleton
     fun provideLibraryScanner(db: DropcrateDatabase, indexer: LibraryIndexer, settings: LibrarySettings) =
         LibraryScanner(db, indexer, settings)
 }

@@ -35,7 +35,10 @@ fun FoldersTab(vm: LibraryViewModel, path: String, actions: LibraryActions) {
     var query by rememberSaveable(path) { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
         if (path.isNotEmpty()) {
-            DetailHeader(FolderTree.displayName(path), subtitle = path, onBack = actions.back)
+            DetailHeader(
+                FolderTree.displayName(path), subtitle = path, onBack = actions.back,
+                menu = listOf("Alle Titel im Ordner bearbeiten" to { actions.onEditTags(listing.songs.map { it.songId }) }),
+            )
         }
         FilterBar<Unit>(query, { query = it }, placeholder = "Ordner durchsuchen …")
         val folders = listing.folders.filterBy(query) { it.name }

@@ -83,6 +83,9 @@ class LibraryScanner(
 
     suspend fun exceptions(): List<String> = db.indexDao().splitExceptions()
 
+    /** Aktueller Splitter mit den Trennzeichen und Ausnahmen des Benutzers. */
+    suspend fun splitter() = currentSplitter()
+
     private suspend fun currentSplitter() =
         MultiValueSplitter(settings.currentSeparators(), db.indexDao().splitExceptions())
 }

@@ -1,0 +1,323 @@
+package io.github.mario2712.dropcrate.ui.tagedit
+
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.mario2712.dropcrate.data.tagedit.SaveResult
+import io.github.mario2712.dropcrate.data.tags.TagField
+
+/** Vollbild-Tag-Editor im Stil von Musicolet (Spezifikation 2.10). */
+@Composable
+fun TagEditorScreen(vm: TagEditorViewModel, onSaved: (SaveResult) -> Unit) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    if (!state.open) return
+    var lyricsOpen by remember { mutableStateOf(false) }
+    var coverDialog by remember { mutableStateOf(false) }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::setCover) }
+    fun requestClose() { if (state.dirty) confirmDiscard = true else vm.close() }
+
+    Dialog(onDismissRequest = ::requestClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+                // Kopfzeile
+                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = ::requestClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück") }
+                    Text(
+                        if (state.session?.isBatch == true) "Tag-Editor (${state.session?.files?.size} Titel)" else "Tag-Editor",
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (state.saving) {
+                        CircularProgressIndicator(Modifier.size(24.dp).padding(end = 8.dp))
+                    } else {
+                        IconButton(onClick = { vm.save(onSaved) }, enabled = state.session?.files?.isNotEmpty() == true) {
+                            Icon(Icons.Filled.Check, contentDescription = "Speichern", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+                when {
+                    state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp)) {
+                        state.error?.let {
+                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.height(12.dp))
+                        }
+                        CoverEditor(
+                            bytes = state.coverPreview,
+                            mixed = state.session?.coverMixed == true && state.coverChange == null,
+                            onEdit = { coverDialog = true },
+                            onDelete = vm::removeCover,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        TextButton(onClick = { lyricsOpen = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                            Text("EINGEBETTETEN SONGTEXT BEARBEITEN")
+                        }
+                        FIELDS.forEach { row ->
+                            if (row.size == 1) {
+                                TagInput(row[0], state, vm)
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    row.forEach { f -> Box(Modifier.weight(1f)) { TagInput(f, state, vm) } }
+                                }
+                            }
+                        }
+                        if (state.session?.isBatch == true) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Nur geänderte Felder werden in alle Titel geschrieben. Mehrere Werte mit „;“ trennen.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        BackHandler(enabled = !lyricsOpen) { requestClose() }
+    }
+
+    if (lyricsOpen) {
+        LyricsEditor(
+            initial = state.text(TagField.LYRICS),
+            mixed = state.isMixed(TagField.LYRICS),
+            searchQuery = listOf(state.text(TagField.ARTIST), state.text(TagField.TITLE)).filter { it.isNotBlank() }.joinToString(" ") + " lyrics",
+            onDismiss = { lyricsOpen = false },
+            onSave = { vm.edit(TagField.LYRICS, it); lyricsOpen = false },
+        )
+    }
+
+    if (coverDialog) {
+        val query = listOf(state.text(TagField.ALBUM_ARTIST).ifBlank { state.text(TagField.ARTIST) }, state.text(TagField.ALBUM))
+            .filter { it.isNotBlank() }.joinToString(" ") + " cover"
+        AlertDialog(
+            onDismissRequest = { coverDialog = false },
+            title = { Text("Album-Cover ändern") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        coverDialog = false
+                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.Image, null); Spacer(Modifier.width(8.dp)); Text("Vom Gerät auswählen")
+                    }
+                    OutlinedButton(onClick = {
+                        coverDialog = false
+                        clipboardImageUri(context)?.let(vm::setCover)
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.ContentPaste, null); Spacer(Modifier.width(8.dp)); Text("Aus Zwischenablage")
+                    }
+                    OutlinedButton(onClick = {
+                        coverDialog = false
+                        openWebSearch(context, query, images = true)
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.Language, null); Spacer(Modifier.width(8.dp)); Text("Im Browser suchen")
+                    }
+                    Text(
+                        "Tipp: Bild im Browser herunterladen und dann „Vom Gerät auswählen“. Die integrierte Suche folgt.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { coverDialog = false }) { Text("Abbrechen") } },
+        )
+    }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Änderungen verwerfen?") },
+            confirmButton = { TextButton(onClick = { confirmDiscard = false; vm.close() }) { Text("Verwerfen") } },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Weiter bearbeiten") } },
+        )
+    }
+}
+
+/** Feldreihenfolge wie in Musicolet; Nummer/Gesamt jeweils in einer Zeile. */
+private val FIELDS: List<List<TagField>> = listOf(
+    listOf(TagField.TITLE),
+    listOf(TagField.ALBUM),
+    listOf(TagField.ARTIST),
+    listOf(TagField.ALBUM_ARTIST),
+    listOf(TagField.COMPOSER),
+    listOf(TagField.GENRE),
+    listOf(TagField.GROUPING),
+    listOf(TagField.LYRICIST),
+    listOf(TagField.TRACK, TagField.TRACK_TOTAL),
+    listOf(TagField.DISC, TagField.DISC_TOTAL),
+    listOf(TagField.YEAR),
+    listOf(TagField.COMMENT),
+)
+
+private val NUMBER_FIELDS = setOf(TagField.TRACK, TagField.TRACK_TOTAL, TagField.DISC, TagField.DISC_TOTAL, TagField.YEAR)
+
+@Composable
+private fun TagInput(field: TagField, state: TagEditorState, vm: TagEditorViewModel) {
+    val mixed = state.isMixed(field)
+    Column(Modifier.padding(top = 12.dp)) {
+        Text(field.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextField(
+            value = state.text(field),
+            onValueChange = { vm.edit(field, it) },
+            placeholder = { Text(if (mixed) "<mehrere Werte>" else field.label, fontStyle = if (mixed) FontStyle.Italic else FontStyle.Normal) },
+            singleLine = field != TagField.COMMENT,
+            keyboardOptions = if (field in NUMBER_FIELDS) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
+            colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun CoverEditor(bytes: ByteArray?, mixed: Boolean, onEdit: () -> Unit, onDelete: () -> Unit) {
+    val bitmap = remember(bytes) { bytes?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() } }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(220.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+            if (bitmap != null) {
+                Image(bitmap, contentDescription = "Cover", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Text(if (mixed) "<mehrere Cover>" else "Kein Cover", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(24.dp), modifier = Modifier.align(Alignment.Center)) {
+                IconButton(onClick = onEdit, modifier = Modifier.background(Color.Black.copy(alpha = 0.6f), CircleShape)) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Cover ändern", tint = Color.White)
+                }
+                if (bitmap != null || mixed) {
+                    IconButton(onClick = onDelete, modifier = Modifier.background(Color.Black.copy(alpha = 0.6f), CircleShape)) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Cover entfernen", tint = Color.White)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Vollbild-Songtext-Editor (LYR-03): Suche im Browser, alles markieren, aus Zwischenablage einfügen. */
+@Composable
+private fun LyricsEditor(initial: String, mixed: Boolean, searchQuery: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    val context = LocalContext.current
+    var value by remember { mutableStateOf(TextFieldValue(initial)) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Abbrechen") }
+                    Text("Songtext", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { onSave(value.text) }) {
+                        Icon(Icons.Filled.Check, contentDescription = "Übernehmen", tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = { value = it },
+                    placeholder = { Text(if (mixed) "<mehrere Werte>" else "Eingebetteter Songtext") },
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
+                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Color.Transparent)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { openWebSearch(context, searchQuery, images = false) }) {
+                        Icon(Icons.Filled.Search, null); Spacer(Modifier.width(6.dp)); Text("Suche")
+                    }
+                    OutlinedButton(onClick = { value = value.copy(selection = TextRange(0, value.text.length)) }) {
+                        Icon(Icons.Filled.SelectAll, contentDescription = "Alles markieren")
+                    }
+                    OutlinedButton(onClick = {
+                        clipboardText(context)?.let { pasted ->
+                            val text = value.text.replaceRange(value.selection.min, value.selection.max, pasted)
+                            value = TextFieldValue(text, TextRange(value.selection.min + pasted.length))
+                        }
+                    }) { Icon(Icons.Filled.ContentPaste, contentDescription = "Einfügen") }
+                }
+            }
+        }
+    }
+}
+
+private fun openWebSearch(context: Context, query: String, images: Boolean) {
+    val q = Uri.encode(query.trim())
+    val url = if (images) "https://www.google.com/search?tbm=isch&q=$q" else "https://www.google.com/search?q=$q"
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
+private fun clipboardText(context: Context): String? {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    return cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+}
+
+private fun clipboardImageUri(context: Context): Uri? {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    return cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+}

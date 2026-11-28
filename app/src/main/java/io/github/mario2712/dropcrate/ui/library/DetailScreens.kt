@@ -33,7 +33,7 @@ fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActio
     val totalMs = songs.sumOf { it.durationMs }
     val multiDisc = songs.mapNotNull { it.discNo }.distinct().size > 1
     Column(Modifier.fillMaxSize()) {
-        DetailHeader(dest.title, onBack = actions.back)
+        DetailHeader(dest.title, onBack = actions.back, menu = listOf("Alle Titel bearbeiten" to { actions.onEditTags(songs.map { it.songId }) }))
         LazyColumn(Modifier.fillMaxSize()) {
             item {
                 Row(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -99,7 +99,13 @@ fun PersonDetail(vm: LibraryViewModel, dest: LibDest.Person, actions: LibraryAct
 fun GenreDetail(vm: LibraryViewModel, dest: LibDest.Genre, actions: LibraryActions) {
     val songs by remember(dest.genreId) { vm.songsOfGenre(dest.genreId) }.collectAsStateWithLifecycle(emptyList())
     Column(Modifier.fillMaxSize()) {
-        DetailHeader(dest.name, subtitle = "Genre · ${songCountLabel(songs.size)}", onBack = actions.back)
+        DetailHeader(
+            dest.name, subtitle = "Genre · ${songCountLabel(songs.size)}", onBack = actions.back,
+            menu = listOf(
+                "Alle Titel bearbeiten" to { actions.onEditTags(songs.map { it.songId }) },
+                "In Sammlung umwandeln …" to { actions.onGenreToCollection(dest.genreId, dest.name) },
+            ),
+        )
         SongList(vm, songs, QueueSource(QueueSourceType.GENRE, dest.genreId.toString(), dest.name), actions)
     }
 }
@@ -125,7 +131,7 @@ private fun AlbumsAndSongs(
 ) {
     val ids = songs.map { it.songId }
     Column(Modifier.fillMaxSize()) {
-        DetailHeader(title, subtitle = subtitle, onBack = actions.back)
+        DetailHeader(title, subtitle = subtitle, onBack = actions.back, menu = listOf("Alle Titel bearbeiten" to { actions.onEditTags(ids) }))
         LazyColumn(Modifier.fillMaxSize()) {
             if (albums.isNotEmpty()) {
                 item { SectionTitle("Alben") }
