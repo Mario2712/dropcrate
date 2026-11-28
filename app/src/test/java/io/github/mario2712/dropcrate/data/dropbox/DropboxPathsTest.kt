@@ -73,7 +73,7 @@ class DropboxPathsTest {
         src.read(0, 10)
         src.read(100, 1000)
         assertEquals(1, src.requestCount)
-        src.read(260_000, 10)
+        src.read(300_000, 10) // Block 1 (ab 262144)
         assertEquals(2, src.requestCount)
         src.read(0, 600_000)
         assertEquals(3, src.requestCount)
