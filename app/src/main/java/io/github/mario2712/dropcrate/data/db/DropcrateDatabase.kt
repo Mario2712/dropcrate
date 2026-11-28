@@ -26,7 +26,8 @@ import androidx.room.RoomDatabase
     exportSchema = true,
 )
 abstract class DropcrateDatabase : RoomDatabase() {
-    abstract fun libraryDao(): LibraryDao
+    abstract fun indexDao(): IndexDao
+    abstract fun browseDao(): BrowseDao
 
     companion object {
         const val NAME = "dropcrate.db"

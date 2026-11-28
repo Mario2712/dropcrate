@@ -256,7 +256,7 @@ object Id3v2Reader {
         } else {
             String(slice, charsetFor(encoding))
         }
-        return text.trimEnd('\u0000').removePrefix("﻿")
+        return text.trimEnd('\u0000').removePrefix("\uFEFF")
     }
 
     // ---------- Hilfsfunktionen ----------

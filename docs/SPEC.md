@@ -452,7 +452,7 @@ io.github.mario2712.dropcrate
        │               │
 ┌──────▼──────┐ ┌──────▼──────────────────────────────┐
 │ LocalScanner│ │ Dropbox (Auth, Index, Range, Upload)│  ← NetworkPolicyEvaluator
-│ TagLib      │ │ Lookup (iTunes, CAA, LRCLIB)        │
+│ ID3-Reader  │ │ Lookup (iTunes, CAA, LRCLIB)        │
 └─────────────┘ └─────────────────────────────────────┘
 ```
 
@@ -587,7 +587,7 @@ song_file.cache_state ───────────────────�
 | Phase | Inhalt | Schätzung |
 |---|---|---|
 | M0 | Projekt-Setup, Debug/Release, GitHub Actions, Signatur, Theme, Room-Grundschema | 4–7 h |
-| M1 | Lokaler Scan, TagLib, Multi-Value + Ausnahmen, Tabs, Ordneransicht, Sortierungen | 10–14 h |
+| M1 | Lokaler Scan, ID3-Reader, Multi-Value + Ausnahmen, Tabs, Ordneransicht, Sortierungen | 10–14 h |
 | M2 | Playback-Service, Mini-/Now-Playing, Queue-Persistenz | 7–10 h |
 | M3 | Multi-Queue (max. 5, Auto-Benennung, Ersetzen, Bereinigen), Shuffle/Unshuffle | 5–8 h |
 | M4 | Song-Identität, Favoriten, Statistik, Smart-Listen, Playlists, Suche | 7–10 h |

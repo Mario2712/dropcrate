@@ -8,7 +8,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.github.mario2712.dropcrate.data.db.DropcrateDatabase
-import io.github.mario2712.dropcrate.data.db.LibraryDao
+import io.github.mario2712.dropcrate.data.db.BrowseDao
+import io.github.mario2712.dropcrate.data.db.IndexDao
 import javax.inject.Singleton
 
 @Module
@@ -23,5 +24,8 @@ object DatabaseModule {
             .build()
 
     @Provides
-    fun provideLibraryDao(db: DropcrateDatabase): LibraryDao = db.libraryDao()
+    fun provideIndexDao(db: DropcrateDatabase): IndexDao = db.indexDao()
+
+    @Provides
+    fun provideBrowseDao(db: DropcrateDatabase): BrowseDao = db.browseDao()
 }

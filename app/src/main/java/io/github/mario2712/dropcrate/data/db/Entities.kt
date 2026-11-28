@@ -16,8 +16,8 @@ import androidx.room.PrimaryKey
 data class AlbumEntity(
     @PrimaryKey(autoGenerate = true) val albumId: Long = 0,
     val title: String,
-    val albumArtistDisplay: String?,
-    val year: Int?,
+    /** Gruppierungsschlüssel: Album-Künstler, ersatzweise erster Interpret, sonst "" (nie null, wegen Unique-Index). */
+    val albumArtistDisplay: String,
     val coverKey: String?,
 )
 
@@ -58,6 +58,16 @@ data class SongEntity(
     val hasLyrics: Boolean,
     val dateAdded: Long,
     val coverKey: String?,
+    /** Anzeige-Text der Interpreten, z. B. "A; B" (bereits aufgeteilt und normalisiert). */
+    val artistDisplay: String?,
+    // Rohwerte aus den Tags (mit U+001F verbunden), damit nach Änderung der Trennzeichen
+    // ohne erneutes Lesen der Dateien neu aufgeteilt werden kann.
+    val rawArtists: String,
+    val rawAlbumArtists: String,
+    val rawComposers: String,
+    val rawLyricists: String,
+    val rawGenres: String,
+    val rawGroupings: String,
 )
 
 @Entity(
@@ -74,6 +84,7 @@ data class SongEntity(
         Index(value = ["source", "relativePath"], unique = true),
         Index("songId"),
         Index("dropboxId"),
+        Index("audioFingerprint"),
     ],
 )
 data class SongFileEntity(
@@ -89,6 +100,8 @@ data class SongFileEntity(
     val mtime: Long,
     val bitrate: Int?,
     val sampleRate: Int?,
+    /** Fingerabdruck der Audiodaten dieser Datei (Kap. 4.2). */
+    val audioFingerprint: String?,
     val status: FileStatus,
     val lastSeen: Long,
     val cacheState: CacheState = CacheState.NONE,
@@ -116,6 +129,8 @@ data class SongPersonCrossRef(
     val role: PersonRole,
     /** Reihenfolge innerhalb des Tags (erster Interpret = primär). */
     val position: Int,
+    /** true = nicht aus dem Tag, sondern abgeleitet (Album-Künstler fehlt → Interpret). Wird nie in Dateien geschrieben. */
+    val inferred: Boolean = false,
 )
 
 @Entity(tableName = "genre", indices = [Index(value = ["name"], unique = true)])

@@ -1,0 +1,136 @@
+package io.github.mario2712.dropcrate.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+
+/** Schreib- und Suchoperationen für die Indexierung (Scan). */
+@Dao
+interface IndexDao {
+
+    // ---------- Dateien ----------
+
+    @Query("SELECT * FROM song_file WHERE source = :source")
+    suspend fun filesBySource(source: FileSource): List<SongFileEntity>
+
+    @Query("SELECT * FROM song_file WHERE songId = :songId")
+    suspend fun filesOfSong(songId: String): List<SongFileEntity>
+
+    @Insert
+    suspend fun insertFile(file: SongFileEntity): Long
+
+    @Update
+    suspend fun updateFile(file: SongFileEntity)
+
+    @Query("UPDATE song_file SET status = :status WHERE fileId IN (:ids)")
+    suspend fun setStatus(ids: List<Long>, status: FileStatus)
+
+    @Query("UPDATE song_file SET lastSeen = :time WHERE fileId IN (:ids)")
+    suspend fun touch(ids: List<Long>, time: Long)
+
+    @Query("DELETE FROM song_file WHERE fileId IN (:ids)")
+    suspend fun deleteFiles(ids: List<Long>)
+
+    // ---------- Songs ----------
+
+    @Query("SELECT * FROM song WHERE songId = :songId")
+    suspend fun song(songId: String): SongEntity?
+
+    @Query("SELECT * FROM song")
+    suspend fun allSongs(): List<SongEntity>
+
+    @Query("SELECT * FROM song WHERE dropcrateId = :id")
+    suspend fun songsByDropcrateId(id: String): List<SongEntity>
+
+    /** Songs, deren Datei(en) oder zuletzt bekannter Fingerabdruck übereinstimmen. */
+    @Query(
+        """SELECT * FROM song WHERE audioFingerprint = :fingerprint
+           OR songId IN (SELECT songId FROM song_file WHERE audioFingerprint = :fingerprint AND songId IS NOT NULL)""",
+    )
+    suspend fun songsByFingerprint(fingerprint: String): List<SongEntity>
+
+    @Query("SELECT * FROM song WHERE metadataKey = :key")
+    suspend fun songsByMetadataKey(key: String): List<SongEntity>
+
+    @Insert
+    suspend fun insertSong(song: SongEntity)
+
+    @Update
+    suspend fun updateSong(song: SongEntity)
+
+    // ---------- Alben, Personen, Genres, Sammlungen ----------
+
+    @Query("SELECT albumId FROM album WHERE title = :title AND albumArtistDisplay = :albumArtist")
+    suspend fun albumId(title: String, albumArtist: String): Long?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAlbum(album: AlbumEntity): Long
+
+    @Query("SELECT title FROM album WHERE albumId = :albumId")
+    suspend fun albumTitle(albumId: Long): String?
+
+    @Query("UPDATE album SET coverKey = :coverKey WHERE albumId = :albumId AND coverKey IS NULL")
+    suspend fun setAlbumCoverIfMissing(albumId: Long, coverKey: String)
+
+    @Query("SELECT personId FROM person WHERE name = :name")
+    suspend fun personId(name: String): Long?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPerson(person: PersonEntity): Long
+
+    @Query("SELECT genreId FROM genre WHERE name = :name")
+    suspend fun genreId(name: String): Long?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertGenre(genre: GenreEntity): Long
+
+    @Query("SELECT collectionId FROM collection WHERE name = :name")
+    suspend fun collectionId(name: String): Long?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertCollection(collection: CollectionEntity): Long
+
+    @Query("DELETE FROM song_person WHERE songId = :songId")
+    suspend fun clearPersons(songId: String)
+
+    @Query("DELETE FROM song_genre WHERE songId = :songId")
+    suspend fun clearGenres(songId: String)
+
+    @Query("DELETE FROM song_collection WHERE songId = :songId")
+    suspend fun clearCollections(songId: String)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSongPersons(refs: List<SongPersonCrossRef>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSongGenres(refs: List<SongGenreCrossRef>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSongCollections(refs: List<SongCollectionCrossRef>)
+
+    /** Entfernt Alben, Personen, Genres und Sammlungen ohne Songs (nach einem Scan). */
+    @Query("DELETE FROM album WHERE albumId NOT IN (SELECT DISTINCT albumId FROM song WHERE albumId IS NOT NULL)")
+    suspend fun deleteOrphanAlbums()
+
+    @Query("DELETE FROM person WHERE personId NOT IN (SELECT DISTINCT personId FROM song_person)")
+    suspend fun deleteOrphanPersons()
+
+    @Query("DELETE FROM genre WHERE genreId NOT IN (SELECT DISTINCT genreId FROM song_genre)")
+    suspend fun deleteOrphanGenres()
+
+    @Query("DELETE FROM collection WHERE collectionId NOT IN (SELECT DISTINCT collectionId FROM song_collection)")
+    suspend fun deleteOrphanCollections()
+
+    // ---------- Ausnahmeliste ----------
+
+    @Query("SELECT value FROM split_exception ORDER BY value COLLATE NOCASE")
+    suspend fun splitExceptions(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSplitException(e: SplitExceptionEntity)
+
+    @Query("DELETE FROM split_exception WHERE value = :value")
+    suspend fun deleteSplitException(value: String)
+}
