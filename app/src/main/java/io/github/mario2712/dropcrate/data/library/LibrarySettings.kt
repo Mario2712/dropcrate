@@ -19,6 +19,22 @@ class LibrarySettings(private val context: Context) {
     private val localRootKey = stringPreferencesKey("local_root")
     private val separatorsKey = stringPreferencesKey("separators")
     private val maxQueuesKey = intPreferencesKey("max_queues")
+    private val dropboxRootKey = stringPreferencesKey("dropbox_root")
+    private val cacheSizeKey = intPreferencesKey("cache_size_mb")
+    private val prefetchKey = intPreferencesKey("prefetch_count")
+
+    val dropboxRoot: Flow<String> = context.libraryDataStore.data.map { it[dropboxRootKey] ?: BuildConfig.DEFAULT_DROPBOX_ROOT }
+    suspend fun currentDropboxRoot(): String = dropboxRoot.first()
+    suspend fun setDropboxRoot(path: String) { context.libraryDataStore.edit { it[dropboxRootKey] = "/" + path.trim().trim('/') } }
+
+    /** Größe des Streaming-Caches in MB (DBX-04), wirksam nach Neustart der App. */
+    val cacheSizeMb: Flow<Int> = context.libraryDataStore.data.map { it[cacheSizeKey] ?: DEFAULT_CACHE_MB }
+    suspend fun setCacheSizeMb(value: Int) { context.libraryDataStore.edit { it[cacheSizeKey] = value.coerceIn(256, 5120) } }
+
+    /** Anzahl vorausgeladener Titel der aktiven Queue (DBX-05). */
+    val prefetchCount: Flow<Int> = context.libraryDataStore.data.map { it[prefetchKey] ?: DEFAULT_PREFETCH }
+    suspend fun setPrefetchCount(value: Int) { context.libraryDataStore.edit { it[prefetchKey] = value.coerceIn(0, 5) } }
+
     private val onlineSearchKey = androidx.datastore.preferences.core.booleanPreferencesKey("online_search")
     private val jumpToNowPlayingKey = androidx.datastore.preferences.core.booleanPreferencesKey("jump_to_now_playing")
 
@@ -70,6 +86,8 @@ class LibrarySettings(private val context: Context) {
 
     companion object {
         const val DEFAULT_MAX_QUEUES = 5
+        const val DEFAULT_CACHE_MB = 1024
+        const val DEFAULT_PREFETCH = 2
         const val DEFAULT_QUEUE_CLEANUP_DAYS = 7
         private const val SEP = '\u001F'
         fun encode(list: List<String>) = list.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(SEP.toString())

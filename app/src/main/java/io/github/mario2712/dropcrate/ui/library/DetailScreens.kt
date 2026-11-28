@@ -67,6 +67,7 @@ fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActio
                         subtitle = song.artistDisplay.takeIf { it != album?.albumArtistDisplay },
                         durationMs = song.durationMs,
                         leading = song.trackNo?.toString(),
+                        remote = song.onlyDropbox,
                         onLongClick = actions.songSheet(song.songId),
                         onClick = { actions.onPlay(source, ids, index) },
                     )
@@ -177,6 +178,7 @@ private fun SongRowItem(vm: LibraryViewModel, song: SongRow, onLongClick: () -> 
         durationMs = song.durationMs,
         cover = vm.coverFile(song.coverKey),
         showCover = true,
+        remote = song.onlyDropbox,
         onLongClick = onLongClick,
         onClick = onClick,
     )

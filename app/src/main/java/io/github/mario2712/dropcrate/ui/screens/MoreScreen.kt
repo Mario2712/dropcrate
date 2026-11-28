@@ -49,6 +49,18 @@ fun MoreScreen(vm: LibraryViewModel) {
     val cleanupDays by vm.queueCleanupDays.collectAsStateWithLifecycle()
     val onlineSearch by vm.onlineSearch.collectAsStateWithLifecycle()
     val jumpToNowPlaying by vm.jumpToNowPlaying.collectAsStateWithLifecycle()
+    val account by vm.dropboxAccount.collectAsStateWithLifecycle()
+    val dbxState by vm.dropboxState.collectAsStateWithLifecycle()
+    val dbxRoot by vm.dropboxRoot.collectAsStateWithLifecycle()
+    val cacheMb by vm.cacheSizeMb.collectAsStateWithLifecycle()
+    val cacheUsed by vm.cacheUsedBytes.collectAsStateWithLifecycle()
+    val prefetch by vm.prefetchCount.collectAsStateWithLifecycle()
+    var editDbxRoot by rememberSaveable { mutableStateOf(false) }
+    var editCache by rememberSaveable { mutableStateOf(false) }
+    var editPrefetch by rememberSaveable { mutableStateOf(false) }
+    var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshCacheUsage() }
     var editMaxQueues by rememberSaveable { mutableStateOf(false) }
     var editCleanup by rememberSaveable { mutableStateOf(false) }
 
@@ -70,6 +82,36 @@ fun MoreScreen(vm: LibraryViewModel) {
         InfoRow("Status", scanStateText(scanState))
         Spacer(Modifier.height(8.dp))
         Button(onClick = vm::scan, enabled = scanState !is ScanState.Running) { Text("Jetzt scannen") }
+
+        Section("Dropbox")
+        when {
+            !vm.dropboxConfigured -> Text(
+                "In diesem Build ist kein Dropbox-App-Key hinterlegt (GitHub Secret fehlt).",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            !account.connected -> {
+                Text("Nicht verbunden.", style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = { vm.connectDropbox(context) }) { Text("Mit Dropbox verbinden") }
+            }
+            else -> {
+                InfoRow("Verbunden als", account.email ?: "Dropbox-Konto")
+                InfoRow("Dropbox-Musikordner", dbxRoot, onClick = { editDbxRoot = true })
+                InfoRow("Status", dropboxStateText(dbxState))
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = vm::syncDropbox,
+                        enabled = dbxState !is io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Listing &&
+                            dbxState !is io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Indexing,
+                    ) { Text("Jetzt synchronisieren") }
+                    TextButton(onClick = { confirmDisconnect = true }) { Text("Trennen") }
+                }
+            }
+        }
+        InfoRow("Streaming-Cache", "${cacheUsed / 1_048_576} MB von $cacheMb MB belegt", onClick = { editCache = true })
+        InfoRow("Vorausladen", if (prefetch == 0) "aus" else "nächste $prefetch Titel", onClick = { editPrefetch = true })
+        TextButton(onClick = vm::clearCache) { Text("Cache leeren") }
 
         Section("Trennzeichen für Mehrfachwerte")
         Text(
@@ -150,6 +192,42 @@ fun MoreScreen(vm: LibraryViewModel) {
             onConfirm = { vm.setLocalRoot(it); editRoot = false },
         )
     }
+    if (editDbxRoot) {
+        TextInputDialog(
+            title = "Dropbox-Musikordner",
+            initial = dbxRoot,
+            hint = "Pfad in deiner Dropbox, z. B. /Medien/Musik",
+            onDismiss = { editDbxRoot = false },
+            onConfirm = { vm.setDropboxRoot(it); editDbxRoot = false },
+        )
+    }
+    if (editCache) {
+        TextInputDialog(
+            title = "Größe des Streaming-Caches (MB)",
+            initial = cacheMb.toString(),
+            hint = "256 bis 5120 MB. Wird nach einem Neustart der App wirksam.",
+            onDismiss = { editCache = false },
+            onConfirm = { vm.setCacheSizeMb(it); editCache = false },
+        )
+    }
+    if (editPrefetch) {
+        TextInputDialog(
+            title = "Vorausladen",
+            initial = prefetch.toString(),
+            hint = "Anzahl der nächsten Dropbox-Titel, die vorab in den Cache geladen werden (0 bis 5).",
+            onDismiss = { editPrefetch = false },
+            onConfirm = { vm.setPrefetchCount(it); editPrefetch = false },
+        )
+    }
+    if (confirmDisconnect) {
+        AlertDialog(
+            onDismissRequest = { confirmDisconnect = false },
+            title = { Text("Dropbox trennen?") },
+            text = { Text("Der Zugang wird von diesem Gerät entfernt. Deine Dateien in der Dropbox bleiben unverändert.") },
+            confirmButton = { TextButton(onClick = { confirmDisconnect = false; vm.disconnectDropbox() }) { Text("Trennen") } },
+            dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("Abbrechen") } },
+        )
+    }
     if (editMaxQueues) {
         TextInputDialog(
             title = "Maximale Anzahl Warteschlangen",
@@ -177,6 +255,25 @@ fun MoreScreen(vm: LibraryViewModel) {
             onConfirm = { vm.setSeparators(it); editSeparators = false },
         )
     }
+}
+
+fun dropboxStateText(state: io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState): String = when (state) {
+    io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Idle -> "Bereit"
+    io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.NotConnected -> "Nicht verbunden"
+    io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Listing -> "Lese Dateiliste …"
+    is io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Indexing -> "Indexiere ${state.done} / ${state.total}"
+    is io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Finished -> {
+        val r = state.result
+        val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(state.finishedAt))
+        buildString {
+            append("Zuletzt um $time: ${state.files} Dateien")
+            if (r.added > 0) append(", ${r.added} neu")
+            if (r.updated > 0) append(", ${r.updated} geändert")
+            if (r.missing > 0) append(", ${r.missing} fehlen")
+            if (r.failed > 0) append(", ${r.failed} nicht lesbar")
+        }
+    }
+    is io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Failed -> "Fehler: ${state.message}"
 }
 
 fun scanStateText(state: ScanState): String = when (state) {

@@ -20,6 +20,12 @@ import io.github.mario2712.dropcrate.data.db.RepeatMode
 import io.github.mario2712.dropcrate.data.db.UserSongStateEntity
 import io.github.mario2712.dropcrate.data.db.UserStateDao
 import io.github.mario2712.dropcrate.data.playlist.PlayCountTracker
+import io.github.mario2712.dropcrate.data.library.LibrarySettings
+import io.github.mario2712.dropcrate.data.dropbox.DropboxUris
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import io.github.mario2712.dropcrate.data.queue.QueueItemId
 import io.github.mario2712.dropcrate.data.queue.QueueRepository
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +48,10 @@ class PlaybackService : MediaSessionService() {
     @Inject lateinit var queues: QueueRepository
     @Inject lateinit var items: MediaItemFactory
     @Inject lateinit var userState: UserStateDao
+    @Inject lateinit var streaming: StreamingCache
+    @Inject lateinit var settings: LibrarySettings
+
+    private var prefetchJob: Job? = null
 
     /** Zählt Wiedergaben und Skips (FAV-03). */
     private val playCounter = PlayCountTracker(
@@ -58,6 +68,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(streaming.playerFactory))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
                 /* handleAudioFocus = */ true,
@@ -121,6 +132,24 @@ class PlaybackService : MediaSessionService() {
         return MediaItemsWithStartPosition(mediaItems, index, position)
     }
 
+    /** Lädt die nächsten N Dropbox-Titel der Queue vollständig in den Cache (DBX-05). */
+    private fun schedulePrefetch() {
+        prefetchJob?.cancel()
+        val start = player.currentMediaItemIndex + 1
+        val uris = (start until player.mediaItemCount).map { player.getMediaItemAt(it).localConfiguration?.uri }
+        prefetchJob = scope.launch {
+            val count = settings.prefetchCount.first()
+            val targets = uris.filterNotNull().filter { DropboxUris.idOf(it) != null }.take(count)
+            for (uri in targets) {
+                if (!isActive) break
+                val job = coroutineContext[Job]
+                withContext(Dispatchers.IO) {
+                    runCatching { streaming.precache(uri) { job?.isActive != true } }
+                }
+            }
+        }
+    }
+
     private fun currentQueueId(): Long? = player.currentMediaItem?.mediaId?.let(QueueItemId::decode)?.queueId
 
     private fun savePositionNow() {
@@ -139,11 +168,15 @@ class PlaybackService : MediaSessionService() {
 
     private inner class PersistListener : Player.Listener {
         override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
-            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) saveOrder()
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+                saveOrder()
+                schedulePrefetch()
+            }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             savePositionNow()
+            schedulePrefetch()
             playCounter.onTrackChanged(
                 newSongId = mediaItem?.mediaId?.let(QueueItemId::decode)?.songId,
                 newDurationMs = mediaItem?.mediaMetadata?.durationMs ?: 0,

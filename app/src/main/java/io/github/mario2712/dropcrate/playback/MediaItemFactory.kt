@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import io.github.mario2712.dropcrate.data.db.BrowseDao
+import io.github.mario2712.dropcrate.data.db.FileSource
+import io.github.mario2712.dropcrate.data.dropbox.DropboxUris
 import io.github.mario2712.dropcrate.data.db.PlayableRow
 import io.github.mario2712.dropcrate.data.library.CoverStore
 import io.github.mario2712.dropcrate.data.library.FolderTree
@@ -14,8 +16,8 @@ import io.github.mario2712.dropcrate.data.queue.QueueItemId
 import java.io.File
 
 /**
- * Baut Media3-[MediaItem]s für Queue-Einträge. Songs ohne vorhandene lokale Datei werden übersprungen
- * (Dropbox-Streaming folgt in M6).
+ * Baut Media3-[MediaItem]s für Queue-Einträge: lokale Datei bevorzugt, sonst Dropbox-Streaming.
+ * Songs ganz ohne verfügbare Datei werden übersprungen.
  */
 @OptIn(markerClass = [UnstableApi::class])
 class MediaItemFactory(
@@ -32,12 +34,16 @@ class MediaItemFactory(
 
     /** Pfad der lokalen Datei eines Songs, oder null. */
     suspend fun localFile(songId: String): File? {
-        val row = browse.playable(listOf(songId)).firstOrNull() ?: return null
+        val row = browse.playable(listOf(songId)).firstOrNull()?.takeIf { it.source == FileSource.LOCAL } ?: return null
         return File(settings.currentLocalRoot(), row.relativePath).takeIf { it.isFile }
     }
 
     private fun toMediaItem(id: QueueItemId, row: PlayableRow, root: File): MediaItem {
-        val file = File(root, row.relativePath)
+        val uri = if (row.source == FileSource.DROPBOX && row.dropboxId != null) {
+            DropboxUris.create(row.dropboxId, row.rev)
+        } else {
+            Uri.fromFile(File(root, row.relativePath))
+        }
         val metadata = MediaMetadata.Builder()
             .setTitle(row.title ?: FolderTree.fileName(row.relativePath))
             .setArtist(row.artistDisplay)
@@ -49,7 +55,7 @@ class MediaItemFactory(
             .build()
         return MediaItem.Builder()
             .setMediaId(id.encode())
-            .setUri(Uri.fromFile(file))
+            .setUri(uri)
             .setMediaMetadata(metadata)
             .build()
     }

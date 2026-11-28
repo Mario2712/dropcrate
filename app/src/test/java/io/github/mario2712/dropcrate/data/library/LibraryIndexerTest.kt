@@ -444,6 +444,50 @@ class LibraryIndexerTest {
     }
 
     @Test
+    fun `dropbox files use revision for change detection and keep metadata`() {
+        val bytes = mp3(title = "Remote")
+        files["a.mp3"] = bytes to 100L
+        fun dbxScan(rev: String, mtime: Long = 100L) = runBlocking {
+            now += 1000
+            indexer.indexSource(
+                FileSource.DROPBOX,
+                listOf(DiscoveredFile("a.mp3", bytes.size.toLong(), mtime, dropboxId = "id:1", rev = rev, contentHash = "h-$rev")),
+                MultiValueSplitter(),
+                open = { openCount++; ByteArraySource(bytes) },
+            )
+        }
+        assertEquals(1, dbxScan("r1").added)
+        val row = runBlocking { db.indexDao().filesBySource(FileSource.DROPBOX) }.single()
+        assertEquals("id:1", row.dropboxId)
+        assertEquals("r1", row.rev)
+        // Gleiche Revision, andere mtime → unverändert
+        assertEquals(1, dbxScan("r1", mtime = 999L).unchanged)
+        assertEquals(1, openCount)
+        // Neue Revision → neu analysiert
+        assertEquals(1, dbxScan("r2").updated)
+        assertEquals(2, openCount)
+        assertEquals("r2", runBlocking { db.indexDao().filesBySource(FileSource.DROPBOX) }.single().rev)
+    }
+
+    @Test
+    fun `parallel analysis gives same result as sequential`() {
+        repeat(30) { i -> put("dir/$i.mp3", mp3(title = "Song $i", track = "${i + 1}", audioSeed = i + 1)) }
+        val r = runBlocking {
+            now += 1000
+            indexer.indexSource(
+                FileSource.LOCAL,
+                files.map { (p, v) -> DiscoveredFile(p, v.first.size.toLong(), v.second) },
+                MultiValueSplitter(),
+                open = { ByteArraySource(files.getValue(it.relativePath).first) },
+                parallelism = 6,
+            )
+        }
+        assertEquals(30, r.added)
+        assertEquals((0 until 30).map { "Song $it" }.toSet(), songs().map { it.title }.toSet())
+        assertEquals(30, localFiles().map { it.songId }.toSet().size)
+    }
+
+    @Test
     fun `metadata key normalization`() {
         assertEquals(MetadataKey.of("Café  Müller", "A", "B", 1), MetadataKey.of("cafe muller", "a", "b", 1))
         assertNotEquals(MetadataKey.of("Song", "A", "B", 1), MetadataKey.of("Song", "A", "B", 2))

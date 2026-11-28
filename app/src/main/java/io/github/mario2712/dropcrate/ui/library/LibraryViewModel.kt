@@ -10,6 +10,11 @@ import io.github.mario2712.dropcrate.data.db.FolderSongRow
 import io.github.mario2712.dropcrate.data.db.NamedCountRow
 import io.github.mario2712.dropcrate.data.db.PersonRole
 import io.github.mario2712.dropcrate.data.db.SongRow
+import io.github.mario2712.dropcrate.data.dropbox.DropboxAccount
+import io.github.mario2712.dropcrate.data.dropbox.DropboxAuth
+import io.github.mario2712.dropcrate.data.dropbox.DropboxSync
+import io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState
+import io.github.mario2712.dropcrate.playback.StreamingCache
 import io.github.mario2712.dropcrate.util.LikePattern
 import io.github.mario2712.dropcrate.data.db.PlaylistEntryRow
 import io.github.mario2712.dropcrate.data.db.PlaylistRow
@@ -36,7 +41,32 @@ class LibraryViewModel @Inject constructor(
     private val settings: LibrarySettings,
     private val coverStore: CoverStore,
     private val playlists: PlaylistRepository,
+    private val dropboxAuth: DropboxAuth,
+    private val dropboxSync: DropboxSync,
+    private val streaming: StreamingCache,
 ) : ViewModel() {
+
+    // ---------- Dropbox ----------
+
+    val dropboxConfigured: Boolean get() = dropboxAuth.isConfigured
+    val dropboxAccount: StateFlow<DropboxAccount> = dropboxAuth.account
+    val dropboxState: StateFlow<DropboxSyncState> = dropboxSync.state
+    val dropboxRoot: StateFlow<String> = settings.dropboxRoot.stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    val cacheSizeMb: StateFlow<Int> = settings.cacheSizeMb.stateIn(viewModelScope, SharingStarted.Eagerly, LibrarySettings.DEFAULT_CACHE_MB)
+    val prefetchCount: StateFlow<Int> = settings.prefetchCount.stateIn(viewModelScope, SharingStarted.Eagerly, LibrarySettings.DEFAULT_PREFETCH)
+
+    private val _cacheUsedBytes = MutableStateFlow(0L)
+    val cacheUsedBytes: StateFlow<Long> = _cacheUsedBytes.asStateFlow()
+
+    fun refreshCacheUsage() { viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { _cacheUsedBytes.value = streaming.usedBytes() } }
+    fun clearCache() { viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { streaming.clear(); _cacheUsedBytes.value = streaming.usedBytes() } }
+    fun connectDropbox(activityContext: android.content.Context) = dropboxAuth.startLogin(activityContext)
+    fun disconnectDropbox() = dropboxAuth.disconnect()
+    fun syncDropbox() { dropboxSync.sync() }
+    fun setDropboxRoot(path: String) { viewModelScope.launch { settings.setDropboxRoot(path); dropboxSync.sync() } }
+    fun setCacheSizeMb(input: String) { input.trim().toIntOrNull()?.let { viewModelScope.launch { settings.setCacheSizeMb(it) } } }
+    fun setPrefetchCount(input: String) { input.trim().toIntOrNull()?.let { viewModelScope.launch { settings.setPrefetchCount(it) } } }
+
 
     // ---------- Playlists & automatische Listen ----------
 
@@ -85,7 +115,7 @@ class LibraryViewModel @Inject constructor(
 
     val songCount: StateFlow<Int> = browse.observeAvailableSongCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val folderSongs: StateFlow<List<FolderSongRow>> =
-        browse.observeFolderSongs(FileSource.LOCAL).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        browse.observeFolderSongs().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val albums: StateFlow<List<AlbumRow>> = browse.observeAlbums().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val genres: StateFlow<List<NamedCountRow>> = browse.observeGenres().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val collections: StateFlow<List<NamedCountRow>> =
@@ -132,7 +162,10 @@ class LibraryViewModel @Inject constructor(
 
     /** Startet einen Scan, sofern die Berechtigung vorhanden ist (sonst wird PermissionMissing gemeldet). */
     fun scan() {
-        scanner.scanLocal()
+        viewModelScope.launch {
+            scanner.scanLocal()?.join()
+            if (dropboxAuth.account.value.connected) dropboxSync.sync()
+        }
     }
 
     fun setLocalRoot(path: String) {

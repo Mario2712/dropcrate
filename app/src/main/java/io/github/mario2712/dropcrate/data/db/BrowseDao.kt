@@ -18,6 +18,8 @@ data class SongRow(
     /** Dateiname ohne Pfad, als grauer Platzhalter für fehlende Titel (TAG-05). */
     val relativePath: String?,
     val available: Boolean,
+    /** true = keine lokale Datei, nur Dropbox (LIB-07). */
+    val onlyDropbox: Boolean = false,
 )
 
 data class AlbumRow(
@@ -45,9 +47,11 @@ data class FolderSongRow(
     val discNo: Int?,
     val durationMs: Long,
     val coverKey: String?,
+    /** true = nur in der Dropbox vorhanden (LIB-07). */
+    val onlyDropbox: Boolean = false,
 )
 
-/** Alles, was für die Wiedergabe eines Songs nötig ist (beste lokale Datei). */
+/** Alles, was für die Wiedergabe eines Songs nötig ist: beste verfügbare Datei (lokal vor Dropbox). */
 data class PlayableRow(
     val songId: String,
     val title: String?,
@@ -56,6 +60,9 @@ data class PlayableRow(
     val coverKey: String?,
     val durationMs: Long,
     val relativePath: String,
+    val source: FileSource,
+    val dropboxId: String?,
+    val rev: String?,
 )
 
 /** Alle Infos für das Song-Aktionsblatt (Kopf, Navigation, Details). */
@@ -91,12 +98,14 @@ interface BrowseDao {
 
     @Query(
         """
-        SELECT s.songId, f.relativePath, s.title, s.artistDisplay, s.trackNo, s.discNo, s.durationMs, s.coverKey
+        SELECT s.songId, f.relativePath, s.title, s.artistDisplay, s.trackNo, s.discNo, s.durationMs, s.coverKey,
+               MIN(f.source = 'DROPBOX') AS onlyDropbox
         FROM song_file f JOIN song s ON s.songId = f.songId
-        WHERE f.status = 'OK' AND f.source = :source
+        WHERE f.status = 'OK'
+        GROUP BY f.relativePath, s.songId
         """,
     )
-    fun observeFolderSongs(source: FileSource): Flow<List<FolderSongRow>>
+    fun observeFolderSongs(): Flow<List<FolderSongRow>>
 
     @Query(
         """
@@ -284,12 +293,14 @@ interface BrowseDao {
 
     @Query(
         """
-        SELECT s.songId, s.title, s.artistDisplay, al.title AS albumTitle, s.coverKey, s.durationMs, MIN(f.relativePath) AS relativePath
+        SELECT s.songId, s.title, s.artistDisplay, al.title AS albumTitle, s.coverKey, s.durationMs,
+               f.relativePath, f.source, f.dropboxId, f.rev
         FROM song s
         LEFT JOIN album al ON al.albumId = s.albumId
-        JOIN song_file f ON f.songId = s.songId AND f.source = 'LOCAL' AND f.status = 'OK'
+        JOIN song_file f ON f.fileId = (
+            SELECT f2.fileId FROM song_file f2 WHERE f2.songId = s.songId AND f2.status = 'OK'
+            ORDER BY f2.source = 'LOCAL' DESC, f2.relativePath LIMIT 1)
         WHERE s.songId IN (:songIds)
-        GROUP BY s.songId
         """,
     )
     suspend fun playable(songIds: List<String>): List<PlayableRow>
@@ -299,7 +310,8 @@ interface BrowseDao {
             SELECT s.songId, s.title, s.artistDisplay, al.title AS albumTitle, s.year, s.trackNo, s.discNo,
                    s.durationMs, s.coverKey,
                    (SELECT f.relativePath FROM song_file f WHERE f.songId = s.songId ORDER BY f.status = 'OK' DESC, f.source LIMIT 1) AS relativePath,
-                   EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK') AS available
+                   EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK') AS available,
+                   NOT EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK' AND f.source = 'LOCAL') AS onlyDropbox
             FROM song s LEFT JOIN album al ON al.albumId = s.albumId
         """
         const val AVAILABLE = "AND EXISTS (SELECT 1 FROM song_file f2 WHERE f2.songId = s.songId AND f2.status = 'OK')"

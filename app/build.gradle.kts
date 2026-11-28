@@ -61,6 +61,7 @@ android {
             buildConfigField("String", "DEFAULT_LOCAL_ROOT", "\"/storage/emulated/0/MusikDebug\"")
             buildConfigField("String", "DEFAULT_DROPBOX_ROOT", "\"/Medien/MusikDebug\"")
             buildConfigField("String", "DROPBOX_APP_KEY", "\"${secret("DROPBOX_APP_KEY_DEBUG") ?: ""}\"")
+            manifestPlaceholders["dropboxKey"] = secret("DROPBOX_APP_KEY_DEBUG") ?: "notconfigured"
         }
         release {
             isMinifyEnabled = true
@@ -70,6 +71,7 @@ android {
             buildConfigField("String", "DEFAULT_LOCAL_ROOT", "\"/storage/emulated/0/Musik\"")
             buildConfigField("String", "DEFAULT_DROPBOX_ROOT", "\"/Medien/Musik\"")
             buildConfigField("String", "DROPBOX_APP_KEY", "\"${secret("DROPBOX_APP_KEY_RELEASE") ?: ""}\"")
+            manifestPlaceholders["dropboxKey"] = secret("DROPBOX_APP_KEY_RELEASE") ?: "notconfigured"
         }
     }
 
@@ -131,6 +133,8 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.okhttp)
+    implementation(libs.dropbox.core)
+    implementation(libs.dropbox.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.reorderable)
     implementation(libs.androidx.media3.exoplayer)

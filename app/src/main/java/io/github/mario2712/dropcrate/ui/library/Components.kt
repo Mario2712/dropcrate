@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
@@ -88,6 +89,8 @@ fun SongItem(
     cover: File? = null,
     showCover: Boolean = false,
     onLongClick: (() -> Unit)? = null,
+    /** Nur in der Dropbox vorhanden → Wolken-Symbol (LIB-07). */
+    remote: Boolean = false,
     onClick: () -> Unit,
 ) {
     Row(
@@ -130,6 +133,10 @@ fun SongItem(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+        if (remote) {
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.Filled.Cloud, contentDescription = "Nur in der Dropbox", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
         }
         if (durationMs > 0) {
             Spacer(Modifier.width(8.dp))

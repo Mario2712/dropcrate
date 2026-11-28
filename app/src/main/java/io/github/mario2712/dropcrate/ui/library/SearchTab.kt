@@ -49,6 +49,7 @@ fun SearchTab(vm: LibraryViewModel, actions: LibraryActions) {
                             durationMs = song.durationMs,
                             cover = vm.coverFile(song.coverKey),
                             showCover = true,
+                            remote = song.onlyDropbox,
                             onLongClick = actions.songSheet(song.songId),
                             onClick = { actions.onPlay(source, ids, index) },
                         )

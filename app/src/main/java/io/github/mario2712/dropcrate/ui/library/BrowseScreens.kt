@@ -59,6 +59,7 @@ fun FoldersTab(vm: LibraryViewModel, path: String, actions: LibraryActions) {
                         subtitle = song.artistDisplay,
                         durationMs = song.durationMs,
                         leading = song.trackNo?.toString(),
+                        remote = song.onlyDropbox,
                         onLongClick = actions.songSheet(song.songId),
                         onClick = {
                             actions.onPlay(

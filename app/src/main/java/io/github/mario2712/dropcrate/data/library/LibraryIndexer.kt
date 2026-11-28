@@ -19,11 +19,25 @@ import io.github.mario2712.dropcrate.data.tags.ByteSource
 import io.github.mario2712.dropcrate.data.tags.Mp3Analysis
 import io.github.mario2712.dropcrate.data.tags.Mp3Analyzer
 import io.github.mario2712.dropcrate.data.tags.MultiValueSplitter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.util.UUID
 import kotlin.math.abs
 
 /** Eine beim Scan gefundene Datei (Pfad relativ zum Wurzelordner, mit "/" als Trenner). */
-data class DiscoveredFile(val relativePath: String, val size: Long, val mtime: Long)
+data class DiscoveredFile(
+    val relativePath: String,
+    val size: Long,
+    val mtime: Long,
+    /** Nur Dropbox: Datei-ID, Revision und Content-Hash. Eine geänderte Revision bedeutet geänderte Datei. */
+    val dropboxId: String? = null,
+    val rev: String? = null,
+    val contentHash: String? = null,
+)
 
 data class IndexResult(
     val added: Int = 0,
@@ -57,6 +71,8 @@ class LibraryIndexer(
         splitter: MultiValueSplitter,
         open: (DiscoveredFile) -> ByteSource,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+        /** Anzahl gleichzeitig analysierter Dateien (für Dropbox > 1, da jede Analyse auf Netzwerk wartet). */
+        parallelism: Int = 1,
     ): IndexResult {
         val now = clock()
         val existing = dao.filesBySource(source).associateBy { it.relativePath }
@@ -67,14 +83,43 @@ class LibraryIndexer(
         var updated = 0
         var failed = 0
 
-        discovered.forEachIndexed { index, file ->
+        var done = 0
+        fun unchanged(ex: SongFileEntity, file: DiscoveredFile): Boolean =
+            ex.songId != null && ex.size == file.size &&
+                (if (file.rev != null && ex.rev != null) ex.rev == file.rev else ex.mtime == file.mtime)
+
+        val toAnalyze = mutableListOf<DiscoveredFile>()
+        for (file in discovered) {
             val ex = existing[file.relativePath]
-            if (ex != null && ex.songId != null && ex.size == file.size && ex.mtime == file.mtime) {
+            if (ex != null && unchanged(ex, file)) {
                 seen += ex.fileId
                 unchangedIds += ex.fileId
                 if (ex.status != FileStatus.OK) restoredIds += ex.fileId
+                // Dropbox-Metadaten aktuell halten, ohne neu zu analysieren
+                if (file.dropboxId != null && (ex.dropboxId != file.dropboxId || ex.rev != file.rev || ex.contentHash != file.contentHash)) {
+                    dao.updateFile(ex.copy(dropboxId = file.dropboxId, rev = file.rev, contentHash = file.contentHash, mtime = file.mtime))
+                }
+                onProgress(++done, discovered.size)
             } else {
-                val analysis = runCatching { open(file).use { Mp3Analyzer.analyze(it) } }.getOrNull()
+                toAnalyze += file
+            }
+        }
+
+        // Analyse in Blöcken (parallel), Schreiben in die Datenbank sequenziell und in Originalreihenfolge.
+        val chunkSize = maxOf(1, parallelism * 4)
+        for (chunk in toAnalyze.chunked(chunkSize)) {
+            val analyses: List<Mp3Analysis?> = if (parallelism <= 1) {
+                chunk.map { file -> runCatching { open(file).use { Mp3Analyzer.analyze(it) } }.getOrNull() }
+            } else {
+                val gate = Semaphore(parallelism)
+                coroutineScope {
+                    chunk.map { file ->
+                        async(Dispatchers.IO) { gate.withPermit { runCatching { open(file).use { Mp3Analyzer.analyze(it) } }.getOrNull() } }
+                    }.awaitAll()
+                }
+            }
+            chunk.zip(analyses).forEach { (file, analysis) ->
+                val ex = existing[file.relativePath]
                 if (analysis == null) {
                     failed++
                     if (ex != null) seen += ex.fileId // Datei existiert, ist nur gerade nicht lesbar
@@ -90,9 +135,9 @@ class LibraryIndexer(
                             songId = songId,
                             source = source,
                             relativePath = file.relativePath,
-                            dropboxId = ex?.dropboxId,
-                            rev = ex?.rev,
-                            contentHash = ex?.contentHash,
+                            dropboxId = file.dropboxId ?: ex?.dropboxId,
+                            rev = file.rev ?: ex?.rev,
+                            contentHash = file.contentHash ?: ex?.contentHash,
                             size = file.size,
                             mtime = file.mtime,
                             bitrate = analysis.audio?.bitrateKbps,
@@ -112,8 +157,8 @@ class LibraryIndexer(
                         }
                     }
                 }
+                onProgress(++done, discovered.size)
             }
-            onProgress(index + 1, discovered.size)
         }
 
         var missing = 0

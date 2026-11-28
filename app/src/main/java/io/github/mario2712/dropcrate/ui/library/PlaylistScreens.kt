@@ -120,6 +120,7 @@ fun SmartListDetail(vm: LibraryViewModel, dest: LibDest.Smart, actions: LibraryA
                         durationMs = song.durationMs,
                         cover = vm.coverFile(song.coverKey),
                         showCover = true,
+                        remote = song.onlyDropbox,
                         onLongClick = actions.songSheet(song.songId),
                         onClick = { actions.onPlay(source, ids, index) },
                     )

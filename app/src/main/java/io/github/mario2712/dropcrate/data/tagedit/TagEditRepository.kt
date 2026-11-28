@@ -1,6 +1,7 @@
 package io.github.mario2712.dropcrate.data.tagedit
 
 import io.github.mario2712.dropcrate.data.db.BrowseDao
+import io.github.mario2712.dropcrate.data.db.FileSource
 import io.github.mario2712.dropcrate.data.library.LibraryScanner
 import io.github.mario2712.dropcrate.data.library.LibrarySettings
 import io.github.mario2712.dropcrate.data.tags.CoverChange
@@ -38,7 +39,7 @@ class TagEditRepository(
 ) {
     suspend fun load(songIds: List<String>): EditSession = withContext(Dispatchers.IO) {
         val root = File(settings.currentLocalRoot())
-        val rows = songIds.distinct().chunked(500).flatMap { browse.playable(it) }.associateBy { it.songId }
+        val rows = songIds.distinct().chunked(500).flatMap { browse.playable(it) }.filter { it.source == FileSource.LOCAL }.associateBy { it.songId }
         val files = songIds.distinct().mapNotNull { id ->
             rows[id]?.let { File(root, it.relativePath) }?.takeIf { it.isFile }?.let { id to it }
         }.toMap()
@@ -79,7 +80,7 @@ class TagEditRepository(
         val root = File(settings.currentLocalRoot())
         val splitter = scanner.splitter()
         val songIds = browse.songIdsOfGenre(genreId)
-        val rows = songIds.chunked(500).flatMap { browse.playable(it) }.associateBy { it.songId }
+        val rows = songIds.chunked(500).flatMap { browse.playable(it) }.filter { it.source == FileSource.LOCAL }.associateBy { it.songId }
         val saved = mutableListOf<String>()
         val failed = mutableListOf<String>()
         for (songId in songIds) {
