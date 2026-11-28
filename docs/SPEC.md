@@ -183,7 +183,7 @@ Die Musicolet-Screenshots dienen als Vorbild für Bedienung und Informationsdich
 | DBX-06 | Netzwerk-Policy pro Verbindungsart (WLAN / Mobil / Roaming) – siehe **2.13**. | MUST |
 | DBX-07 | Delta-Sync über `list_folder/continue`; optional `longpoll` während App im Vordergrund; periodisch via WorkManager. | MUST |
 | DBX-08 | Rate-Limit-/Fehlerbehandlung (429 + `Retry-After`, Token-Refresh, Offline). | MUST |
-| DBX-09 | Benutzerdaten-Backup als JSON in die Dropbox (Kap. 4.5). | SHOULD |
+| DBX-09 | Automatisches Backup in die Dropbox (Kap. 4.5 / 2.15). | SHOULD |
 
 ### 2.12 Einstellungen, Backup, Sonstiges
 
@@ -191,7 +191,7 @@ Die Musicolet-Screenshots dienen als Vorbild für Bedienung und Informationsdich
 |---|---|---|
 | SET-01 | Theme: System/Hell/Dunkel/AMOLED-Schwarz, Material-You-Farben. | SHOULD |
 | SET-02 | Trennzeichen-Konfiguration, Tab-Reihenfolge, Cache-Größe, Netzwerk-Policy, Queue-Verhalten. | MUST |
-| SET-03 | Export/Import aller Benutzerdaten (Favoriten, Playlists, Queues, Statistiken, Einstellungen) als Datei. | MUST |
+| SET-03 | Export/Import aller Benutzerdaten und Einstellungen – siehe ausführlich **2.15**. | MUST |
 | SET-04 | Android Auto (über `MediaLibraryService` fast gratis). | COULD ❓ |
 | SET-05 | Scrobbling / Statistik-Export. | COULD |
 
@@ -268,6 +268,40 @@ Technisch: eine `MetadataLookupService`-Schnittstelle mit Implementierungen `Itu
 User-Agent ohne persönliche Daten, wie von MusicBrainz verlangt). Die Ergebnisse fließen in denselben
 Tag-Schreibpfad wie manuelle Änderungen (lokal oder Dropbox-Write-back).
 
+### 2.15 Export & Import (Backup, Umzug, Debug ↔ Release)
+
+Anwendungsfälle: Sicherung, Handywechsel/Neuinstallation, **Übertragen echter Daten von der Release- in
+die Debug-App zum Testen** (und zurück), Wiederherstellen nach einem Fehler.
+
+**Format:** eine einzelne Datei `dropcrate-backup-<JJJJ-MM-TT_HHmm>.zip` mit:
+
+```
+manifest.json        Schema-Version, App-Version, Build-Variante, Zeitpunkt, enthaltene Bereiche, Prüfsummen
+settings.json        alle Einstellungen (Tabs, Sortierungen pro Ordner, Trennzeichen, Netzwerk-Matrix, Theme …)
+songs.json           Song-Identitäten + Benutzerdaten: Favorit, Like/Rating, Play-/Skip-Count, Last-Played,
+                     Identitätsmerkmale (Audio-Fingerprint, Metadaten-Key, letzte bekannte relative Pfade)
+playlists.json       Playlists mit Reihenfolge (Verweis auf Song-Identität)
+playlists/*.m3u8     zusätzlich lesbare M3U8-Kopien (für andere Player, relative Pfade)
+queues.json          alle Warteschlangen inkl. Position
+```
+
+| ID | Req | Prio |
+|---|---|---|
+| BAK-01 | **Export** mit Auswahl der Bereiche (Einstellungen, Favoriten/Likes, Statistik, Playlists, Queues); Ziel über den System-Dateidialog (Downloads, Google Drive …) **oder direkt in die Dropbox** (`/Apps/Dropcrate/backups/`). | MUST |
+| BAK-02 | **Import** aus Datei oder Dropbox-Backup-Liste, mit Vorschau (Datum, Variante, Anzahl Playlists/Favoriten) und Auswahl der Bereiche. | MUST |
+| BAK-03 | Import-Modus pro Bereich: **Zusammenführen** (Default; Favoriten vereinigen, Play-Counts: Maximum, Playlists gleichen Namens: ❓ ersetzen oder „(2)“ anlegen) oder **Ersetzen**. | MUST |
+| BAK-04 | Songs werden beim Import über die Song-Identität zugeordnet (Fingerprint → Metadaten-Key → relativer Pfad, Kap. 4.2). Nicht zuordenbare Einträge werden als „Waisen“ übernommen und tauchen auf, sobald die Datei auftaucht. | MUST |
+| BAK-05 | Import-Bericht: X zugeordnet, Y verwaist, Z Playlists, Konflikte. | SHOULD |
+| BAK-06 | **Automatisches Backup** (täglich/wöchentlich, nur bei Änderungen) in die Dropbox und/oder in einen lokalen Ordner, Rotation (z. B. letzte 10 behalten). Gilt nach der Netzwerk-Matrix (2.13). | SHOULD |
+| BAK-07 | **Keine Geheimnisse im Export:** Dropbox-Tokens werden nie exportiert; nach Import in eine frische Installation muss man sich neu verbinden. | MUST |
+| BAK-08 | Abwärtskompatibel: Ältere Schema-Versionen werden beim Import migriert; neuere werden mit klarer Meldung abgelehnt. | MUST |
+| BAK-09 | Vor jedem „Ersetzen“-Import wird automatisch ein Backup des aktuellen Stands angelegt. | SHOULD |
+| BAK-10 | Import eines Musicolet-Backups bzw. Musicolet-M3U-Playlists (❓ siehe Frage 20). | COULD |
+
+Technisch: `BackupService` mit kotlinx.serialization; DTOs getrennt von den Room-Entities (eigenes,
+versioniertes Schema), damit DB-Migrationen das Backup-Format nicht brechen. Unit-Tests: Roundtrip
+Export → Import, Zusammenführen, alte Schema-Versionen.
+
 ---
 
 ## 3. Nicht-funktionale Requirements
@@ -336,9 +370,9 @@ Quellen), alle anderen Ansichten auf `Song`.
 
 ### 4.5 Benutzerdaten-Backup
 
-`UserSongState`, Playlists, Queues werden zusätzlich (debounced, z. B. 1×/Stunde bei Änderungen) als JSON
-nach `/Apps/Dropcrate/userdata.json` geschrieben – inklusive Identitätsmerkmale (Fingerprint, Metadaten-Key,
-letzter bekannter Pfad). Damit überleben die Daten auch **Neuinstallation/Handywechsel**.
+Benutzerdaten und Einstellungen werden über den Export-Mechanismus aus **2.15** gesichert (manuell oder
+automatisch, z. B. nach `/Apps/Dropcrate/backups/`) – inklusive Identitätsmerkmale (Fingerprint,
+Metadaten-Key, letzter bekannter Pfad). Damit überleben die Daten auch **Neuinstallation/Handywechsel**.
 
 ---
 
@@ -359,7 +393,7 @@ letzter bekannter Pfad). Damit überleben die Daten auch **Neuinstallation/Handy
 | Bilder | Coil 3 mit eigenem Fetcher für eingebettete Cover | Caching, Compose-Integration |
 | Settings | DataStore (Preferences); Tokens verschlüsselt via Tink/Keystore | `EncryptedSharedPreferences` ist deprecated |
 | Async | Coroutines + Flow | Reaktive UI aus Room-Flows |
-| Build | Gradle KTS, Version Catalog, GitHub Actions → signierte APK als Artefakt | Sideload |
+| Build | Gradle KTS, Version Catalog, **GitHub Actions** → signierte Debug- und Release-APKs (Kap. 7.1) | Sideload, reproduzierbar |
 
 **SDK-Level:** `targetSdk` = API von Android 17, `minSdk` 33 oder höher (nur ein Gerät → kein Kompatibilitätsballast) ❓.
 
@@ -516,13 +550,53 @@ CacheIndex (song_file.cache_state: NONE|PARTIAL|COMPLETE|PINNED) ─────
 - Test-Bibliothek mit Grenzfällen: Multi-Artist-Tags, fehlende Tags, große Cover, M4A mit `moov` am Ende, Sonderzeichen im Pfad, sehr lange Alben.
 - Signatur-Keystore für Release-APK (sicher aufbewahren – sonst kein Update ohne Neuinstallation → Datenverlust ohne Backup!).
 
+### 7.1 Builds über GitHub Actions, Debug- und Release-App
+
+**Zwei getrennte Apps** (parallel installierbar, getrennte Daten):
+
+| | Debug | Release |
+|---|---|---|
+| `applicationId` | `<package>.debug` | `<package>` |
+| App-Name / Icon | „Dropcrate Debug“, Icon mit Badge/anderer Farbe | „Dropcrate“ |
+| Datenbank, Einstellungen, Cache | eigene (durch die andere ID automatisch getrennt) | eigene |
+| Minify/R8 | aus (schneller Build, lesbare Stacktraces) | an (inkl. Regeln für TagLib-JNI, Dropbox-SDK, kotlinx.serialization) |
+| Debug-Werkzeuge | StrictMode, LeakCanary, Log-Ausgabe, Debug-Menü (DB-Inspektor, Cache leeren, Netzwerk simulieren: Roaming/getaktet) | keine |
+| Dropbox-App-Key | **eigene Dropbox-App „Dropcrate Dev“** | Dropbox-App „Dropcrate“ |
+| Signatur | fester Debug-Keystore (aus GitHub Secret) | Release-Keystore (aus GitHub Secret) |
+
+Begründungen:
+- **Eigener Dropbox-App-Key je Variante:** Der OAuth-Redirect `db-<APP_KEY>://` würde sonst bei zwei
+  installierten Apps einen Auswahldialog auslösen bzw. in der falschen App landen.
+- **Fester Debug-Keystore:** CI-Runner erzeugen sonst bei jedem Build einen neuen Debug-Schlüssel →
+  Updates der Debug-App scheitern („App nicht installiert“) und erfordern Deinstallation (= Datenverlust).
+- Daten lassen sich zwischen beiden Apps per Export/Import (2.15) übertragen.
+
+**Workflows (`.github/workflows/`):**
+
+| Workflow | Auslöser | Schritte | Ergebnis |
+|---|---|---|---|
+| `ci.yml` | Push auf jeden Branch, Pull Requests | Checkout → JDK 21 → Gradle-Cache (`gradle/actions/setup-gradle`) → `lint`, `testDebugUnitTest` → `assembleDebug` | Debug-APK als Workflow-Artefakt, Test-/Lint-Berichte |
+| `debug-prerelease.yml` ❓ | Push auf `main` | wie oben, signiert mit festem Debug-Keystore | GitHub **Pre-Release** `debug-<run>` mit APK (bequem am Handy ladbar) |
+| `release.yml` | Tag `v*` (z. B. `v1.2.0`) | Tests → `assembleRelease` signiert → Checksumme | GitHub **Release** mit APK + automatisch erzeugten Release Notes |
+
+- **Versionierung:** `versionName` aus dem Git-Tag (`v1.2.0` → `1.2.0`), `versionCode` aus
+  `GITHUB_RUN_NUMBER` bzw. Git-Commit-Anzahl → jeder Build ist eindeutig und aufsteigend.
+- **Secrets:** `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`,
+  `RELEASE_KEY_PASSWORD`, `DEBUG_KEYSTORE_BASE64`, `DROPBOX_APP_KEY_RELEASE`, `DROPBOX_APP_KEY_DEBUG`
+  (App-Keys sind nicht geheim, aber so bleiben sie aus dem Repo). Lokal: `local.properties` / `keystore.properties` (in `.gitignore`).
+- **Installation & Updates am Pixel:** APK aus dem GitHub-Release laden, oder **Obtainium** (Open-Source-App,
+  die GitHub-Releases überwacht und Updates installiert – unterstützt auch private Repos per Token).
+- **Release-Keystore** zusätzlich offline sichern (Passwort-Manager): Ohne ihn sind keine Updates der Release-App möglich.
+- **Abhängigkeiten aktuell halten:** Dependabot oder Renovate für Gradle- und Actions-Versionen.
+- Optional später: Instrumentierte Tests auf einem Emulator in CI (`reactivecircus/android-emulator-runner`) – langsam, daher nur nightly ❓.
+
 ---
 
 ## 8. Roadmap & realistische Aufwandsschätzung
 
 | Phase | Inhalt | Schätzung (mit KI-Unterstützung) |
 |---|---|---|
-| M0 | Projekt-Setup, Module, CI, DI, Room-Grundschema, Theme | 3–5 h |
+| M0 | Projekt-Setup, Module, DI, Room-Grundschema, Theme; Debug/Release-Varianten, GitHub-Actions-Workflows, Signatur | 4–7 h |
 | M1 | Lokaler Scan + TagLib-Lesen + Multi-Value + Bibliotheks-Tabs + Ordneransicht | 10–15 h |
 | M2 | Media3-Service, Mini-/Now-Playing-Screen, eine Queue, Persistenz | 8–12 h |
 | M3 | Multi-Queue, Queue-Editor | 6–10 h |
@@ -531,9 +605,10 @@ CacheIndex (song_file.cache_state: NONE|PARTIAL|COMPLETE|PINNED) ─────
 | M5b | Cover- & Lyrics-Suche: Browser-Weg + integriert (iTunes/CAA, LRCLIB), Crop, „für ganzes Album“ | 4–7 h |
 | M6 | Dropbox: Auth, Delta-Index mit Range-Reads, Streaming, LRU-Cache, Prefetch | 12–20 h |
 | M6b | Quellenmodus, Netzwerk-Matrix, Roaming-Erkennung, Verfügbarkeit in der UI, Datenbudget, „Für unterwegs vorbereiten“ | 6–10 h |
-| M7 | Dropbox-Tag-Write-back, Outbox, Konflikte, Backup-JSON | 6–10 h |
+| M7 | Dropbox-Tag-Write-back, Outbox, Konflikte | 5–8 h |
+| M7b | Export/Import (Auswahl, Zusammenführen, Bericht), Auto-Backup in die Dropbox | 4–7 h |
 | M8 | Polish: Sleep-Timer, ReplayGain, Synced Lyrics, Einstellungen, Edge Cases | 6–10 h |
-| **Σ** | | **≈ 75–120 h** |
+| **Σ** | | **≈ 80–125 h** |
 
 Die ursprünglichen 25–40 h sind für **M0–M3 plus einfache Favoriten** realistisch (ein lokal sehr guter
 Player). Der volle Umfang inkl. Dropbox-Streaming, Identitäts-Matching und Write-back liegt eher beim
@@ -608,3 +683,11 @@ Player). Der volle Umfang inkl. Dropbox-Streaming, Identitäts-Matching und Writ
 44. Synchronisierte Lyrics: im Tag (wie Musicolet) oder als `.lrc`-Datei – oder beides?
 45. Genre als Sammlungs-Tag („Marvel Cinematic Universe“): Brauchst du dafür eine eigene Ansicht (z. B. „Sammlungen“), oder reicht der Genre-Tab?
 46. Die Icons rechts im Now-Playing-Screen („1→“ und Shuffle): Welche Repeat- bzw. Wiedergabemodi nutzt du (aus, Queue wiederholen, Song wiederholen, nach Song stoppen, nach Queue stoppen)?
+
+### J. Build, Varianten & Backup
+47. Ist das Repo `dropcrate` privat? (Beeinflusst den APK-Download am Handy: Bei privaten Repos braucht man ein Login bzw. ein Token für Obtainium.)
+48. Sollen Debug-Builds automatisch als Pre-Release bei jedem Push auf `main` erscheinen, oder reicht das Workflow-Artefakt?
+49. Releases per Git-Tag (`v1.0.0`) auslösen – oder lieber manuell per Button („workflow_dispatch“)?
+50. Hast du schon einen Signatur-Keystore, oder soll ich die Schritte zum Erzeugen und Hinterlegen als GitHub Secret beschreiben?
+51. Import-Konflikt bei Playlists gleichen Namens: ersetzen, zusammenführen oder als Kopie „(2)“ anlegen?
+52. Automatisches Backup: wie oft (täglich/wöchentlich), wohin (Dropbox, lokal, beides) und wie viele Versionen behalten?
