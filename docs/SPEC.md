@@ -39,7 +39,7 @@
 | LIB-07 | Anzeige der Quelle pro Song (Icon: lokal / Dropbox gecacht / nur Dropbox). | SHOULD |
 | LIB-08 | „Offline verfügbar machen" (Pin): Dropbox-Song / Album / Ordner dauerhaft herunterladen – wahlweise in den **LRU-Cache (gepinnt, nicht evictable)** oder **physisch in den lokalen Musikordner** (dann wird er regulär „lokal"). ❓ | SHOULD |
 | LIB-09 | Ausschlussliste (Ordner/Dateien ignorieren, z. B. Hörbücher, Sprachmemos, Dateien < 30 s). | SHOULD |
-| LIB-10 | Offline-Modus-Schalter: zeigt nur abspielbare Songs (lokal + gecacht). | SHOULD |
+| LIB-10 | Offline-Modus / Quellenmodus – siehe ausführlich **2.13**. | MUST |
 
 ### 2.2 Tag-Modell (Multi-Value)
 
@@ -157,7 +157,7 @@
 | DBX-03 | Streaming per HTTP-Range-Requests (Seeking ohne Komplett-Download). | MUST |
 | DBX-04 | **Rolling LRU-Cache** (Default 2,5 GB, einstellbar), stabile Cache-Keys (Dropbox-File-ID + rev), überlebt App-Neustarts. | MUST |
 | DBX-05 | **Vorausladen** der nächsten N Songs der aktiven Queue (Default 3, nur WLAN optional). | SHOULD |
-| DBX-06 | Netzwerk-Policy: Streaming über Mobilfunk erlauben/verbieten, Download nur über WLAN. | SHOULD |
+| DBX-06 | Netzwerk-Policy pro Verbindungsart (WLAN / Mobil / Roaming) – siehe **2.13**. | MUST |
 | DBX-07 | Delta-Sync über `list_folder/continue`; optional `longpoll` während App im Vordergrund; periodisch via WorkManager. | MUST |
 | DBX-08 | Rate-Limit-/Fehlerbehandlung (429 + `Retry-After`, Token-Refresh, Offline). | MUST |
 | DBX-09 | Benutzerdaten-Backup als JSON in die Dropbox (Kap. 4.5). | SHOULD |
@@ -171,6 +171,54 @@
 | SET-03 | Export/Import aller Benutzerdaten (Favoriten, Playlists, Queues, Statistiken, Einstellungen) als Datei. | MUST |
 | SET-04 | Android Auto (über `MediaLibraryService` fast gratis). | COULD ❓ |
 | SET-05 | Scrobbling / Statistik-Export. | COULD |
+
+### 2.13 Quellenmodus & Netzwerk-Policy (z. B. Roaming)
+
+Szenario: Im Ausland mit knappem Roaming-Volumen soll nur lokal (und bereits Gecachtes) gespielt werden,
+Dropbox-Streaming nur im WLAN. Lösung in drei Bausteinen: **(1) Quellenmodus**, **(2) Netzwerk-Regeln je
+Verbindungsart mit automatischer Erkennung**, **(3) Vorbereitung vor der Reise + Datenbudget**.
+
+#### (1) Quellenmodus – was wird verwendet?
+
+| Modus | Bibliothek zeigt | Wiedergabe | Netzwerk |
+|---|---|---|---|
+| **Nur lokal** | nur Songs mit lokaler Datei | nur lokal | Dropbox komplett aus (kein Sync, kein Stream) |
+| **Lokal + Offline-Cache** | lokal + vollständig gecachte/gepinnte Dropbox-Songs | ohne Netz | Dropbox nur für Metadaten-Sync, wenn die Regeln es erlauben |
+| **Lokal + Dropbox** (Default) | alles | lokal > Cache > Stream | gemäß Regeln (2) |
+
+Die Benutzerdaten (Favoriten, Playlists …) sind davon nie betroffen – im Modus „Nur lokal“ werden
+Dropbox-Songs nur ausgeblendet oder ausgegraut (einstellbar), nicht entfernt.
+
+#### (2) Netzwerk-Regeln je Verbindungsart
+
+Die App erkennt die aktuelle Verbindung laufend und wendet eine konfigurierbare Matrix an:
+
+| Aktion \ Verbindung | WLAN | WLAN getaktet (Hotspot) | Mobil (Heimnetz) | **Mobil Roaming** |
+|---|---|---|---|---|
+| Streamen | ✅ | ❓ fragen | ✅ (Default) | ❌ (Default) |
+| Vorausladen nächste N Songs | ✅ | ❌ | ❌ | ❌ |
+| Pins/Offline-Downloads | ✅ | ❌ | ❌ | ❌ |
+| Metadaten-Delta-Sync | ✅ | ✅ | ✅ | ❌ (Default) |
+| Tag-Edit-Upload (Outbox) | ✅ | ✅ | ✅ | ❌ → wartet auf WLAN |
+| Backup-JSON | ✅ | ✅ | ✅ | ❌ |
+
+| ID | Req | Prio |
+|---|---|---|
+| SRC-01 | Quellenmodus (Nur lokal / Lokal + Cache / Lokal + Dropbox) in den Einstellungen **und** als Schnellschalter (Bibliotheks-Toolbar / Mini-Player-Menü). | MUST |
+| SRC-02 | Konfigurierbare Netzwerk-Matrix wie oben mit sinnvollen Defaults. | MUST |
+| SRC-03 | Automatische Erkennung von Roaming und getakteten Netzen; Regeln greifen sofort bei Netzwechsel (auch mitten in der Queue). | MUST |
+| SRC-04 | Bei erstem Roaming-Erkennen: einmaliger Hinweis „Roaming erkannt – Dropbox-Streaming pausiert“ mit Aktion „Trotzdem erlauben (bis WLAN / für heute)“. | SHOULD |
+| SRC-05 | **Verfügbarkeit live in der UI:** Songs, die *jetzt* nicht abspielbar sind, werden ausgegraut (oder per Filter „nur jetzt abspielbare“ ausgeblendet); Badge für „gecacht“ vs. „nur Stream“. | MUST |
+| SRC-06 | **Queue-Verhalten** bei nicht abspielbaren Songs: überspringen (Default) / anhalten und fragen. Ein gerade laufender Stream darf zu Ende spielen, wenn er bereits gepuffert ist (einstellbar). | MUST |
+| SRC-07 | Teilweise gecachte Songs zählen **nicht** als offline verfügbar – nur vollständig gecachte (Prüfung über die Cache-Span-Abdeckung). | MUST |
+| SRC-08 | **„Für unterwegs vorbereiten“**: Favoriten / Playlists / Queues / Ordner im WLAN vollständig herunterladen (pinnen), mit Größenvorschau und Prüfung gegen Cache-Limit (Angebot, Limit temporär zu erhöhen). | SHOULD |
+| SRC-09 | **Datenbudget** für mobile Daten (getrennt Heim/Roaming, z. B. 200 MB/Tag): App zählt selbst verbrauchte Bytes; bei Erreichen → Streaming stoppt automatisch, Hinweis. | SHOULD |
+| SRC-10 | Quick-Settings-Kachel „Dropbox-Streaming“ (an/aus) für schnelles Umschalten ohne App zu öffnen. | COULD |
+| SRC-11 | Anzeige des verbrauchten mobilen Datenvolumens (heute / diese Reise) in den Einstellungen. | COULD |
+
+> Einschränkung: Dropbox liefert die Originaldatei – es gibt **kein serverseitiges Transcoding**. Eine
+> „niedrige Streaming-Qualität“ (wie bei Spotify) ist daher nicht möglich; FLAC kostet beim Streamen ca.
+> 25–40 MB pro Song. Datenbudget und Vorab-Pinnen sind deshalb die eigentlichen Hebel.
 
 ---
 
@@ -344,7 +392,8 @@ song(song_id PK, identity_key, audio_fp, title, sort_title, album_id FK, year, d
      track_no, track_total, disc_no, disc_total, duration_ms, has_lyrics, replaygain_*,
      date_added, cover_key)
 song_file(file_id PK, song_id FK?, source, root_id, relative_path, dropbox_id, rev,
-          content_hash, size, mtime, format, bitrate, sample_rate, status, last_seen)
+          content_hash, size, mtime, format, bitrate, sample_rate, status, last_seen,
+          cache_state[NONE|PARTIAL|COMPLETE|PINNED])
 album(album_id PK, title, album_artist_display, year, cover_key)
 person(person_id PK, name, sort_name)                  -- Artist/AlbumArtist/Composer gemeinsam
 song_person(song_id, person_id, role[ARTIST|ALBUM_ARTIST|COMPOSER], position)
@@ -355,6 +404,7 @@ playlist_entry(playlist_id, position, song_id)         -- referenziert Song, nic
 queue(queue_id PK, name, position_index, position_ms, shuffle, repeat, is_active, order_idx)
 queue_entry(queue_id, position, song_id, original_position)   -- original_position für Unshuffle
 folder_sort_pref(relative_path PK, sort_mode)
+data_usage(day, network_class[MOBILE|ROAMING|METERED_WIFI], bytes)
 tag_edit_outbox(id PK, file_id, payload_json, base_rev, state, attempts)
 song_fts(title, artists, album, composers, genres, filename)  -- FTS4
 ```
@@ -364,6 +414,38 @@ song_fts(title, artists, album, composers, genres, filename)  -- FTS4
 Eingebettete Cover werden beim Indexieren extrahiert, auf zwei Größen (z. B. 256 px / 1024 px) skaliert und
 im App-Speicher abgelegt (`cover_key` = Hash der Bilddaten → Dedup pro Album). Fallback: `cover.jpg`/`folder.jpg`
 im Ordner. Für Dropbox-Songs wird das große Cover lazy nachgeladen.
+
+### 5.8 Verfügbarkeit & Netzwerk-Policy (zu 2.13)
+
+```
+ConnectivityManager.NetworkCallback ──► NetworkStateMonitor ──► StateFlow<NetworkState>
+   (NET_CAPABILITY_NOT_ROAMING,                                 {type, metered, roaming}
+    NOT_METERED, TEMPORARILY_NOT_METERED, VALIDATED)                    │
+DataStore: SourceMode, PolicyMatrix, Budgets ───────────────────────────┤
+DataUsageTracker (OkHttp-Interceptor zählt Bytes je NetworkState) ──────┤
+                                                                        ▼
+                                     NetworkPolicyEvaluator  →  StateFlow<Permissions>
+                                     {canStream, canPrefetch, canSync, canUpload}
+                                                                        │
+CacheIndex (song_file.cache_state: NONE|PARTIAL|COMPLETE|PINNED) ───────┤
+                                                                        ▼
+                                     AvailabilityResolver
+                                     isPlayableNow(song) = local OK
+                                                        ∨ cache COMPLETE/PINNED
+                                                        ∨ (dropbox ∧ canStream)
+```
+
+- **Roaming-Erkennung** über `NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING` – keine Zusatz-Permission nötig.
+  Getaktet über `NOT_METERED` (berücksichtigt auch vom Benutzer als getaktet markierte WLANs/Hotspots).
+- **UI:** Room-Queries joinen `cache_state`; die Netzwerk-Permissions kommen als Flow dazu → Listen
+  aktualisieren sich bei Netzwechsel automatisch (`combine`).
+- **Player:** Die Dropbox-`DataSource` prüft vor jedem Netzwerk-Request `canStream`; ist es verboten, wird
+  nur aus dem Cache gelesen (Upstream liefert dann einen definierten Fehler). Der `QueueManager`
+  überspringt nicht abspielbare Einträge gemäß SRC-06.
+- **WorkManager-Constraints:** Prefetch/Pins → `NetworkType.UNMETERED`; Sync/Uploads → `NetworkType.NOT_ROAMING`
+  bzw. `CONNECTED`, je nach Matrix. Bei Regeländerung werden die Worker neu eingereiht.
+- `cache_state` wird über einen Listener auf den `SimpleCache` (bzw. nach abgeschlossenem `CacheWriter`)
+  in Room aktualisiert, damit Filter in SQL statt im Speicher laufen.
 
 ---
 
@@ -399,9 +481,10 @@ im Ordner. Für Dropbox-Songs wird das große Cover lazy nachgeladen.
 | M4 | Song-Identität, Favoriten/Likes, Playlists, Statistik, Suche (FTS) | 8–12 h |
 | M5 | Tag-Editor lokal (inkl. Batch, Cover, Lyrics) | 6–10 h |
 | M6 | Dropbox: Auth, Delta-Index mit Range-Reads, Streaming, LRU-Cache, Prefetch | 12–20 h |
+| M6b | Quellenmodus, Netzwerk-Matrix, Roaming-Erkennung, Verfügbarkeit in der UI, Datenbudget, „Für unterwegs vorbereiten“ | 6–10 h |
 | M7 | Dropbox-Tag-Write-back, Outbox, Konflikte, Backup-JSON | 6–10 h |
 | M8 | Polish: Sleep-Timer, ReplayGain, Synced Lyrics, Einstellungen, Edge Cases | 6–10 h |
-| **Σ** | | **≈ 65–105 h** |
+| **Σ** | | **≈ 70–115 h** |
 
 Die ursprünglichen 25–40 h sind für **M0–M3 plus einfache Favoriten** realistisch (ein lokal sehr guter
 Player). Der volle Umfang inkl. Dropbox-Streaming, Identitäts-Matching und Write-back liegt eher beim
@@ -454,6 +537,13 @@ Player). Der volle Umfang inkl. Dropbox-Streaming, Identitäts-Matching und Writ
 ### G. Netzwerk & Cache
 29. 2,5 GB Cache als Default ok? Streaming über Mobilfunk erlaubt? Wie viele Songs vorausladen?
 30. Soll der Cache bevorzugt ganze Alben/Queues halten („Queue offline machen"-Button)?
+
+### G2. Quellenmodus & Roaming (2.13)
+36. Passen die Default-Werte der Netzwerk-Matrix (v. a. Mobil-Heimnetz: Streamen erlaubt, Roaming: alles aus)?
+37. Nicht abspielbare Songs: ausgrauen (Default) oder ausblenden?
+38. Läuft ein Dropbox-Song beim Wechsel ins Roaming: zu Ende spielen, soweit gepuffert, oder sofort stoppen bzw. überspringen?
+39. Datenbudget gewünscht? Wenn ja: welche Grenzen (Heimnetz / Roaming, pro Tag oder pro Reise)?
+40. Reicht der Schnellschalter in der App, oder auch eine Quick-Settings-Kachel?
 
 ### H. Projekt & Entwicklung
 31. Welche IDE: Android Studio mit Claude (Plugin) oder Claude Code im Terminal? Soll ich das Projektgerüst hier im Repo anlegen?
