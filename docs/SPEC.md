@@ -561,12 +561,18 @@ CacheIndex (song_file.cache_state: NONE|PARTIAL|COMPLETE|PINNED) ─────
 | Datenbank, Einstellungen, Cache | eigene (durch die andere ID automatisch getrennt) | eigene |
 | Minify/R8 | aus (schneller Build, lesbare Stacktraces) | an (inkl. Regeln für TagLib-JNI, Dropbox-SDK, kotlinx.serialization) |
 | Debug-Werkzeuge | StrictMode, LeakCanary, Log-Ausgabe, Debug-Menü (DB-Inspektor, Cache leeren, Netzwerk simulieren: Roaming/getaktet) | keine |
-| Dropbox-App-Key | **eigene Dropbox-App „Dropcrate Dev“** | Dropbox-App „Dropcrate“ |
+| Dropbox-App-Registrierung (gleiches Dropbox-Konto) | **„Dropcrate Dev“**, Zugriffstyp **App Folder** → sieht nur `/Apps/Dropcrate Dev/` (darin ein Test-Subset der Musik) | **„Dropcrate“**, Zugriffstyp **Full Dropbox** → echter Musikordner |
 | Signatur | fester Debug-Keystore (aus GitHub Secret) | Release-Keystore (aus GitHub Secret) |
 
 Begründungen:
-- **Eigener Dropbox-App-Key je Variante:** Der OAuth-Redirect `db-<APP_KEY>://` würde sonst bei zwei
-  installierten Apps einen Auswahldialog auslösen bzw. in der falschen App landen.
+- **Zwei App-Registrierungen in der Dropbox App Console** (dropbox.com/developers, kostenlos, je ~5 Min.):
+  Gemeint ist *nicht* ein zweites Dropbox-Konto und *nicht* die Dropbox-App am Handy, sondern nur der
+  Eintrag, der unserer App einen „App Key“ gibt. Beide Registrierungen nutzen dein **eines** Dropbox-Konto.
+  - Grund 1: Der Login-Rücksprung `db-<APP_KEY>://` würde bei zwei installierten Apps mit gleichem Key in der falschen App landen bzw. einen Auswahldialog auslösen.
+  - Grund 2 (Sicherheit): Die Debug-Registrierung mit Zugriffstyp **App Folder** kann technisch nur
+    `/Apps/Dropcrate Dev/` sehen und beschreiben. Tag-Editor-Tests, Uploads und Bugs in der Debug-App
+    können die echte Musiksammlung damit **nicht beschädigen**. In diesen Ordner kommt eine Kopie eines
+    Test-Subsets (z. B. 100–300 Songs mit möglichst vielen Sonderfällen). Achtung: Kopien zählen zum Dropbox-Speicherkontingent.
 - **Fester Debug-Keystore:** CI-Runner erzeugen sonst bei jedem Build einen neuen Debug-Schlüssel →
   Updates der Debug-App scheitern („App nicht installiert“) und erfordern Deinstallation (= Datenverlust).
 - Daten lassen sich zwischen beiden Apps per Export/Import (2.15) übertragen.
