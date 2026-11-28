@@ -8,10 +8,10 @@ Deshalb brauchen wir zwei feste Schlüssel (Keystores), die GitHub Actions beim 
 | `dropcrate-release.jks` | signiert die Release-App | **sehr** – geht er verloren, sind keine Updates mehr möglich (nur Deinstallieren → App-Daten weg) |
 | `app/debug.keystore` | signiert die Debug-App | keiner – liegt bewusst **öffentlich im Repository**, damit Debug-Builds ohne Secrets updatefähig sind |
 
-> Der Release-Keystore und sein Passwort kommen **niemals** ins Repository (es ist öffentlich).
-> Der Debug-Schlüssel ist dagegen absichtlich öffentlich: Er schützt nichts Wertvolles, sorgt aber dafür,
-> dass sich jede neue Debug-APK über die vorhandene installieren lässt. Sie liegen nur
+> Der Release-Keystore und sein Passwort kommen **niemals** ins Repository (es ist öffentlich). Sie liegen nur
 > bei dir (Backup) und als verschlüsselte **GitHub Secrets**.
+> Der Debug-Schlüssel ist dagegen absichtlich öffentlich: Er schützt nichts Wertvolles, sorgt aber dafür,
+> dass sich jede neue Debug-APK über die vorhandene installieren lässt.
 
 ---
 
