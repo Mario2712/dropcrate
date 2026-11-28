@@ -1,10 +1,38 @@
-# Dropcrate – Spezifikation (Entwurf v0.1)
+# Dropcrate – Spezifikation (v0.2)
 
 > Schlanker, werbefreier Offline-First-Musikplayer für Android (Google Pixel, Android 17),
 > orientiert an Musicolet, mit lokaler Bibliothek **und** Dropbox als zweiter Quelle.
 >
-> Status: **Entwurf zur gemeinsamen Abstimmung.** Alle mit ❓ markierten Punkte sind offene Fragen
-> (gesammelt in Kapitel 9). Prioritäten: **MUST** = MVP, **SHOULD** = v1.0, **COULD** = später/optional.
+> **Stand v0.2:** Antworten auf die Rückfragen 1–52 sind eingearbeitet. Noch offene Punkte sind mit ❓
+> markiert und in Kapitel 9 gesammelt.
+> Prioritäten: **MUST** = MVP · **SHOULD** = v1.0 · **COULD** = später/optional · **WONT** = bewusst nicht in v1.
+
+---
+
+## 0. Eckdaten & Entscheidungen auf einen Blick
+
+| Thema | Entscheidung |
+|---|---|
+| Bibliothek | lokal ~1.300 Songs / ~8 GB, Dropbox ~10 GB (wachsend); **nur MP3** |
+| Quellen | genau **ein** lokaler Wurzelordner (`/Musik`) + genau **ein** Dropbox-Ordner (`/Musik`); lokal ist i. d. R. Teilmenge der Dropbox, teils auch lokal-only |
+| Speicherzugriff | „Zugriff auf alle Dateien“ (`MANAGE_EXTERNAL_STORAGE`), Sideload |
+| Dropbox-Zugriff | Release: „Full Dropbox“-Registrierung; Debug: „App Folder“-Registrierung mit Test-Subset |
+| Trennzeichen | `,` `;` `/` `|` `&` `ft.` `feat.` + Ausnahmeliste; Schreiben immer als `A; B` |
+| Fehlende Tags | **nichts erfinden, nichts in Dateien schreiben**; nur Anzeige-Platzhalter |
+| Sortierung | Ordner: natürliche Sortierung nach Ordnername (`JJJJ_Titel`); Alben eines Interpreten: nach Jahr-Tag |
+| Queues | automatisch beim Abspielen, max. **5**, die am längsten nicht gespielte wird ersetzt |
+| Favoriten | **ein** Favoriten-Flag (Herz), kein separates „Like“ |
+| Wiedergabe-Extras | keine (kein EQ, Sleep-Timer, ReplayGain, Crossfade, Android Auto, Widget); Repeat: aus / Queue / Song |
+| Lyrics | nur unsynchronisiert; integrierte Suche (LRCLIB) + Browser-Fallback |
+| Cover | nur eingebettet (keine `cover.jpg`), integrierte Suche + Browser-Fallback, Standard 1000 px |
+| Sammlungen | neues Konzept „Sammlungen“ statt Genre-Missbrauch (2.3b) |
+| Netz | WLAN alles · Hotspot alles, Streaming nach Rückfrage · Mobil-Heimnetz alles · **Roaming: nur lokal** |
+| Cache | Default **1 GB**, Vorausladen der nächsten **2** Songs |
+| Tag-Edit Dropbox | Offline-Edit mit automatischem späteren Upload (Outbox); lokale + Dropbox-Kopie werden beide aktualisiert |
+| UI | dunkel: AMOLED-Schwarz, grüner Akzent, Musicolet-artige Bedienung |
+| Build | GitHub Actions (öffentliches Repo), Debug- & Release-App getrennt, Release per Git-Tag |
+| Backup | Export/Import als ZIP; Auto-Backup wöchentlich lokal, später optional Dropbox |
+| Projekt | ein Gradle-Modul zum Start; Entwicklung durch Claude Code direkt im Repo |
 
 ---
 
@@ -12,15 +40,17 @@
 
 ### Ziele
 - Musicolet-ähnliche Bedienung für die tatsächlich genutzten Funktionen – schnell, offline, ohne Werbung/Tracking.
-- **Zwei Quellen, eine Bibliothek:** lokaler Ordner am Handy + Dropbox-Ordner, zusammengeführt; **lokal hat Vorrang**.
-- **Benutzerdaten sind vom Datei-Lebenszyklus entkoppelt:** Favoriten, Likes, Playlists, Play-Counts überleben Löschen, Verschieben und erneutes Kopieren einer Datei.
-- Tag-Bearbeitung direkt in der App, mit Rückschreiben in die Dropbox.
+- **Zwei Quellen, eine Bibliothek:** lokaler Ordner + Dropbox-Ordner, zusammengeführt; **lokal hat Vorrang**.
+- **Benutzerdaten sind vom Datei-Lebenszyklus entkoppelt:** Favoriten, Playlists, Play-Counts überleben Löschen, Verschieben und erneutes Kopieren einer Datei.
+- Bequemes Verschieben zwischen „lokal“ und „nur Dropbox“ direkt aus der App.
+- Tag-Bearbeitung inkl. Cover- und Lyrics-Suche, mit Rückschreiben in die Dropbox.
 
-### Nicht-Ziele (bewusst weggelassen)
-- Kein Play-Store-Release, keine Multi-User-Fähigkeit (Single-User, Sideload).
-- Keine Online-Dienste außer Dropbox – **Ausnahme:** Cover- und Lyrics-Suche, nur auf Knopfdruck und abschaltbar (siehe 2.14). Kein Last.fm, kein automatisches Nachladen im Hintergrund.
-- Kein Video, keine Podcasts, kein Chromecast (❓), kein Desktop-Client.
-- Kein vollwertiger Dropbox-Sync-Client (die App synchronisiert nur Musik-Metadaten und einzelne Dateien bei Bedarf).
+### Nicht-Ziele (v1)
+- Kein Play-Store-Release, Single-User, Sideload.
+- Keine Online-Dienste außer Dropbox – **Ausnahme:** Cover-/Lyrics-Suche auf Knopfdruck (2.14).
+- Kein Equalizer, Sleep-Timer, ReplayGain, Crossfade, Geschwindigkeit, Android Auto, Wear OS, Widget.
+- Kein vollwertiger Dropbox-Sync-Client.
+- Chromecast: frühestens nach v1 (siehe PLY-12).
 
 ---
 
@@ -28,279 +58,264 @@
 
 ### 2.0 UI-Referenz (aus Musicolet-Screenshots abgeleitet)
 
-Die Musicolet-Screenshots dienen als Vorbild für Bedienung und Informationsdichte, nicht als Pixel-Vorlage.
+Vorbild für Bedienung und Informationsdichte, nicht Pixel-Vorlage.
 
-- **Look:** AMOLED-Schwarz, eine Akzentfarbe (Grün) für aktive Tabs, Chips und Buttons, schlichte Listen ohne Karten.
-- **Navigation:** untere Tab-Leiste mit Icons, per Swipe wechselbar, Indikator über dem aktiven Tab:
+- **Theme:** dunkel. Default **AMOLED-Schwarz**, Option „Dunkelgrau“; Akzentfarbe Default Grün, wählbar.
+  Kein helles Theme in v1. Material-3-Komponenten, aber kompakte, listenlastige Dichte.
+- **Navigation:** untere Icon-Tab-Leiste, swipebar, Indikator über dem aktiven Tab:
   `Warteschlangen · Wiedergabe · Ordner · Alben · Interpreten · Genres · Playlists · Suche · ⋮ Mehr`.
-  **Now Playing ist ein eigener Tab**, kein reines Overlay.
-- **Listen-Tabs** (Interpreten, Genres …) haben oben ein eigenes Suchfeld („… suchen“) zum Filtern innerhalb des Tabs, einen Sortieren-Button und ein Zahnrad für die Tab-Einstellungen.
-- **Interpreten-Tab:** Chips `Interpreten | Album-Künstler | Komponisten` oben (ein Tab mit Umschalter).
-- **Genres:** sehr feingliedrige Genres (z. B. „Acoustic Folk Punk“). Genres werden auch als Sammlungs-Tag genutzt („Marvel Cinematic Universe; Film Score;“) → Suche im Tab ist wichtig.
-- **Ordner** folgen dem Schema `JJJJ_Titel` (z. B. `2008_The Incredible Hulk`, `2010_Iron Man 2`) → chronologisch = Sortierung nach Ordnername (natürliche Sortierung), siehe NAV-05.
-- **Now Playing:** großes Cover; darunter Titel, Interpret, Album; Aktionsreihe `♥ Favorit · ⓘ Info · Zu Playlist · ⋯ Mehr` links, `Repeat-Modus · Shuffle` rechts; Seekbar mit Zeiten; unten `Lautstärke · ⏮ · ⏯ · ⏭ · Equalizer`.
+  **Now Playing ist ein eigener Tab.**
+- **Listen-Tabs:** eigenes Filter-Suchfeld, Sortieren-Button, Zahnrad für Tab-Einstellungen.
+- **Interpreten-Tab:** Chips `Interpreten | Album-Künstler | Komponisten`.
+- **Genres-Tab:** Chips `Genres | Sammlungen` (2.3b).
+- **Now Playing:** großes Cover; Titel, Interpret, Album; Aktionsreihe `♥ · ⓘ · Zu Playlist · ⋯` links,
+  `Repeat · Shuffle` rechts; Seekbar; Steuerzeile `Lyrics · ⏮ · ⏯ · ⏭ · Queue` (statt Lautstärke/EQ, ❓).
 - **Warteschlangen-Dialog:** siehe QUE-08.
-- **Playlists-Tab:** Smart-Listen oben (Alle Titel, Favoriten, Zuletzt hinzugefügt, Zuletzt gespielt, Meistgespielt, Nicht gespielt), darunter eigene Playlists, „+ Neue Wiedergabeliste“, „Externe Wiedergabelisten“ (M3U-Dateien auf dem Gerät).
-- **Tag-Editor:** Cover oben mit Overlay-Buttons „Bearbeiten“ und „Löschen“, darunter „Eingebetteten Songtext bearbeiten“, dann ein Formular mit einfachen Textfeldern (siehe EDT-01).
+- **Playlists-Tab:** Smart-Listen oben, darunter eigene Playlists, „+ Neue Wiedergabeliste“.
+- **Tag-Editor:** Cover mit Overlay „Bearbeiten“/„Löschen“, „Songtext bearbeiten“, Formular (EDT-01).
 
 ### 2.1 Bibliothek & Quellen
 
 | ID | Req | Prio |
 |---|---|---|
-| LIB-01 | Benutzer wählt einen (❓ oder mehrere) lokale Musikordner. Nur diese werden indexiert. | MUST |
-| LIB-02 | Benutzer verbindet ein Dropbox-Konto und wählt einen Dropbox-Wurzelordner (z. B. `/Musik`). | MUST |
-| LIB-03 | Unterstützte Formate: MP3, FLAC, M4A/AAC, OGG/Opus (❓ ALAC, WAV, WMA?). | MUST |
-| LIB-04 | Inkrementeller Rescan: lokal per Dateisystem-Änderungsdatum/Größe, Dropbox per `list_folder`-Cursor (Delta). Kein Vollscan bei jedem Start. | MUST |
-| LIB-05 | Gleicher Song lokal **und** in Dropbox → **ein** Bibliothekseintrag; Wiedergabe immer aus der lokalen Datei, Dropbox als Fallback. | MUST |
-| LIB-06 | Dateien, die verschwinden, werden als „nicht verfügbar" markiert, nicht gelöscht (Benutzerdaten bleiben erhalten). Optional ausblendbar. | MUST |
-| LIB-07 | Anzeige der Quelle pro Song (Icon: lokal / Dropbox gecacht / nur Dropbox). | SHOULD |
-| LIB-08 | „Offline verfügbar machen" (Pin): Dropbox-Song / Album / Ordner dauerhaft herunterladen – wahlweise in den **LRU-Cache (gepinnt, nicht evictable)** oder **physisch in den lokalen Musikordner** (dann wird er regulär „lokal"). ❓ | SHOULD |
-| LIB-09 | Ausschlussliste (Ordner/Dateien ignorieren, z. B. Hörbücher, Sprachmemos, Dateien < 30 s). | SHOULD |
-| LIB-10 | Offline-Modus / Quellenmodus – siehe ausführlich **2.13**. | MUST |
+| LIB-01 | Genau **ein** lokaler Musik-Wurzelordner (Default `/Musik`), rekursiv indexiert. | MUST |
+| LIB-02 | Dropbox-Konto verbinden, genau **ein** Dropbox-Wurzelordner (Default `/Musik`). | MUST |
+| LIB-03 | Format **MP3** (ID3v1, ID3v2.3, ID3v2.4). Weitere Formate (M4A, FLAC, Opus) technisch vorbereitet, aber nicht getestet. | MUST (MP3) / COULD (Rest) |
+| LIB-04 | Inkrementeller Rescan: lokal per mtime/Größe (+ FileObserver solange App läuft), Dropbox per `list_folder`-Cursor. | MUST |
+| LIB-05 | Gleicher Song lokal **und** in Dropbox → **ein** Bibliothekseintrag; Wiedergabe lokal, Dropbox als Fallback. | MUST |
+| LIB-06 | Verschwundene Dateien werden „nicht verfügbar“, nie gelöscht (Benutzerdaten bleiben). | MUST |
+| LIB-07 | Quellen-Badge pro Song: lokal / Dropbox gecacht / nur Dropbox / lokal-only (nicht in Dropbox). | SHOULD |
+| LIB-08 | **„Aufs Handy laden“**: Dropbox-Song / Album / Ordner / Queue / Playlist **in den lokalen Musikordner** herunterladen (gleicher relativer Pfad wie in der Dropbox). Danach regulär „lokal“. Läuft als Hintergrund-Download mit Fortschritt, nach Netzwerk-Matrix. | MUST |
+| LIB-11 | **„Nur in Dropbox behalten“** (Gegenstück): lokale Kopie löschen – **nur wenn** die Dropbox-Kopie nachweislich identisch ist (Dropbox-`content_hash` lokal berechnet und verglichen). Sonst Abbruch mit Hinweis. | MUST |
+| LIB-12 | **Lokal-only-Songs** (z. B. frisch aufs Handy heruntergeladen) sind erkennbar und per Aktion **in die Dropbox hochladbar** (gleicher relativer Pfad). ❓ automatisch oder nur manuell | SHOULD |
+| LIB-09 | Ausschlussliste (Ordner/Dateien ignorieren, Mindestdauer). | SHOULD |
+| LIB-10 | Quellenmodus / Offline-Verhalten – siehe **2.13**. | MUST |
 
 ### 2.2 Tag-Modell (Multi-Value)
 
 | ID | Req | Prio |
 |---|---|---|
-| TAG-01 | Felder Artist, Album Artist, Composer, Lyricist, Genre sind **mehrwertig**. Trennung im Tag per `;` (konfigurierbar: zusätzlich ` / `, `, `, ` feat. `, ` & ` ❓). Beim Lesen werden Leerzeichen getrimmt und leere Segmente ignoriert (z. B. ein abschließendes `;` in „Marvel Cinematic Universe; Film Score;“). Beim Speichern wird normalisiert als `A; B` geschrieben (❓ oder Originalschreibweise beibehalten). | MUST |
-| TAG-02 | Native Mehrfachwerte werden ebenfalls gelesen (ID3v2.4 Null-Separator, Vorbis-Comments mit mehreren `ARTIST=`-Feldern, MP4 mehrere Atoms). | MUST |
-| TAG-03 | Ausnahmeliste für Künstlernamen, die ein Trennzeichen enthalten (z. B. „AC/DC", „Simon & Garfunkel"). | SHOULD |
-| TAG-04 | Fehlt Album Artist → Fallback auf (ersten) Artist. Fehlt Album → Ordnername (❓). | MUST |
-| TAG-05 | Sortierfelder (`TSOP`, `TSO2`, `TSOA`, `ALBUMARTISTSORT` …) werden respektiert; „The …" Präfix-Ignorieren als Option. | COULD |
+| TAG-01 | Mehrwertig: **Interpret, Album-Künstler, Komponist, Songtexter, Genre, Sammlung**. Trennzeichen (konfigurierbar, Default wie in Musicolet): `,` `;` `/` `|` `&` `ft.` `feat.`. **Nicht** angewendet auf Titel und Album (z. B. „Flowers for Vases / Descansos“ bleibt ganz). | MUST |
+| TAG-02 | Leerzeichen trimmen, leere Segmente ignorieren (abschließendes `;`), Duplikate entfernen; native ID3v2.4-Mehrfachwerte (Null-Separator) ebenfalls lesen. | MUST |
+| TAG-03 | **Ausnahmeliste** für Namen, die ein Trennzeichen enthalten – bei so vielen Trennzeichen zwingend: z. B. „AC/DC“, „Simon & Garfunkel“, „Earth, Wind & Fire“, „Tyler, the Creator“. Vorschlag beim Scan: Werte, die *ohne* Split häufig vorkommen, als Ausnahme anbieten. | MUST |
+| TAG-04 | Beim **Schreiben** (Tag-Editor) werden Mehrfachwerte normalisiert als `A; B` geschrieben. | MUST |
+| TAG-05 | **Fehlende Tags:** es wird nichts erfunden und nichts in Dateien geschrieben. Anzeige: fehlender Titel → Dateiname (kursiv/grau, nur Anzeige ❓), fehlendes Album/Interpret → Gruppe „Unbekannt“. | MUST |
+| TAG-06 | Sortierfelder (`TSOP`, `TSO2`, `TSOA`) respektieren; „The …“ beim Sortieren ignorieren (Option). | COULD |
 
 ### 2.3 Browsen & Navigation
 
 | ID | Req | Prio |
 |---|---|---|
-| NAV-01 | Untere Tab-Leiste, swipebar, Reihenfolge änderbar und Tabs ausblendbar: **Warteschlangen, Wiedergabe, Ordner, Alben, Interpreten, Genres, Playlists, Suche, Mehr** (siehe 2.0). | MUST |
-| NAV-02 | Interpreten-Tab mit Chips `Interpreten | Album-Künstler | Komponisten`; gewählter Chip wird gemerkt. | MUST |
-| NAV-02b | Jeder Listen-Tab hat ein Filter-Suchfeld, einen Sortieren-Button und eigene Tab-Einstellungen (Zahnrad). | MUST |
-| NAV-03 | Genre → Liste der Interpreten/Alben/Songs des Genres. Ein Song mit `Rock;Pop` erscheint in beiden. | MUST |
-| NAV-04 | **Ordneransicht** als echte Baumstruktur (lokal + Dropbox zusammengeführt über relativen Pfad, ❓). | MUST |
-| NAV-05 | **Chronologische Sortierung in Ordnern:** Ordner heißen `JJJJ_Titel` → **natürliche Sortierung nach Ordnername** als Default (❓ bestätigen). Alternativ: Jahr-Tag, Änderungsdatum, Track-Nr. Sortierung pro Ansicht wählbar und **pro Ordner gemerkt**. | MUST |
-| NAV-06 | Globale Suche (Titel, Interpret, Album, Komponist, Genre, Dateiname, optional Lyrics) mit Volltextindex, Ergebnis während des Tippens. | MUST |
+| NAV-01 | Tab-Leiste wie in 2.0; Reihenfolge änderbar, Tabs ausblendbar. | MUST |
+| NAV-02 | Interpreten-Tab mit Chips `Interpreten | Album-Künstler | Komponisten`; Auswahl wird gemerkt. | MUST |
+| NAV-02b | Jeder Listen-Tab: Filter-Suchfeld, Sortieren, Tab-Einstellungen. | MUST |
+| NAV-03 | Genre → Songs/Alben des Genres; ein Song mit `Rock; Pop` erscheint in beiden. | MUST |
+| NAV-04 | **Ordneransicht** als Baum, lokal + Dropbox über den relativen Pfad zusammengeführt. | MUST |
+| NAV-05 | **Ordner-Sortierung:** natürliche Sortierung nach Ordnername (Default; `2008_…` vor `2010_…`, `2` vor `10`). Songs im Ordner nach Disc/Track-Nr., dann Dateiname. Pro Ordner abweichend wählbar und gemerkt. | MUST |
+| NAV-05b | **Alben eines Interpreten/Album-Künstlers/Komponisten:** nach Jahr-Tag aufsteigend (Default), Fallback Albumname. | MUST |
+| NAV-06 | Globale Suche (Titel, Interpret, Album, Komponist, Genre, Sammlung, Dateiname) mit FTS-Index, Ergebnisse beim Tippen. | MUST |
 | NAV-07 | Album-Detail: Cover, Jahr, Disc-Gruppierung, Gesamtdauer. | MUST |
-| NAV-08 | Fast-Scroll mit Buchstaben-Index in langen Listen. | SHOULD |
-| NAV-09 | Mehrfachauswahl (Long-Press) → Aktionen: abspielen, an Queue anhängen, als nächstes, zu Playlist, Tags bearbeiten, Favorit, offline pinnen. | MUST |
-| NAV-10 | Smart-Ansichten: Zuletzt hinzugefügt, Meistgespielt, Zuletzt gespielt, Nie gespielt. | SHOULD |
+| NAV-08 | Fast-Scroll mit Buchstaben-Index. | SHOULD |
+| NAV-09 | Mehrfachauswahl → abspielen, als nächstes, anhängen, zu Playlist, Tags bearbeiten, Favorit, aufs Handy laden, nur in Dropbox behalten. | MUST |
+
+### 2.3b Sammlungen (neu)
+
+Problem: Genre wird bisher für Zusammengehöriges wie „Marvel Cinematic Universe“ oder „Game of Thrones“ genutzt,
+weil nichts Passenderes existierte. Lösung: eigenes Feld **Sammlung**, gespeichert im Standard-Tag
+**„Grouping“ (ID3 `TIT1`, „Content group“)** – den lesen/schreiben auch andere Player und Tag-Editoren.
+
+| ID | Req | Prio |
+|---|---|---|
+| COL-01 | Feld „Sammlung“ (mehrwertig) im Tag-Editor, gespeichert in `TIT1`. | MUST |
+| COL-02 | Genres-Tab mit Chip `Sammlungen`: Liste der Sammlungen → Alben der Sammlung **chronologisch nach Jahr-Tag**, dann alle Songs. | MUST |
+| COL-03 | **Migrationshilfe:** „Genre → Sammlung verschieben“: wählt man z. B. das Genre „Marvel Cinematic Universe“, werden alle betroffenen Songs per Batch umgeschrieben (Genre-Wert entfernt, Sammlung gesetzt; Dropbox-Write-back gemäß EDT-05). | SHOULD |
+| COL-04 | „Sammlung abspielen“ erzeugt eine Queue in chronologischer Reihenfolge. | MUST |
 
 ### 2.4 Wiedergabe
 
 | ID | Req | Prio |
 |---|---|---|
-| PLY-01 | Hintergrundwiedergabe mit Media-Notification, Lockscreen-Steuerung, Bluetooth/Headset-Tasten, Audio-Fokus-Handling (Pause bei Anruf, Ducking). | MUST |
-| PLY-02 | **Gapless Playback**. | MUST |
-| PLY-03 | Shuffle, Repeat (aus / Queue / Song). Shuffle ändert die Queue-Reihenfolge sichtbar (Musicolet-Stil) mit „Unshuffle"-Möglichkeit ❓. | MUST |
-| PLY-04 | Fortsetzen nach App-Neustart / Reboot (Queue, Song, Position). | MUST |
-| PLY-05 | Pause beim Trennen des Kopfhörers (`ACTION_AUDIO_BECOMING_NOISY`). Optional Auto-Resume bei Bluetooth-Verbindung. | MUST / COULD |
-| PLY-06 | Sleep-Timer (Minuten oder „nach aktuellem Song"/„nach Queue"), sanftes Ausblenden. | SHOULD |
-| PLY-07 | ReplayGain (Track/Album) aus Tags. | SHOULD |
-| PLY-08 | Equalizer (System-`AudioEffect` oder Link zum System-EQ). | COULD |
-| PLY-09 | Wiedergabegeschwindigkeit/Pitch. | COULD |
-| PLY-10 | Headset-Mehrfachklick (2× = nächster, 3× = vorheriger) wie Musicolet. | COULD |
-| PLY-11 | Crossfade. | COULD (kollidiert mit Gapless-Einfachheit) |
+| PLY-01 | Hintergrundwiedergabe, Media-Notification, Lockscreen, Bluetooth-/Headset-Tasten, Audio-Fokus. | MUST |
+| PLY-02 | Gapless – kein Muss, kommt bei MP3 mit LAME-Header durch ExoPlayer ohne Zusatzaufwand. | COULD |
+| PLY-03 | **Repeat**: aus → Queue → Song (ein Button, zyklisch). | MUST |
+| PLY-03b | **Shuffle sichtbar**: Die Queue wird tatsächlich neu gemischt angezeigt (man sieht, was als nächstes kommt, und kann umsortieren); der aktuelle Song bleibt oben. **Unshuffle** stellt die Originalreihenfolge wieder her. | MUST |
+| PLY-04 | Fortsetzen nach App-Neustart/Reboot (Queue, Song, Position). | MUST |
+| PLY-05 | Pause beim Trennen des Kopfhörers. | MUST |
+| PLY-06…11 | Sleep-Timer, ReplayGain, EQ, Geschwindigkeit, Headset-Mehrfachklick, Crossfade. | WONT |
+| PLY-12 | **Chromecast** (Cast-Button im Now-Playing → Wiedergabe auf TV/Nest-Lautsprecher, Handy wird Fernbedienung). Media3 `CastPlayer`; Dropbox-Songs per temporärem Link direkt, lokale Songs brauchen einen kleinen HTTP-Server in der App. Aufwand ~6–10 h. | COULD (nach v1) |
 
-### 2.5 Mehrere Warteschlangen (Multi-Queue)
+### 2.5 Warteschlangen (Multi-Queue)
 
-| ID | Req | Prio |
-|---|---|---|
-| QUE-01 | Bis zu **N Warteschlangen** gleichzeitig (Musicolet: 20; Vorschlag: konfigurierbar, Default 10). | MUST |
-| QUE-02 | Jede Queue speichert eigenständig: Songliste, aktuellen Index, Position im Song, Shuffle/Repeat-Status. | MUST |
-| QUE-03 | Umschalten zwischen Queues per Swipe/Chips im Queue-Screen; die vorherige Queue pausiert und behält ihren Stand. | MUST |
-| QUE-04 | Neue Queue erzeugen beim Abspielen („In neuer Queue abspielen") – Verhalten bei Antippen eines Songs konfigurierbar (aktuelle Queue ersetzen / neue Queue). ❓ | MUST |
-| QUE-05 | Queue bearbeiten: Drag & Drop, Swipe-to-remove, „als nächstes", Undo. | MUST |
-| QUE-06 | Queue umbenennen, löschen, als Playlist speichern, leeren. | MUST |
-| QUE-08 | **Warteschlangen-Dialog** (wie Musicolet): nummerierte Liste aller Queues mit Name, Radio-Button für die aktive Queue, ▶-Indikator für die gerade spielende, Stift (umbenennen), ✕ (löschen), Drag-Handle zum Umsortieren, Button „Alle anderen Warteschlangen löschen“. | MUST |
-| QUE-09 | **Automatische Benennung** nach der Quelle: Album-, Ordner-, Interpreten- oder Playlist-Name (z. B. „2012_The Avengers“, „Rammstein“). | MUST |
-| QUE-10 | Ist das Maximum (Default 20) erreicht, ersetzt eine neue Queue die **älteste nicht aktive** (❓ oder nachfragen). | MUST |
-| QUE-07 | Persistenz aller Queues in der DB (überlebt Neustart). | MUST |
-
-### 2.6 Now-Playing-Screen (Titelbildschirm)
+Queues entstehen automatisch beim Abspielen und werden nicht bewusst verwaltet.
 
 | ID | Req | Prio |
 |---|---|---|
-| NOW-01 | Großes Cover, Titel, Artist(s), Album; Antippen von Artist/Album navigiert dorthin. | MUST |
-| NOW-02 | Aktionsreihe: Favorit (♥), Info (Datei-/Tag-Details), Zu Playlist hinzufügen, Mehr (Tag-Editor, Lyrics, Zu Album/Interpret gehen, Teilen …); rechts Repeat-Modus und Shuffle. Seekbar mit Zeiten; Steuerzeile Lautstärke · Prev · Play/Pause · Next · Equalizer. | MUST |
-| NOW-03 | Dynamisches Farbschema aus dem Cover (Palette / Material You), optional unscharfes Cover als Hintergrund. | SHOULD |
-| NOW-04 | Swipe auf Cover = nächster/vorheriger Song; Swipe nach oben = Queue; Lyrics-Toggle. | SHOULD |
-| NOW-05 | Anzeige: Format/Bitrate/Samplerate, Quelle (lokal/Dropbox/Cache), Play-Count. | COULD |
-| NOW-06 | Mini-Player in allen Screens, aufziehbar zum Now-Playing-Screen. | MUST |
-| NOW-07 | Homescreen-Widget. | COULD |
+| QUE-01 | Max. **5** Queues (konfigurierbar 1–10). | MUST |
+| QUE-02 | Jede Queue speichert Songliste, Index, Position, Shuffle-/Repeat-Status, Originalreihenfolge, `last_played_at`. | MUST |
+| QUE-03 | Umschalten im Warteschlangen-Dialog; die vorherige behält ihren Stand. | MUST |
+| QUE-04 | **Antippen eines Songs** in einer Liste (Album, Ordner, Genre, Sammlung, Playlist, Interpret, Suchergebnis): Gibt es bereits eine Queue **aus genau dieser Quelle**, wird zu ihr gewechselt und zum Song gesprungen; sonst **neue Queue** aus der ganzen Liste, Start beim angetippten Song. „Als nächstes“/„Anhängen“ über Long-Press. | MUST |
+| QUE-05 | Queue bearbeiten: Drag & Drop, Swipe-to-remove, Undo. | MUST |
+| QUE-06 | Queue umbenennen, löschen, als Playlist speichern. | MUST |
+| QUE-07 | Persistenz in Room. | MUST |
+| QUE-08 | Warteschlangen-Dialog wie Musicolet: nummerierte Liste mit Name, Radio-Button (aktiv), ▶ (spielt), Stift, ✕, Drag-Handle, „Alle anderen Warteschlangen löschen“. | MUST |
+| QUE-09 | **Automatische Benennung:** Album → Albumname, Ordner → Ordnername, Interpret → Name; Playlist und Genre mit Präfix: „Playlist: Metallica“, „Genre: Film Score“, „Sammlung: Game of Thrones“ (❓ Vorschlag). | MUST |
+| QUE-10 | Neue Queue bei vollem Kontingent ersetzt die **am längsten nicht gespielte**. | MUST |
+| QUE-11 | Automatisches Bereinigen: Queues, die seit X Tagen (Default 30 ❓) nicht gespielt wurden, werden entfernt. | SHOULD |
+
+### 2.6 Now-Playing-Screen
+
+| ID | Req | Prio |
+|---|---|---|
+| NOW-01 | Großes Cover, Titel, Interpret(en), Album; Antippen navigiert zu Interpret/Album. | MUST |
+| NOW-02 | Aktionsreihe Favorit, Info (Datei-/Tag-Details), Zu Playlist, Mehr (Tag-Editor, Lyrics, Zu Album/Interpret, Aufs Handy laden …); rechts Repeat, Shuffle. Seekbar. Steuerzeile `Lyrics · Prev · Play/Pause · Next · Queue`. | MUST |
+| NOW-03 | Cover-basierter Farbverlauf im Hintergrund (dezent, bleibt dunkel). | SHOULD |
+| NOW-04 | Swipe auf Cover = nächster/vorheriger Song. | SHOULD |
+| NOW-05 | Info-Dialog: Bitrate, Samplerate, Dateigröße, Pfad, Quelle, Play-Count. | SHOULD |
+| NOW-06 | Mini-Player in allen anderen Tabs. | MUST |
 
 ### 2.7 Lyrics
 
 | ID | Req | Prio |
 |---|---|---|
-| LYR-01 | Eingebettete unsynchronisierte Lyrics anzeigen (ID3 `USLT`, Vorbis `LYRICS`/`UNSYNCEDLYRICS`, MP4 `©lyr`). | MUST |
-| LYR-02 | Synchronisierte Lyrics (LRC-Format im Tag oder `.lrc`-Datei neben dem Song, ID3 `SYLT`) mit Auto-Scroll & Tap-to-Seek. | SHOULD ❓ |
-| LYR-03 | **Lyrics-Editor** als Vollbild mit Umschalter `Einfach | Synchronisiert`, großem Textfeld und Buttons Suche, Alles markieren, Aus Zwischenablage einfügen (siehe 2.14). | MUST |
-| LYR-04 | Synchronisiert-Modus: LRC-Zeitstempel bearbeiten; Hilfe zum „Antippen im Takt“ (Zeile während der Wiedergabe antippen → Zeitstempel setzen). | COULD |
+| LYR-01 | Eingebettete unsynchronisierte Lyrics (ID3 `USLT`) anzeigen, scrollbar. | MUST |
+| LYR-02 | Synchronisierte Lyrics. Sollte eine Datei LRC-Zeitstempel enthalten, werden diese bei der Anzeige ausgeblendet. | WONT (v1) |
+| LYR-03 | Lyrics-Editor (Vollbild): großes Textfeld, Buttons **Suche**, Alles markieren, Einfügen. Nur Modus „Einfach“. | MUST |
 
 ### 2.8 Playlists
 
 | ID | Req | Prio |
 |---|---|---|
-| PLS-01 | Playlists erstellen, umbenennen, löschen, sortieren (manuell per Drag & Drop). | MUST |
-| PLS-02 | Playlist-Einträge referenzieren die **Song-Identität**, nicht die Datei (siehe Kap. 4). Nicht verfügbare Einträge bleiben sichtbar (ausgegraut) und werden wieder aktiv, sobald die Datei auftaucht. | MUST |
-| PLS-03 | Duplikate in einer Playlist erlaubt/verhindert (konfigurierbar). | SHOULD |
-| PLS-04 | Import/Export als M3U8 (relative Pfade); „Externe Wiedergabelisten“: M3U-Dateien im Musikordner werden erkannt und lassen sich abspielen oder importieren. | SHOULD |
-| PLS-06 | Smart-Listen im Playlists-Tab: Alle Titel, Favoriten, Zuletzt hinzugefügt, Zuletzt gespielt, Meistgespielt, Nicht gespielt. | MUST |
-| PLS-05 | Smart Playlists (Regeln: Genre = X und Jahr > Y …). | COULD |
+| PLS-01 | Erstellen, umbenennen, löschen, manuell sortieren. | MUST |
+| PLS-02 | Einträge referenzieren die **Song-Identität**; nicht verfügbare bleiben (ausgegraut) und werden wieder aktiv. | MUST |
+| PLS-03 | Duplikate in einer Playlist verhindern (Hinweis „bereits enthalten“). | SHOULD |
+| PLS-04 | M3U-Export / externe Playlists. | WONT |
+| PLS-06 | Smart-Listen: Alle Titel, Favoriten, Zuletzt hinzugefügt, Zuletzt gespielt, Meistgespielt, Nicht gespielt. | MUST |
 
-### 2.9 Favoriten / Likes / Statistik
+### 2.9 Favoriten & Statistik
 
 | ID | Req | Prio |
 |---|---|---|
-| FAV-01 | Song als **Favorit** markieren; eigene Favoriten-Ansicht. | MUST |
-| FAV-02 | **Like** ❓ (Abgrenzung zu Favorit klären – evtl. Sterne-Rating 1–5 statt zwei Flags). | MUST |
-| FAV-03 | Play-Count, Last-Played, Skip-Count pro Song-Identität. | SHOULD |
-| FAV-04 | Alle Benutzerdaten sind an die Song-Identität gebunden und überleben Löschen/Neu-Kopieren der Datei (Kap. 4). | MUST |
-| FAV-05 | Optional: Rating/Favorit zusätzlich in den Tag schreiben (`POPM` / `RATING` / `FMPS_Rating`) – macht die Info dateiportabel. ❓ | COULD |
+| FAV-01 | **Ein** Favoriten-Flag (Herz) pro Song; Smart-Liste „Favoriten“. | MUST |
+| FAV-02 | Kein separates „Like“. Das Datenmodell reserviert ein optionales Rating-Feld für später. | — |
+| FAV-03 | Play-Count, Last-Played, Skip-Count pro Song-Identität. „Gespielt“ zählt ab 50 % bzw. 4 min. | MUST |
+| FAV-04 | Alle Benutzerdaten überleben Löschen/Neu-Kopieren der Datei (Kap. 4). | MUST |
+| FAV-05 | Favorit in den Datei-Tag schreiben. | WONT |
 
 ### 2.10 Tag-Editor
 
 | ID | Req | Prio |
 |---|---|---|
-| EDT-01 | Felder (Reihenfolge wie Musicolet): **Cover** (Overlay „Bearbeiten“ und „Löschen“), **Songtext** (eigener Editor), Titel, Album, Interpret(en), Album-Künstler, Komponist(en), Genre(s), **Songtexter (Lyricist)**, Titel-Nr. (/Gesamt), CD-Nr. (/Gesamt), Jahr, Kommentar. Mehrwertfelder als Textfeld mit `;` (wie Musicolet), optional als Chips. | MUST |
-| EDT-02 | Mehrwertfelder als Chip-Eingabe (Autovervollständigung aus vorhandenen Werten). | SHOULD |
-| EDT-03 | **Batch-Bearbeitung** mehrerer Songs (nur geänderte Felder werden geschrieben, „<mehrere Werte>"-Platzhalter). | MUST |
-| EDT-04 | Lokale Datei: direkt schreiben (atomar: temporäre Kopie → schreiben → ersetzen). | MUST |
-| EDT-05 | Dropbox-Datei: herunterladen (falls nicht im Cache) → lokal schreiben → **Upload mit `mode=update(rev)`** (optimistisches Locking) → Index & Cache aktualisieren. | MUST |
-| EDT-06 | Song existiert lokal **und** in Dropbox → beide Kopien aktualisieren (❓ oder nur lokal + Hinweis). | MUST |
-| EDT-07 | Offline-Bearbeitung von Dropbox-Songs: Änderung in eine **Outbox** einreihen, Upload sobald online (WorkManager). Konfliktfall (rev geändert) → Benutzer entscheidet. | SHOULD |
-| EDT-08 | Undo der letzten Tag-Änderung (Backup der Original-Tags in der DB). | COULD |
-| EDT-09 | Dateiname aus Tags umbenennen (Pattern `%track% - %title%`). | COULD |
+| EDT-01 | Felder: **Cover**, **Songtext**, Titel, Album, Interpret(en), Album-Künstler, Komponist(en), Genre(s), **Sammlung(en)**, Songtexter, Titel-Nr. (/Gesamt), CD-Nr. (/Gesamt), Jahr, Kommentar. Mehrwertfelder als Textfeld mit `;`, Autovervollständigung aus vorhandenen Werten. | MUST |
+| EDT-03 | Batch-Bearbeitung mehrerer Songs („<mehrere Werte>“-Platzhalter, nur geänderte Felder schreiben). | MUST |
+| EDT-04 | Lokale Datei: atomar schreiben (Kopie → schreiben → prüfen → ersetzen). | MUST |
+| EDT-05 | Dropbox-Datei: (falls nötig) laden → lokal schreiben → Upload mit `mode=update(rev)` → Index/Cache aktualisieren. | MUST |
+| EDT-06 | Song lokal **und** in Dropbox → **beide** Kopien aktualisieren (lokal sofort, Dropbox über Outbox). | MUST |
+| EDT-07 | **Outbox:** Änderungen an Dropbox-Dateien werden auch offline gespeichert und automatisch hochgeladen, sobald die Netzwerk-Matrix es erlaubt. Status sichtbar („3 Änderungen warten auf Upload“). Konflikt (rev geändert) → Benutzer entscheidet; da nur noch am Handy bearbeitet wird, praktisch selten. | MUST |
+| EDT-08 | Undo der letzten Tag-Änderung (Original-Tags in der DB gesichert). | COULD |
+| EDT-09 | Datei nach Pattern umbenennen. Default aus. | COULD |
+| EDT-10 | Beim Schreiben wird die Dropcrate-ID mitgeschrieben (Kap. 4.2, Stufe 2). | SHOULD |
 
 ### 2.11 Dropbox
 
 | ID | Req | Prio |
 |---|---|---|
-| DBX-01 | Login per OAuth 2 **PKCE** (kein App-Secret in der APK), Refresh-Token, sichere Speicherung (Keystore-verschlüsselt). | MUST |
-| DBX-02 | Metadaten-Indexierung **ohne Volldownload**: per HTTP-Range nur den Tag-Bereich laden (siehe 5.3). | MUST |
-| DBX-03 | Streaming per HTTP-Range-Requests (Seeking ohne Komplett-Download). | MUST |
-| DBX-04 | **Rolling LRU-Cache** (Default 2,5 GB, einstellbar), stabile Cache-Keys (Dropbox-File-ID + rev), überlebt App-Neustarts. | MUST |
-| DBX-05 | **Vorausladen** der nächsten N Songs der aktiven Queue (Default 3, nur WLAN optional). | SHOULD |
-| DBX-06 | Netzwerk-Policy pro Verbindungsart (WLAN / Mobil / Roaming) – siehe **2.13**. | MUST |
-| DBX-07 | Delta-Sync über `list_folder/continue`; optional `longpoll` während App im Vordergrund; periodisch via WorkManager. | MUST |
-| DBX-08 | Rate-Limit-/Fehlerbehandlung (429 + `Retry-After`, Token-Refresh, Offline). | MUST |
-| DBX-09 | Automatisches Backup in die Dropbox (Kap. 4.5 / 2.15). | SHOULD |
+| DBX-01 | OAuth 2 **PKCE**, Refresh-Token, verschlüsselt gespeichert. | MUST |
+| DBX-02 | Metadaten-Indexierung per HTTP-Range (nur ID3-Bereich, siehe 5.3). | MUST |
+| DBX-03 | Streaming per HTTP-Range. | MUST |
+| DBX-04 | Rolling **LRU-Cache, Default 1 GB** (einstellbar 0,5–5 GB), stabile Cache-Keys (`file_id:rev`). | MUST |
+| DBX-05 | Vorausladen der nächsten **2** Songs der aktiven Queue (einstellbar 0–5), gemäß Netzwerk-Matrix. | SHOULD |
+| DBX-06 | Netzwerk-Matrix – siehe **2.13**. | MUST |
+| DBX-07 | Delta-Sync über Cursor; beim App-Start, periodisch (WorkManager, z. B. 6 h) und manuell (Pull-to-Refresh). | MUST |
+| DBX-08 | Fehlerbehandlung: 429 + `Retry-After`, Token-Refresh, Offline. | MUST |
 
-### 2.12 Einstellungen, Backup, Sonstiges
+### 2.12 Einstellungen
 
 | ID | Req | Prio |
 |---|---|---|
-| SET-01 | Theme: System/Hell/Dunkel/AMOLED-Schwarz, Material-You-Farben. | SHOULD |
-| SET-02 | Trennzeichen-Konfiguration, Tab-Reihenfolge, Cache-Größe, Netzwerk-Policy, Queue-Verhalten. | MUST |
-| SET-03 | Export/Import aller Benutzerdaten und Einstellungen – siehe ausführlich **2.15**. | MUST |
-| SET-04 | Android Auto (über `MediaLibraryService` fast gratis). | COULD ❓ |
-| SET-05 | Scrobbling / Statistik-Export. | COULD |
+| SET-01 | Theme AMOLED/Dunkelgrau, Akzentfarbe. | SHOULD |
+| SET-02 | Trennzeichen + Ausnahmeliste, Tabs, Cache-Größe, Vorausladen, Netzwerk-Matrix, Queue-Anzahl. | MUST |
+| SET-03 | Export/Import – siehe **2.15**. | MUST |
+| SET-04 | Android Auto, Widget, Scrobbling. | WONT |
 
-### 2.13 Quellenmodus & Netzwerk-Policy (z. B. Roaming)
+### 2.13 Quellenmodus & Netzwerk-Policy
 
-Szenario: Im Ausland mit knappem Roaming-Volumen soll nur lokal (und bereits Gecachtes) gespielt werden,
-Dropbox-Streaming nur im WLAN. Lösung in drei Bausteinen: **(1) Quellenmodus**, **(2) Netzwerk-Regeln je
-Verbindungsart mit automatischer Erkennung**, **(3) Vorbereitung vor der Reise + Datenbudget**.
+**(1) Quellenmodus** (Einstellungen + Schnellschalter im Mini-Player-Menü):
 
-#### (1) Quellenmodus – was wird verwendet?
-
-| Modus | Bibliothek zeigt | Wiedergabe | Netzwerk |
+| Modus | Bibliothek | Wiedergabe | Netzwerk |
 |---|---|---|---|
-| **Nur lokal** | nur Songs mit lokaler Datei | nur lokal | Dropbox komplett aus (kein Sync, kein Stream) |
-| **Lokal + Offline-Cache** | lokal + vollständig gecachte/gepinnte Dropbox-Songs | ohne Netz | Dropbox nur für Metadaten-Sync, wenn die Regeln es erlauben |
-| **Lokal + Dropbox** (Default) | alles | lokal > Cache > Stream | gemäß Regeln (2) |
+| Nur lokal | Songs mit lokaler Datei | lokal | Dropbox aus |
+| Lokal + Offline-Cache | lokal + vollständig gecachte | ohne Netz | nur Metadaten-Sync laut Matrix |
+| **Lokal + Dropbox** (Default) | alles | lokal > Cache > Stream | laut Matrix |
 
-Die Benutzerdaten (Favoriten, Playlists …) sind davon nie betroffen – im Modus „Nur lokal“ werden
-Dropbox-Songs nur ausgeblendet oder ausgegraut (einstellbar), nicht entfernt.
+**(2) Netzwerk-Matrix** (Defaults gemäß Antwort 36, alles änderbar):
 
-#### (2) Netzwerk-Regeln je Verbindungsart
-
-Die App erkennt die aktuelle Verbindung laufend und wendet eine konfigurierbare Matrix an:
-
-| Aktion \ Verbindung | WLAN | WLAN getaktet (Hotspot) | Mobil (Heimnetz) | **Mobil Roaming** |
+| Aktion \ Verbindung | WLAN | WLAN getaktet (Hotspot) | Mobil Heimnetz | **Mobil Roaming** |
 |---|---|---|---|---|
-| Streamen | ✅ | ❓ fragen | ✅ (Default) | ❌ (Default) |
-| Vorausladen nächste N Songs | ✅ | ❌ | ❌ | ❌ |
-| Pins/Offline-Downloads | ✅ | ❌ | ❌ | ❌ |
-| Metadaten-Delta-Sync | ✅ | ✅ | ✅ | ❌ (Default) |
-| Tag-Edit-Upload (Outbox) | ✅ | ✅ | ✅ | ❌ → wartet auf WLAN |
-| Backup-JSON | ✅ | ✅ | ✅ | ❌ |
-| Online-Suche Cover/Lyrics (2.14) | ✅ | ✅ | ✅ | ❌ (Default) |
+| Streamen | ✅ | ❔ einmal pro Verbindung fragen | ✅ | ❌ |
+| Vorausladen | ✅ | ✅ nach Streaming-Freigabe | ✅ | ❌ |
+| Aufs Handy laden (LIB-08) | ✅ | ✅ | ✅ | ❌ |
+| Metadaten-Delta-Sync | ✅ | ✅ | ✅ | ❌ |
+| Tag-Upload (Outbox), Upload lokal-only | ✅ | ✅ | ✅ | ❌ (wartet) |
+| Backup in Dropbox | ✅ | ✅ | ✅ | ❌ |
+| Online-Suche Cover/Lyrics | ✅ | ✅ | ✅ | ❌ |
+
+Im Roaming wird damit faktisch nur lokal abgespielt. Bereits **vollständig gecachte** Songs kosten keine Daten
+und sind im Roaming ebenfalls abspielbar (❓ bestätigen).
 
 | ID | Req | Prio |
 |---|---|---|
-| SRC-01 | Quellenmodus (Nur lokal / Lokal + Cache / Lokal + Dropbox) in den Einstellungen **und** als Schnellschalter (Bibliotheks-Toolbar / Mini-Player-Menü). | MUST |
-| SRC-02 | Konfigurierbare Netzwerk-Matrix wie oben mit sinnvollen Defaults. | MUST |
-| SRC-03 | Automatische Erkennung von Roaming und getakteten Netzen; Regeln greifen sofort bei Netzwechsel (auch mitten in der Queue). | MUST |
-| SRC-04 | Bei erstem Roaming-Erkennen: einmaliger Hinweis „Roaming erkannt – Dropbox-Streaming pausiert“ mit Aktion „Trotzdem erlauben (bis WLAN / für heute)“. | SHOULD |
-| SRC-05 | **Verfügbarkeit live in der UI:** Songs, die *jetzt* nicht abspielbar sind, werden ausgegraut (oder per Filter „nur jetzt abspielbare“ ausgeblendet); Badge für „gecacht“ vs. „nur Stream“. | MUST |
-| SRC-06 | **Queue-Verhalten** bei nicht abspielbaren Songs: überspringen (Default) / anhalten und fragen. Ein gerade laufender Stream darf zu Ende spielen, wenn er bereits gepuffert ist (einstellbar). | MUST |
-| SRC-07 | Teilweise gecachte Songs zählen **nicht** als offline verfügbar – nur vollständig gecachte (Prüfung über die Cache-Span-Abdeckung). | MUST |
-| SRC-08 | **„Für unterwegs vorbereiten“**: Favoriten / Playlists / Queues / Ordner im WLAN vollständig herunterladen (pinnen), mit Größenvorschau und Prüfung gegen Cache-Limit (Angebot, Limit temporär zu erhöhen). | SHOULD |
-| SRC-09 | **Datenbudget** für mobile Daten (getrennt Heim/Roaming, z. B. 200 MB/Tag): App zählt selbst verbrauchte Bytes; bei Erreichen → Streaming stoppt automatisch, Hinweis. | SHOULD |
-| SRC-10 | Quick-Settings-Kachel „Dropbox-Streaming“ (an/aus) für schnelles Umschalten ohne App zu öffnen. | COULD |
-| SRC-11 | Anzeige des verbrauchten mobilen Datenvolumens (heute / diese Reise) in den Einstellungen. | COULD |
-
-> Einschränkung: Dropbox liefert die Originaldatei – es gibt **kein serverseitiges Transcoding**. Eine
-> „niedrige Streaming-Qualität“ (wie bei Spotify) ist daher nicht möglich; FLAC kostet beim Streamen ca.
-> 25–40 MB pro Song. Datenbudget und Vorab-Pinnen sind deshalb die eigentlichen Hebel.
+| SRC-01 | Quellenmodus in Einstellungen + Schnellschalter. | MUST |
+| SRC-02 | Netzwerk-Matrix mit obigen Defaults. | MUST |
+| SRC-03 | Automatische Erkennung von Roaming und getakteten Netzen; Regeln greifen sofort. | MUST |
+| SRC-04 | Einmaliger Hinweis bei Roaming-Beginn („Roaming – nur lokale Songs“). | SHOULD |
+| SRC-05 | Nicht abspielbare Songs **ausgegraut**, Option „ausblenden“. | MUST |
+| SRC-06 | Wird ein laufender Stream verboten (z. B. Wechsel ins Roaming): **sofort stoppen und zum nächsten abspielbaren Song der Queue springen**; ist keiner mehr vorhanden → stoppen. Gleiches beim Weiterschalten. | MUST |
+| SRC-07 | Nur vollständig gecachte Songs gelten als offline verfügbar. | MUST |
+| SRC-08 | „Für unterwegs vorbereiten“ = LIB-08 auf Queue/Playlist/Favoriten/Sammlung, mit Größenvorschau und Speicherprüfung. | SHOULD |
+| SRC-09/11 | Datenbudget, Verbrauchsanzeige. | WONT |
+| SRC-10 | **Quick-Settings-Kachel** im Schnelleinstellungs-Panel (wo auch WLAN/Bluetooth sind): Icon Wolke, Titel „Dropbox-Streaming“, Untertitel „An“/„Aus“/„Roaming – aus“; hervorgehoben = an, grau = aus. Antippen schaltet um, langes Drücken öffnet die Netzwerk-Einstellungen. Aufwand ~1 h. | COULD |
 
 ### 2.14 Cover- & Lyrics-Suche
 
-Musicolet bietet „Album-Cover ändern“ mit zwei Wegen: *vom Gerät auswählen* oder *Suche* (öffnet eine Websuche,
-das Bild wird heruntergeladen und dann ausgewählt). Lyrics laufen ähnlich: Suche im Browser, Text kopieren,
-per Button einfügen. Vorschlag: denselben einfachen Weg als Basis, plus eine **integrierte Suche** als Komfortstufe.
+Primär **integrierte Suche**, **Fallback** der Musicolet-Weg (Browser + Einfügen), wenn nichts oder Falsches gefunden wird.
 
 | ID | Req | Prio |
 |---|---|---|
-| ART-01 | Dialog „Album-Cover ändern“: (a) **vom Gerät auswählen** (System-Photo-Picker, keine Berechtigung nötig), (b) **aus Zwischenablage** (Bild), (c) **Websuche im Browser** mit vorbelegter Anfrage `"<Album-Künstler> <Album> cover"`, (d) **integrierte Suche** (ART-02). | MUST (a, c) / SHOULD (b, d) |
-| ART-02 | Integrierte Cover-Suche: Ergebnisraster mit Auflösung je Treffer. Quellen ohne API-Key: **iTunes Search API** (Cover bis ca. 3000 px), **MusicBrainz + Cover Art Archive**. Vorschau, dann übernehmen. | SHOULD |
-| ART-03 | Beim Übernehmen: quadratisch zuschneiden (Crop-Ansicht), auf eine maximale Kantenlänge verkleinern (Default 1000 px, einstellbar), als JPEG (Qualität ~90) einbetten. | SHOULD |
-| ART-04 | „Für ganzes Album übernehmen“: Cover in alle Songs des Albums bzw. Ordners schreiben (Batch, Dropbox-Write-back gemäß EDT-05). Optional zusätzlich `cover.jpg` in den Ordner legen. | SHOULD |
-| ART-05 | Cover entfernen (Mülleimer-Overlay). | MUST |
-| LYR-05 | Lyrics-**Suche im Browser** mit vorbelegter Anfrage `"<Interpret> <Titel> lyrics"`; zurück in der App fügt „Einfügen“ den Text aus der Zwischenablage ein. | MUST |
-| LYR-06 | **Integrierte Lyrics-Suche über LRCLIB** (`lrclib.net`, frei, ohne API-Key, liefert *unsynchronisierte und synchronisierte* Lyrics). Abfrage mit Interpret, Titel, Album und Dauer; Trefferliste mit Vorschau; übernehmen in den Modus `Einfach` oder `Synchronisiert`. | SHOULD |
-| LYR-07 | Speicherformat synchronisierter Lyrics: LRC-Text im normalen Lyrics-Tag (USLT / `LYRICS` / `©lyr`, maximale Kompatibilität, wie Musicolet). Optional als `.lrc`-Datei neben dem Song. ❓ | SHOULD |
-| SRCH-01 | „Fehlende Cover/Lyrics suchen“ für ein Album oder eine Auswahl: halbautomatisch, jeder Vorschlag wird bestätigt, nie ungefragt überschrieben. | COULD |
-| SRCH-02 | Online-Suchen sind **opt-in** (global abschaltbar), senden nur Interpret, Titel, Album und Dauer und unterliegen der Netzwerk-Matrix aus 2.13 (zusätzliche Zeile „Online-Suche“, im Roaming standardmäßig aus). | MUST |
+| ART-01 | Dialog „Album-Cover ändern“: **Integrierte Suche** · **Vom Gerät** (Photo-Picker) · **Aus Zwischenablage** · **Im Browser suchen** (Fallback, vorbelegt `"<Album-Künstler> <Album> cover"`). | MUST |
+| ART-02 | Integrierte Cover-Suche: Raster mit Auflösung je Treffer; Quellen ohne API-Key: iTunes Search API, MusicBrainz + Cover Art Archive. | MUST |
+| ART-03 | Übernehmen: quadratisch zuschneiden, auf **max. 1000 px** verkleinern (Optionen 600/800/1000/1500), JPEG Qualität 85 → ca. 150–300 KB pro Song. | MUST |
+| ART-04 | „Für ganzes Album übernehmen“ (Batch inkl. Dropbox-Write-back). **Keine** `cover.jpg`. | MUST |
+| ART-05 | Cover entfernen. | MUST |
+| LYR-05 | Integrierte Lyrics-Suche über **LRCLIB** (frei, ohne Key; Abfrage mit Interpret, Titel, Album, Dauer) → Trefferliste mit Vorschau → übernehmen (nur unsynchronisierte Variante). | MUST |
+| LYR-06 | Fallback: Browser-Suche `"<Interpret> <Titel> lyrics"`, zurück in der App „Einfügen“. | MUST |
+| SRCH-01 | „Fehlende Cover/Lyrics suchen“ für Album/Auswahl, jeder Vorschlag wird bestätigt. | COULD |
+| SRCH-02 | Online-Suche global abschaltbar; sendet nur Interpret, Titel, Album, Dauer; Netzwerk-Matrix gilt. | MUST |
 
-Technisch: eine `MetadataLookupService`-Schnittstelle mit Implementierungen `ItunesCoverProvider`,
-`CoverArtArchiveProvider` und `LrclibLyricsProvider` (OkHttp + kotlinx.serialization, eigener
-User-Agent ohne persönliche Daten, wie von MusicBrainz verlangt). Die Ergebnisse fließen in denselben
-Tag-Schreibpfad wie manuelle Änderungen (lokal oder Dropbox-Write-back).
+### 2.15 Export & Import
 
-### 2.15 Export & Import (Backup, Umzug, Debug ↔ Release)
-
-Anwendungsfälle: Sicherung, Handywechsel/Neuinstallation, **Übertragen echter Daten von der Release- in
-die Debug-App zum Testen** (und zurück), Wiederherstellen nach einem Fehler.
-
-**Format:** eine einzelne Datei `dropcrate-backup-<JJJJ-MM-TT_HHmm>.zip` mit:
+Anwendungsfälle: Sicherung, Handywechsel/Neuinstallation, Daten von Release in Debug übertragen (Testen mit echten Daten).
 
 ```
-manifest.json        Schema-Version, App-Version, Build-Variante, Zeitpunkt, enthaltene Bereiche, Prüfsummen
-settings.json        alle Einstellungen (Tabs, Sortierungen pro Ordner, Trennzeichen, Netzwerk-Matrix, Theme …)
-songs.json           Song-Identitäten + Benutzerdaten: Favorit, Like/Rating, Play-/Skip-Count, Last-Played,
-                     Identitätsmerkmale (Audio-Fingerprint, Metadaten-Key, letzte bekannte relative Pfade)
-playlists.json       Playlists mit Reihenfolge (Verweis auf Song-Identität)
-playlists/*.m3u8     zusätzlich lesbare M3U8-Kopien (für andere Player, relative Pfade)
-queues.json          alle Warteschlangen inkl. Position
+dropcrate-backup-<JJJJ-MM-TT_HHmm>.zip
+├── manifest.json    Schema-Version, App-Version, Variante, Zeitpunkt, Bereiche, Prüfsummen
+├── settings.json    alle Einstellungen
+├── songs.json       Song-Identitäten + Favorit, Play-/Skip-Count, Last-Played, Identitätsmerkmale
+├── playlists.json   Playlists (Verweis auf Song-Identität)
+└── queues.json      Warteschlangen inkl. Position
 ```
 
 | ID | Req | Prio |
 |---|---|---|
-| BAK-01 | **Export** mit Auswahl der Bereiche (Einstellungen, Favoriten/Likes, Statistik, Playlists, Queues); Ziel über den System-Dateidialog (Downloads, Google Drive …) **oder direkt in die Dropbox** (`/Apps/Dropcrate/backups/`). | MUST |
-| BAK-02 | **Import** aus Datei oder Dropbox-Backup-Liste, mit Vorschau (Datum, Variante, Anzahl Playlists/Favoriten) und Auswahl der Bereiche. | MUST |
-| BAK-03 | Import-Modus pro Bereich: **Zusammenführen** (Default; Favoriten vereinigen, Play-Counts: Maximum, Playlists gleichen Namens: ❓ ersetzen oder „(2)“ anlegen) oder **Ersetzen**. | MUST |
-| BAK-04 | Songs werden beim Import über die Song-Identität zugeordnet (Fingerprint → Metadaten-Key → relativer Pfad, Kap. 4.2). Nicht zuordenbare Einträge werden als „Waisen“ übernommen und tauchen auf, sobald die Datei auftaucht. | MUST |
-| BAK-05 | Import-Bericht: X zugeordnet, Y verwaist, Z Playlists, Konflikte. | SHOULD |
-| BAK-06 | **Automatisches Backup** (täglich/wöchentlich, nur bei Änderungen) in die Dropbox und/oder in einen lokalen Ordner, Rotation (z. B. letzte 10 behalten). Gilt nach der Netzwerk-Matrix (2.13). | SHOULD |
-| BAK-07 | **Keine Geheimnisse im Export:** Dropbox-Tokens werden nie exportiert; nach Import in eine frische Installation muss man sich neu verbinden. | MUST |
-| BAK-08 | Abwärtskompatibel: Ältere Schema-Versionen werden beim Import migriert; neuere werden mit klarer Meldung abgelehnt. | MUST |
-| BAK-09 | Vor jedem „Ersetzen“-Import wird automatisch ein Backup des aktuellen Stands angelegt. | SHOULD |
-| BAK-10 | Import eines Musicolet-Backups bzw. Musicolet-M3U-Playlists (❓ siehe Frage 20). | COULD |
-
-Technisch: `BackupService` mit kotlinx.serialization; DTOs getrennt von den Room-Entities (eigenes,
-versioniertes Schema), damit DB-Migrationen das Backup-Format nicht brechen. Unit-Tests: Roundtrip
-Export → Import, Zusammenführen, alte Schema-Versionen.
+| BAK-01 | Export mit Bereichsauswahl; Ziel: System-Dateidialog oder (später) Dropbox `/Apps/…/backups/`. | MUST |
+| BAK-02 | Import mit Vorschau und Bereichsauswahl. | MUST |
+| BAK-03 | Modus **Zusammenführen** (Default) oder **Ersetzen**. Beim Zusammenführen: Favoriten vereinigen, Play-Counts Maximum, **gleichnamige Playlist → Inhalte vereinigen** (bestehende Reihenfolge bleibt, neue Einträge hinten). Beim Ersetzen: Playlist wird durch die Backup-Version ersetzt. | MUST |
+| BAK-04 | Zuordnung über Song-Identität (Kap. 4.2); Unzuordenbares bleibt als „Waise“. | MUST |
+| BAK-05 | Import-Bericht. | SHOULD |
+| BAK-06 | **Auto-Backup wöchentlich** (nur bei Änderungen) in lokalen Ordner `Documents/Dropcrate/Backups/` (außerhalb `/Musik`), letzte 8 behalten; Dropbox als Ziel später zuschaltbar. | SHOULD |
+| BAK-07 | Dropbox-Tokens werden nie exportiert. | MUST |
+| BAK-08 | Schema-Versionierung, Migration älterer Backups. | MUST |
+| BAK-09 | Vor „Ersetzen“ automatisches Backup des aktuellen Stands. | SHOULD |
+| BAK-10 | Musicolet-Import. | WONT |
 
 ---
 
@@ -308,22 +323,21 @@ Export → Import, Zusammenführen, alte Schema-Versionen.
 
 | ID | Req |
 |---|---|
-| NFR-01 | **Performance:** Kaltstart bis bedienbare Bibliothek < 1 s (aus DB, nicht aus Scan). Flüssiges Scrollen (120 Hz Pixel) bei ≥ 20.000 Songs. |
-| NFR-02 | **Scan:** Initialer lokaler Scan ~10.000 Songs in < 2 min; Dropbox-Erstindexierung läuft im Hintergrund, fortsetzbar, mit Fortschrittsanzeige. |
-| NFR-03 | **Wiedergabestart:** lokal < 300 ms; Dropbox (nicht gecacht, WLAN) < 2 s. |
-| NFR-04 | **Akku:** Keine Wakelocks außerhalb der Wiedergabe/aktiver Downloads; Hintergrundarbeit über WorkManager mit Constraints. |
-| NFR-05 | **Datenintegrität:** Tag-Schreiben atomar; nie eine Datei korrupt hinterlassen; Dropbox-Upload nie blind überschreiben (`rev`). |
-| NFR-06 | **Privatsphäre:** Keine Telemetrie, keine Analytics, kein Netzwerkzugriff außer Dropbox-API. |
-| NFR-07 | **Offline-First:** Alle Funktionen außer Dropbox-Streaming/-Sync funktionieren ohne Netz. |
-| NFR-08 | **Wartbarkeit:** Unit-Tests für Tag-Parsing, Multi-Value-Splitting, Song-Matching, Cache-Logik; Room-Migrationen getestet. |
-| NFR-09 | **Barrierefreiheit:** Content-Descriptions, skalierbare Schrift, Touch-Targets ≥ 48 dp. |
+| NFR-01 | Kaltstart bis bedienbare Bibliothek < 1 s (aus DB). Flüssiges Scrollen bei 120 Hz; ausgelegt auf 1.300 Songs, getestet mit 10.000. |
+| NFR-02 | Initialer lokaler Scan von 1.300 MP3 < 30 s. Dropbox-Erstindexierung (~1.600 Dateien) im Hintergrund, fortsetzbar, < 10 min im WLAN. |
+| NFR-03 | Wiedergabestart lokal < 300 ms; Dropbox (nicht gecacht, WLAN) < 2 s. |
+| NFR-04 | Keine Wakelocks außerhalb Wiedergabe/aktiver Downloads; WorkManager mit Constraints. |
+| NFR-05 | Tag-Schreiben atomar; Dropbox-Upload nie blind überschreiben; lokale Löschung nur nach Hash-Vergleich. |
+| NFR-06 | Keine Telemetrie/Analytics; Netzwerk nur Dropbox + (opt-in) Cover-/Lyrics-Suche. |
+| NFR-07 | Offline-First: alles außer Dropbox-Funktionen und Online-Suche geht ohne Netz. |
+| NFR-08 | Unit-Tests: Tag-Parsing, Splitting/Ausnahmen, Song-Matching, natürliche Sortierung, Netzwerk-Policy, Backup-Roundtrip. |
+| NFR-09 | Content-Descriptions, skalierbare Schrift, Touch-Targets ≥ 48 dp. |
 
 ---
 
-## 4. Kernkonzept: Song-Identität (Benutzerdaten überleben die Datei)
+## 4. Kernkonzept: Song-Identität
 
-Das ist der wichtigste Architekturpunkt. Favoriten, Likes, Playlists, Play-Counts dürfen **nicht** an
-Dateipfad, MediaStore-ID oder Dropbox-ID hängen, denn all das ändert sich beim Löschen/Verschieben/Neu-Kopieren.
+Favoriten, Playlists, Play-Counts dürfen **nicht** an Pfad, MediaStore-ID oder Dropbox-ID hängen.
 
 ### 4.1 Trennung `Song` ↔ `SongFile`
 
@@ -331,48 +345,49 @@ Dateipfad, MediaStore-ID oder Dropbox-ID hängen, denn all das ändert sich beim
 Song (logische Identität)            SongFile (physische Datei)
 ─────────────────────────            ──────────────────────────
 song_id (UUID, stabil)   1 ───── n   file_id
-identity_key                         song_id (FK, nullable bis gematcht)
+dropcrate_id (aus Tag, optional)     song_id (FK)
 audio_fingerprint                    source: LOCAL | DROPBOX
-title, album, duration …             path / relative_path
-                                     dropbox_id, rev, content_hash
-UserSongState (1:1)                  size, mtime, last_seen, status (OK | MISSING)
-favorite, like/rating,
-play_count, last_played
+metadata_key                         relative_path, size, mtime
+title, album, duration …             dropbox_id, rev, content_hash
+                                     status (OK | MISSING), cache_state
+UserSongState (1:1): favorite, rating (reserviert), play_count, skip_count, last_played
 ```
 
-- Ein `Song` kann **0..n** Dateien haben (0 = „Waise": nicht verfügbar, aber Favorit/Playlist bleibt).
-- Bei Wiedergabe wird die beste Datei gewählt: `LOCAL (OK)` > `DROPBOX gecacht` > `DROPBOX Stream`.
-- Waisen werden nie automatisch gelöscht (optional manuelles „Aufräumen" in den Einstellungen).
+- Ein `Song` hat 0..n Dateien (0 = „Waise“: nicht verfügbar, Favorit/Playlist bleibt).
+- Wiedergabe wählt: `LOCAL` > `DROPBOX gecacht` > `DROPBOX Stream` (wenn erlaubt).
+- Waisen werden nie automatisch gelöscht (manuelles „Aufräumen“ in den Einstellungen).
 
-### 4.2 Matching-Strategie beim (Re-)Scan – mehrstufig
+### 4.2 Matching beim (Re-)Scan
 
-1. **Bekannte Datei** (gleicher Pfad + Größe + mtime bzw. gleiche Dropbox-ID + rev) → nichts zu tun.
-2. **Audio-Fingerprint (exakt):** Hash über die **reinen Audiodaten ohne Tags** (z. B. SHA-1 über die ersten 256 KB Audio-Payload nach dem Tag-Block + Dateilänge der Payload). Ändert sich durch Tag-Edits **nicht** → robust gegen Umbenennen, Verschieben, Tag-Änderungen, Kopie Dropbox → Handy.
-3. **Metadaten-Key (Fallback):** normalisiert `lower(trim(title)) | primärer AlbumArtist | album | track | duration ±2 s`. Fängt z. B. neu encodierte Dateien ab.
-4. **Embedded-ID (optional, ❓):** Die App schreibt beim ersten Indexieren einen eigenen Tag (`TXXX:DROPCRATE_ID` / Vorbis `DROPCRATE_ID`) mit der `song_id`. Maximal robust (sogar über Re-Encoding nicht, aber über alles andere), verändert aber **jede Datei** (und löst damit einen Dropbox-Re-Upload aller Dateien aus) → nur als Option.
-5. Kein Treffer → neuer `Song`. Mehrdeutige Treffer → zur manuellen Zuordnung vormerken (selten).
+1. **Bekannte Datei** (Pfad + Größe + mtime bzw. Dropbox-ID + rev) → nichts zu tun.
+2. **Dropcrate-ID im Tag** (`TXXX:DROPCRATE_ID`) vorhanden → eindeutige Zuordnung.
+3. **Audio-Fingerprint:** SHA-1 über die MP3-Audio-Frames ohne Tags (Bereich nach dem ID3v2-Tag, ohne ID3v1/APE am Ende; erste 256 KB + Länge des Audio-Bereichs). Ändert sich durch Tag-Edits **nicht** – robust gegen Umbenennen, Verschieben, Tag-Änderungen und Kopieren Dropbox ↔ Handy (byte-identische Kopie).
+4. **Metadaten-Key** (Fallback): `title | primärer Album-Künstler | album | track | Dauer ±2 s`.
+5. Kein Treffer → neuer `Song`; mehrdeutig → zur manuellen Zuordnung vormerken.
 
-Empfehlung: **Stufe 1–3 als Default**, Stufe 4 als opt-in.
+**Dropcrate-ID (Antwort 19) – Entscheidung:** Die ID wird **immer dann mitgeschrieben, wenn die Datei
+ohnehin geschrieben wird** (Tag-Edit, Cover, Lyrics, Sammlung) – das kostet nichts extra. Ein **optionaler
+Hintergrund-Job** kann sie zusätzlich in alle **lokalen** Dateien schreiben (einmalig, nur WLAN, mit Upload der
+geänderten Dateien). Kosten-Einschätzung:
 
-> Hinweis zum Fingerprint: Für Dropbox-Dateien kostet Stufe 2 einen zusätzlichen Range-Request
-> (Tag-Ende bis +256 KB). Das wird in der Indexierung mit dem Tag-Request kombiniert (siehe 5.3).
+| Aspekt | Auswirkung |
+|---|---|
+| Speicher | ~60 Byte pro Datei – vernachlässigbar |
+| Laufzeit in der App | keine (wird beim Tag-Lesen ohnehin mitgelesen) |
+| Einmaliges Schreiben lokal | meist nur Tag-Bereich (ID3-Padding); sonst Neuschreiben der Datei (~6 MB) → für 1.300 Songs einige Minuten |
+| Dropbox | jede geänderte Datei muss **neu hochgeladen** werden (~8 GB für alle lokalen Songs), Dropbox-only-Songs müssten dafür sogar erst heruntergeladen werden → deshalb nicht automatisch für alle |
+| Cache | geänderte Dateien bekommen neue `rev` → betroffene Cache-Einträge werden einmalig ungültig |
+
+Da der Audio-Fingerprint bei MP3 schon sehr robust ist, ist der Hintergrund-Job kein Muss.
 
 ### 4.3 Lokal vs. Dropbox – derselbe Song
 
-- Matching wie oben; zusätzlich schneller Pfad: **gleicher relativer Pfad** unterhalb der jeweiligen Wurzel
-  (`<lokal>/Pink Floyd/1973 - DSOTM/01.flac` ↔ `/Musik/Pink Floyd/1973 - DSOTM/01.flac`) ❓.
-- Beide Dateien hängen am selben `Song` → keine Duplikate in der Bibliothek.
+Schnellpfad: **gleicher relativer Pfad** (`/Musik/…` lokal ↔ `/Musik/…` Dropbox), danach Fingerprint.
+Beide Dateien hängen am selben `Song`. Lokal-only-Dateien (noch nicht in Dropbox) werden als solche markiert (LIB-12).
 
-### 4.4 Ordneransicht trotz Identitätsmodell
+### 4.4 Ordneransicht
 
-Die Ordneransicht arbeitet auf `SongFile.relative_path` (zusammengeführter virtueller Baum aus beiden
-Quellen), alle anderen Ansichten auf `Song`.
-
-### 4.5 Benutzerdaten-Backup
-
-Benutzerdaten und Einstellungen werden über den Export-Mechanismus aus **2.15** gesichert (manuell oder
-automatisch, z. B. nach `/Apps/Dropcrate/backups/`) – inklusive Identitätsmerkmale (Fingerprint,
-Metadaten-Key, letzter bekannter Pfad). Damit überleben die Daten auch **Neuinstallation/Handywechsel**.
+Arbeitet auf `SongFile.relative_path` (virtueller Baum aus beiden Quellen), alle anderen Ansichten auf `Song`.
 
 ---
 
@@ -380,320 +395,218 @@ Metadaten-Key, letzter bekannter Pfad). Damit überleben die Daten auch **Neuins
 
 ### 5.1 Tech-Stack
 
-| Bereich | Wahl | Begründung |
-|---|---|---|
-| Sprache/UI | Kotlin 2.x, Jetpack Compose, Material 3 (Expressive) | Vorgabe; modern, schnell zu entwickeln |
-| Wiedergabe | **Media3** `ExoPlayer` + `MediaLibraryService` + `MediaSession` | Notification, Lockscreen, Bluetooth, Android Auto inklusive |
-| Cache | Media3 `SimpleCache` + `LeastRecentlyUsedCacheEvictor` + `CacheDataSource`, eigener `CacheKeyFactory` | LRU, Range-fähig, Teil-Caching |
-| DB | **Room** (SQLite) + FTS4 für Suche, Paging 3 für große Listen | Vorgabe |
-| Tags | **TagLib** (C++ via JNI, z. B. Binding `Kyant0/taglib` oder eigener NDK-Build), arbeitet mit File-Deskriptoren | Breiteste Format-Unterstützung, schreibt korrekt Multi-Value |
-| Dropbox | Dropbox Java SDK (`com.dropbox.core:dropbox-core-sdk`) für Auth/Metadaten/Upload; **OkHttp** für Range-Requests | SDK für Komfort, OkHttp für Streaming |
-| DI | Hilt (oder Koin, ❓ egal) | Standard |
-| Hintergrund | WorkManager (Scan, Dropbox-Sync, Outbox-Uploads, Prefetch) | Akku-/Doze-konform |
-| Bilder | Coil 3 mit eigenem Fetcher für eingebettete Cover | Caching, Compose-Integration |
-| Settings | DataStore (Preferences); Tokens verschlüsselt via Tink/Keystore | `EncryptedSharedPreferences` ist deprecated |
-| Async | Coroutines + Flow | Reaktive UI aus Room-Flows |
-| Build | Gradle KTS, Version Catalog, **GitHub Actions** → signierte Debug- und Release-APKs (Kap. 7.1) | Sideload, reproduzierbar |
+| Bereich | Wahl |
+|---|---|
+| Sprache/UI | Kotlin 2.x, Jetpack Compose, Material 3 |
+| Wiedergabe | Media3 `ExoPlayer` + `MediaSessionService` + `MediaSession` |
+| Cache | Media3 `SimpleCache` + `LeastRecentlyUsedCacheEvictor` + `CacheDataSource`, eigener `CacheKeyFactory` |
+| DB | Room + FTS4, Paging 3 |
+| Tags | TagLib via JNI (fertiges Android-Binding, z. B. `Kyant0/taglib`, sonst eigener NDK-Build) |
+| Dropbox | Dropbox Java SDK (Auth, Metadaten, Upload) + OkHttp (Range-Requests) |
+| Online-Suche | OkHttp + kotlinx.serialization (iTunes, Cover Art Archive, LRCLIB) |
+| DI | Hilt |
+| Hintergrund | WorkManager (Scan, Sync, Outbox, Downloads, Backup) |
+| Bilder | Coil 3 mit Fetcher für eingebettete Cover |
+| Settings/Secrets | DataStore; Tokens verschlüsselt via Tink/Android Keystore |
+| Async | Coroutines + Flow |
+| Build | Gradle KTS, Version Catalog, GitHub Actions (Kap. 7.1) |
 
-**SDK-Level:** `targetSdk` = API von Android 17, `minSdk` 33 oder höher (nur ein Gerät → kein Kompatibilitätsballast) ❓.
+`targetSdk`/`compileSdk` = API-Level von Android 17 (sofern vom aktuellen Android Gradle Plugin stabil unterstützt,
+sonst das höchste stabile), `minSdk` 34.
 
-### 5.2 Schichten & Module
+### 5.2 Struktur: ein Gradle-Modul
+
+Ein **Gradle-Modul** ist ein separat kompiliertes Teilprojekt. Viele Module erzwingen saubere Grenzen und
+beschleunigen große Builds, bedeuten aber mehr Konfiguration. Für ein Solo-Projekt dieser Größe:
+**ein Modul `:app`** mit klarer Paketstruktur; Aufteilung ist später jederzeit möglich.
 
 ```
-┌──────────────────────── UI (Compose) ───────────────────────────┐
-│ feature: library · nowplaying · queue · playlists · tageditor ·  │
-│          search · settings                ViewModels (StateFlow) │
-└───────────────┬──────────────────────────────────┬──────────────┘
-                │ Use Cases / Repositories          │ MediaController
-┌───────────────▼─────────────────┐   ┌────────────▼──────────────┐
-│ domain / data                    │   │ playback (Service-Prozess)│
-│ LibraryRepository                │   │ MediaLibraryService       │
-│ QueueRepository  (Multi-Queue)   │◄──┤ ExoPlayer                 │
-│ PlaylistRepository               │   │ QueueManager ↔ Player     │
-│ UserStateRepository              │   │ SourceResolver            │
-│ TagEditRepository                │   │ DataSource: Local |       │
-└──────┬──────────────┬───────────┘   │   Cache→Dropbox(OkHttp)   │
-       │              │               └───────────────────────────┘
-┌──────▼─────┐ ┌──────▼──────────────────────────┐
-│ Room DB    │ │ sources                          │
-│ (Single    │ │ LocalSource (Scanner, FileIO)    │
-│  Source of │ │ DropboxSource (Auth, Index,      │
-│  Truth)    │ │   Range-Reader, Upload, Delta)   │
-└────────────┘ │ TagLib (JNI)                     │
-               └──────────────────────────────────┘
+io.github.mario2712.dropcrate   (❓ Package-Name)
+├── ui/          theme, navigation, components
+├── feature/     library, folders, nowplaying, queue, playlists, collections, search, tageditor, settings, backup
+├── playback/    PlaybackService, QueueManager, SourceResolver, DataSources, Cache
+├── data/
+│   ├── db/      Room-Entities, DAOs, Migrationen
+│   ├── repo/    Library-, Queue-, Playlist-, UserState-, TagEdit-, Backup-Repository
+│   ├── local/   LocalScanner, FileOps (Download/Delete/Hash)
+│   ├── dropbox/ Auth, Indexer, RangeReader, Uploader, Outbox
+│   ├── tags/    TagLib-Wrapper, MultiValueSplitter, Fingerprint
+│   ├── lookup/  Cover-/Lyrics-Provider
+│   └── network/ NetworkStateMonitor, NetworkPolicyEvaluator
+└── work/        Worker (Scan, Sync, Outbox, Download, Backup, QueueCleanup)
 ```
 
-Vorschlag Gradle-Module (leichtgewichtig, für ein Solo-Projekt ausreichend):
-`:app`, `:core:model`, `:core:database`, `:core:tags` (TagLib-Wrapper), `:source:local`, `:source:dropbox`,
-`:playback`, `:feature:*` – alternativ zunächst **ein Modul mit sauberer Paketstruktur** und spätere Aufteilung ❓.
+```
+┌──────────────── UI (Compose) + ViewModels (StateFlow) ────────────────┐
+└───────────────┬───────────────────────────────────┬────────────────────┘
+                │ Repositories                       │ MediaController
+┌───────────────▼────────────────┐   ┌───────────────▼────────────────────┐
+│ Room (Single Source of Truth)   │◄──┤ PlaybackService: ExoPlayer,        │
+│ Library · Queues · Playlists ·  │   │ QueueManager, SourceResolver,      │
+│ UserState · Outbox              │   │ DataSource: Local | Cache→Dropbox  │
+└──────┬───────────────┬─────────┘   └────────────────────────────────────┘
+       │               │
+┌──────▼──────┐ ┌──────▼──────────────────────────────┐
+│ LocalScanner│ │ Dropbox (Auth, Index, Range, Upload)│  ← NetworkPolicyEvaluator
+│ TagLib      │ │ Lookup (iTunes, CAA, LRCLIB)        │
+└─────────────┘ └─────────────────────────────────────┘
+```
 
 ### 5.3 Dropbox-Details
 
-- **App-Typ:** „Full Dropbox"-Zugriff (Musik liegt vermutlich nicht in `/Apps/…`) oder „App Folder" ❓.
-  Scopes: `files.metadata.read`, `files.content.read`, `files.content.write`, `account_info.read`.
-  Für Eigennutzung bleibt die App im „Development"-Status – keine Review nötig.
-- **Indexierung (DBX-02):**
-  1. `list_folder(recursive=true)` → alle Audiodateien mit `id`, `rev`, `size`, `content_hash`, `server_modified`.
-  2. Pro neuer/geänderter Datei: Range `bytes=0-65535` laden.
-     - MP3: ID3v2-Header (10 Byte) enthält die Tag-Größe → ggf. Rest nachladen; danach 256 KB Audio für Fingerprint.
-     - FLAC: Metadatenblöcke am Anfang (PICTURE-Block kann groß sein → Cover lazy nachladen).
-     - M4A: `moov`-Atom kann **am Dateiende** liegen → Atom-Struktur ablaufen, gezielt nachladen.
-     - ID3v1/APE am Dateiende: optional letzter Range `bytes=-128`.
-  3. Die geladenen Bytes werden TagLib über einen **In-Memory/Sparse-Stream** übergeben.
-  4. Parallelität 4–8 Requests, Backoff bei 429.
-- **Streaming:** `ResolvingDataSource` holt pro Datei ein `get_temporary_link` (4 h gültig, gecacht) **oder**
-  nutzt `content.dropboxapi.com/2/files/download` mit `Range`- und Auth-Header. Cache-Key =
-  `dbx:<file_id>:<rev>` → Link-Wechsel invalidiert den Cache nicht, eine neue rev schon.
-- **Vorausladen:** Media3 `PreCacheHelper`/`CacheWriter` für die nächsten N Queue-Einträge.
-- **Upload (Tag-Edit):** `files/upload` mit `mode=update(<rev>)`, `autorename=false`, `strict_conflict=true`. Bei Konflikt: Benutzerdialog.
-  Nach Upload: neue rev → Cache-Eintrag der lokal geschriebenen Datei unter neuem Key übernehmen (kein Re-Download).
+- **Registrierungen** (App Console, gleiches Konto): Release „Dropcrate“ = *Full Dropbox*, Wurzel `/Musik`;
+  Debug „Dropcrate Dev“ = *App Folder*, sieht nur `/Apps/Dropcrate Dev/`. Scopes: `files.metadata.read`,
+  `files.content.read`, `files.content.write`, `account_info.read`. Status „Development“ genügt.
+- **Indexierung:** `list_folder(recursive)` → je neue/geänderte MP3: Range `bytes=0-65535`; ID3v2-Header
+  (10 Byte) liefert die Tag-Größe → ggf. Rest nachladen (große Cover!); anschließend 256 KB Audio für den
+  Fingerprint; optional `bytes=-128` für ID3v1. 4–8 parallele Requests, Backoff bei 429.
+- **Streaming:** `ResolvingDataSource` mit `get_temporary_link` (4 h gültig, gecacht). Cache-Key `dbx:<file_id>:<rev>`.
+- **Upload:** `files/upload`, `mode=update(<rev>)`, `strict_conflict=true`; danach Cache-Eintrag unter neuer rev übernehmen.
+- **Lokal löschen (LIB-11):** Dropbox-`content_hash` (SHA-256 über 4-MB-Blöcke) lokal berechnen und mit dem Server-Wert vergleichen.
 
-### 5.4 Lokaler Speicherzugriff – Entscheidung nötig ❓
+### 5.4 Lokaler Speicherzugriff
 
-| Option | Pro | Contra |
-|---|---|---|
-| **A) `MANAGE_EXTERNAL_STORAGE` („Zugriff auf alle Dateien")** | Echte Dateipfade, schnellstes Scannen (java.io / FileObserver), TagLib per Pfad/FD, Schreiben ohne Rückfragen, einfachstes Kopieren Dropbox → Musikordner | Für Play Store problematisch – bei Sideload egal |
-| B) SAF-Tree (`OPEN_DOCUMENT_TREE`, persistente Berechtigung) | Sauber, kein Sonderrecht, Schreibzugriff im gewählten Ordner | DocumentFile-Scans langsam bei großen Bibliotheken; mehr Code |
-| C) MediaStore + `READ_MEDIA_AUDIO` | Systemindex gratis | Ordner-/Multi-Value-Infos unzuverlässig; jedes Schreiben braucht `createWriteRequest`-Dialog |
-
-**Empfehlung: A** (privates Sideload-Projekt, maximale Einfachheit und Geschwindigkeit), Scanner trotzdem
-hinter einem Interface, um später auf B wechseln zu können.
+**Entschieden: `MANAGE_EXTERNAL_STORAGE`** (echte Pfade, schnelles Scannen, Schreiben/Löschen/Download
+ohne Rückfragen). Scanner hinter einem Interface, Wechsel auf SAF bliebe möglich.
 
 ### 5.5 Multi-Queue mit Media3
 
-ExoPlayer kennt nur eine Playlist. Der `QueueManager` im Service hält die aktive Queue im Player,
-alle anderen nur in Room. Beim Wechsel: Position der alten Queue speichern →
-`player.setMediaItems(neueQueue, index, position)`. Änderungen im Player
-(`onMediaItemTransition`, `onTimelineChanged`, periodisch Position) werden debounced in Room persistiert.
-Sehr lange Queues (>1.000 Songs) werden in Fenstern geladen.
+Der `QueueManager` hält die aktive Queue im Player, die übrigen (max. 5) nur in Room. Wechsel: Position
+sichern → `setMediaItems(queue, index, position)`. Player-Ereignisse werden debounced persistiert.
+Shuffle mischt die gespeicherte Reihenfolge selbst (ExoPlayer-Shuffle bleibt aus), `original_position` erlaubt Unshuffle.
 
 ### 5.6 Datenbankschema (Auszug)
 
 ```
-song(song_id PK, identity_key, audio_fp, title, sort_title, album_id FK, year, date,
-     track_no, track_total, disc_no, disc_total, duration_ms, has_lyrics, replaygain_*,
-     date_added, cover_key)
-song_file(file_id PK, song_id FK?, source, root_id, relative_path, dropbox_id, rev,
-          content_hash, size, mtime, format, bitrate, sample_rate, status, last_seen,
-          cache_state[NONE|PARTIAL|COMPLETE|PINNED])
+song(song_id PK, dropcrate_id, audio_fp, metadata_key, title, album_id FK, year,
+     track_no, track_total, disc_no, disc_total, duration_ms, has_lyrics, date_added, cover_key)
+song_file(file_id PK, song_id FK, source, relative_path, dropbox_id, rev, content_hash,
+          size, mtime, bitrate, sample_rate, status, last_seen, cache_state[NONE|PARTIAL|COMPLETE])
 album(album_id PK, title, album_artist_display, year, cover_key)
-person(person_id PK, name, sort_name)                  -- Artist/AlbumArtist/Composer gemeinsam
-song_person(song_id, person_id, role[ARTIST|ALBUM_ARTIST|COMPOSER], position)
-genre(genre_id PK, name);  song_genre(song_id, genre_id)
-user_song_state(song_id PK, favorite, liked, rating, play_count, skip_count, last_played)
-playlist(playlist_id PK, name, created, updated, sort_mode)
-playlist_entry(playlist_id, position, song_id)         -- referenziert Song, nicht Datei!
-queue(queue_id PK, name, position_index, position_ms, shuffle, repeat, is_active, order_idx)
-queue_entry(queue_id, position, song_id, original_position)   -- original_position für Unshuffle
+person(person_id PK, name, sort_name)
+song_person(song_id, person_id, role[ARTIST|ALBUM_ARTIST|COMPOSER|LYRICIST], position)
+genre(genre_id PK, name);           song_genre(song_id, genre_id)
+collection(collection_id PK, name); song_collection(song_id, collection_id)
+user_song_state(song_id PK, favorite, rating, play_count, skip_count, last_played)
+playlist(playlist_id PK, name, created, updated)
+playlist_entry(playlist_id, position, song_id)
+queue(queue_id PK, name, source_type, source_ref, position_index, position_ms,
+      shuffle, repeat, last_played_at, order_idx)
+queue_entry(queue_id, position, song_id, original_position)
 folder_sort_pref(relative_path PK, sort_mode)
-data_usage(day, network_class[MOBILE|ROAMING|METERED_WIFI], bytes)
+split_exception(value PK)
 tag_edit_outbox(id PK, file_id, payload_json, base_rev, state, attempts)
-song_fts(title, artists, album, composers, genres, filename)  -- FTS4
+transfer_job(id PK, type[DOWNLOAD|UPLOAD|DELETE_LOCAL], file_id, state, progress)
+song_fts(title, artists, album, composers, genres, collections, filename)
 ```
 
 ### 5.7 Cover-Art
 
-Eingebettete Cover werden beim Indexieren extrahiert, auf zwei Größen (z. B. 256 px / 1024 px) skaliert und
-im App-Speicher abgelegt (`cover_key` = Hash der Bilddaten → Dedup pro Album). Fallback: `cover.jpg`/`folder.jpg`
-im Ordner. Für Dropbox-Songs wird das große Cover lazy nachgeladen.
+Eingebettete Cover werden beim Indexieren extrahiert, in zwei Größen (256 / 1024 px) im App-Speicher
+abgelegt (`cover_key` = Hash → Dedup pro Album). Für Dropbox-Songs wird das große Cover lazy geladen.
 
-### 5.8 Verfügbarkeit & Netzwerk-Policy (zu 2.13)
+### 5.8 Verfügbarkeit & Netzwerk-Policy
 
 ```
-ConnectivityManager.NetworkCallback ──► NetworkStateMonitor ──► StateFlow<NetworkState>
-   (NET_CAPABILITY_NOT_ROAMING,                                 {type, metered, roaming}
-    NOT_METERED, TEMPORARILY_NOT_METERED, VALIDATED)                    │
-DataStore: SourceMode, PolicyMatrix, Budgets ───────────────────────────┤
-DataUsageTracker (OkHttp-Interceptor zählt Bytes je NetworkState) ──────┤
-                                                                        ▼
-                                     NetworkPolicyEvaluator  →  StateFlow<Permissions>
-                                     {canStream, canPrefetch, canSync, canUpload}
-                                                                        │
-CacheIndex (song_file.cache_state: NONE|PARTIAL|COMPLETE|PINNED) ───────┤
-                                                                        ▼
-                                     AvailabilityResolver
-                                     isPlayableNow(song) = local OK
-                                                        ∨ cache COMPLETE/PINNED
-                                                        ∨ (dropbox ∧ canStream)
+NetworkCallback ──► NetworkStateMonitor ──► {type, metered, roaming}
+(NOT_ROAMING, NOT_METERED, VALIDATED)              │
+DataStore: SourceMode, PolicyMatrix ───────────────┤
+                                                   ▼
+                       NetworkPolicyEvaluator → {canStream, canPrefetch, canDownload,
+                                                 canSync, canUpload, canLookup, mustAsk}
+                                                   │
+song_file.cache_state ─────────────────────────────┤
+                                                   ▼
+                       AvailabilityResolver: isPlayableNow(song)
 ```
 
-- **Roaming-Erkennung** über `NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING` – keine Zusatz-Permission nötig.
-  Getaktet über `NOT_METERED` (berücksichtigt auch vom Benutzer als getaktet markierte WLANs/Hotspots).
-- **UI:** Room-Queries joinen `cache_state`; die Netzwerk-Permissions kommen als Flow dazu → Listen
-  aktualisieren sich bei Netzwechsel automatisch (`combine`).
-- **Player:** Die Dropbox-`DataSource` prüft vor jedem Netzwerk-Request `canStream`; ist es verboten, wird
-  nur aus dem Cache gelesen (Upstream liefert dann einen definierten Fehler). Der `QueueManager`
-  überspringt nicht abspielbare Einträge gemäß SRC-06.
-- **WorkManager-Constraints:** Prefetch/Pins → `NetworkType.UNMETERED`; Sync/Uploads → `NetworkType.NOT_ROAMING`
-  bzw. `CONNECTED`, je nach Matrix. Bei Regeländerung werden die Worker neu eingereiht.
-- `cache_state` wird über einen Listener auf den `SimpleCache` (bzw. nach abgeschlossenem `CacheWriter`)
-  in Room aktualisiert, damit Filter in SQL statt im Speicher laufen.
+- Roaming via `NET_CAPABILITY_NOT_ROAMING`, getaktet via `NOT_METERED` (keine Zusatz-Permission).
+- UI kombiniert Room-Flows mit dem Policy-Flow → Ausgrauen aktualisiert sich live.
+- Dropbox-`DataSource` prüft `canStream` vor jedem Request; `QueueManager` setzt SRC-06 um.
+- WorkManager-Constraints je nach Matrix (`UNMETERED`, `NOT_ROAMING`, `CONNECTED`).
 
 ---
 
 ## 6. Android-17-/Pixel-spezifische Voraussetzungen
 
-- Foreground Service Typ `mediaPlayback`, Permissions `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`.
-- Edge-to-Edge ist erzwungen, Predictive Back unterstützen.
-- Media-Notification/Lockscreen kommen aus `MediaSession` – keine eigene Notification bauen.
-- Akku: App von Optimierung ausnehmen ist **nicht** nötig, solange WorkManager + Foreground Service korrekt genutzt werden.
-- Aktuelle Behavior-Changes von Android 17 vor Projektstart in der offiziellen Doku gegenprüfen (insb. Storage-, Hintergrund- und Foreground-Service-Regeln).
+- Foreground Service Typ `mediaPlayback`; Permissions `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`,
+  `MANAGE_EXTERNAL_STORAGE`, `INTERNET`, `ACCESS_NETWORK_STATE`.
+- Edge-to-Edge, Predictive Back.
+- Notification/Lockscreen über `MediaSession`.
+- Behavior-Changes von Android 17 vor Projektstart gegen die offizielle Doku prüfen.
 
 ---
 
 ## 7. Entwicklungsvoraussetzungen
 
-- Android Studio (aktuelle stabile Version) mit NDK + CMake (für TagLib-JNI, falls kein fertiges Binding genutzt wird).
-- JDK 21, Gradle Version Catalog.
-- Dropbox-Developer-App unter dropbox.com/developers anlegen → **App Key** (kein Secret nötig bei PKCE), Redirect-URI `db-<APP_KEY>://`.
-- Pixel im Entwicklermodus mit USB-/WLAN-Debugging.
-- Test-Bibliothek mit Grenzfällen: Multi-Artist-Tags, fehlende Tags, große Cover, M4A mit `moov` am Ende, Sonderzeichen im Pfad, sehr lange Alben.
-- Signatur-Keystore für Release-APK (sicher aufbewahren – sonst kein Update ohne Neuinstallation → Datenverlust ohne Backup!).
+- Entwicklung durch **Claude Code direkt im Repo**; Builds und Tests laufen in GitHub Actions, du testest die APK am Pixel.
+- Für eigenes lokales Bauen (optional): Android Studio, JDK 21.
+- Zwei Registrierungen in der Dropbox App Console (erst ab Phase M6, Anleitung folgt dann).
+- **Test-Subset** in `/Apps/Dropcrate Dev/Musik/` (100–300 Songs mit Sonderfällen: viele Trennzeichen,
+  Namen mit `&`/`/`, fehlende Tags, große Cover, Lyrics, `JJJJ_Titel`-Ordner, Sonderzeichen).
+- **Lokaler Testordner für die Debug-App** (z. B. `/MusikDebug`), damit Tag-Edits der Debug-App nicht deine echten lokalen Dateien verändern (❓).
+- Signatur-Keystores: siehe [`SIGNING.md`](SIGNING.md).
 
 ### 7.1 Builds über GitHub Actions, Debug- und Release-App
-
-**Zwei getrennte Apps** (parallel installierbar, getrennte Daten):
 
 | | Debug | Release |
 |---|---|---|
 | `applicationId` | `<package>.debug` | `<package>` |
-| App-Name / Icon | „Dropcrate Debug“, Icon mit Badge/anderer Farbe | „Dropcrate“ |
-| Datenbank, Einstellungen, Cache | eigene (durch die andere ID automatisch getrennt) | eigene |
-| Minify/R8 | aus (schneller Build, lesbare Stacktraces) | an (inkl. Regeln für TagLib-JNI, Dropbox-SDK, kotlinx.serialization) |
-| Debug-Werkzeuge | StrictMode, LeakCanary, Log-Ausgabe, Debug-Menü (DB-Inspektor, Cache leeren, Netzwerk simulieren: Roaming/getaktet) | keine |
-| Dropbox-App-Registrierung (gleiches Dropbox-Konto) | **„Dropcrate Dev“**, Zugriffstyp **App Folder** → sieht nur `/Apps/Dropcrate Dev/` (darin ein Test-Subset der Musik) | **„Dropcrate“**, Zugriffstyp **Full Dropbox** → echter Musikordner |
-| Signatur | fester Debug-Keystore (aus GitHub Secret) | Release-Keystore (aus GitHub Secret) |
+| Name / Icon | „Dropcrate Debug“, Icon mit Badge | „Dropcrate“ |
+| Daten, Cache | eigene | eigene |
+| Default-Musikordner | lokal `/MusikDebug`, Dropbox App-Folder | lokal `/Musik`, Dropbox `/Musik` |
+| R8/Minify | aus | an |
+| Debug-Menü | DB-Inspektor, Cache leeren, Netz simulieren (Roaming/getaktet), Logs | – |
+| Dropbox-Registrierung | „Dropcrate Dev“ (App Folder) | „Dropcrate“ (Full Dropbox) |
+| Signatur | fester Debug-Keystore (Secret) | Release-Keystore (Secret) |
 
-Begründungen:
-- **Zwei App-Registrierungen in der Dropbox App Console** (dropbox.com/developers, kostenlos, je ~5 Min.):
-  Gemeint ist *nicht* ein zweites Dropbox-Konto und *nicht* die Dropbox-App am Handy, sondern nur der
-  Eintrag, der unserer App einen „App Key“ gibt. Beide Registrierungen nutzen dein **eines** Dropbox-Konto.
-  - Grund 1: Der Login-Rücksprung `db-<APP_KEY>://` würde bei zwei installierten Apps mit gleichem Key in der falschen App landen bzw. einen Auswahldialog auslösen.
-  - Grund 2 (Sicherheit): Die Debug-Registrierung mit Zugriffstyp **App Folder** kann technisch nur
-    `/Apps/Dropcrate Dev/` sehen und beschreiben. Tag-Editor-Tests, Uploads und Bugs in der Debug-App
-    können die echte Musiksammlung damit **nicht beschädigen**. In diesen Ordner kommt eine Kopie eines
-    Test-Subsets (z. B. 100–300 Songs mit möglichst vielen Sonderfällen). Achtung: Kopien zählen zum Dropbox-Speicherkontingent.
-- **Fester Debug-Keystore:** CI-Runner erzeugen sonst bei jedem Build einen neuen Debug-Schlüssel →
-  Updates der Debug-App scheitern („App nicht installiert“) und erfordern Deinstallation (= Datenverlust).
-- Daten lassen sich zwischen beiden Apps per Export/Import (2.15) übertragen.
+**Workflows:**
 
-**Workflows (`.github/workflows/`):**
+| Workflow | Auslöser | Ergebnis |
+|---|---|---|
+| `ci.yml` | jeder Push, Pull Requests | Lint, Unit-Tests, **Debug-APK als Workflow-Artefakt** (zum Download in GitHub einloggen; Aufbewahrung 30 Tage) |
+| `release.yml` | Git-Tag `v*` | signierte Release-APK als **GitHub Release** (öffentlich ladbar, ideal für Obtainium) |
 
-| Workflow | Auslöser | Schritte | Ergebnis |
-|---|---|---|---|
-| `ci.yml` | Push auf jeden Branch, Pull Requests | Checkout → JDK 21 → Gradle-Cache (`gradle/actions/setup-gradle`) → `lint`, `testDebugUnitTest` → `assembleDebug` | Debug-APK als Workflow-Artefakt, Test-/Lint-Berichte |
-| `debug-prerelease.yml` ❓ | Push auf `main` | wie oben, signiert mit festem Debug-Keystore | GitHub **Pre-Release** `debug-<run>` mit APK (bequem am Handy ladbar) |
-| `release.yml` | Tag `v*` (z. B. `v1.2.0`) | Tests → `assembleRelease` signiert → Checksumme | GitHub **Release** mit APK + automatisch erzeugten Release Notes |
-
-- **Versionierung:** `versionName` aus dem Git-Tag (`v1.2.0` → `1.2.0`), `versionCode` aus
-  `GITHUB_RUN_NUMBER` bzw. Git-Commit-Anzahl → jeder Build ist eindeutig und aufsteigend.
-- **Secrets:** `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`,
-  `RELEASE_KEY_PASSWORD`, `DEBUG_KEYSTORE_BASE64`, `DROPBOX_APP_KEY_RELEASE`, `DROPBOX_APP_KEY_DEBUG`
-  (App-Keys sind nicht geheim, aber so bleiben sie aus dem Repo). Lokal: `local.properties` / `keystore.properties` (in `.gitignore`).
-- **Installation & Updates am Pixel:** APK aus dem GitHub-Release laden, oder **Obtainium** (Open-Source-App,
-  die GitHub-Releases überwacht und Updates installiert – unterstützt auch private Repos per Token).
-- **Release-Keystore** zusätzlich offline sichern (Passwort-Manager): Ohne ihn sind keine Updates der Release-App möglich.
-- **Abhängigkeiten aktuell halten:** Dependabot oder Renovate für Gradle- und Actions-Versionen.
-- Optional später: Instrumentierte Tests auf einem Emulator in CI (`reactivecircus/android-emulator-runner`) – langsam, daher nur nightly ❓.
+- `versionName` aus dem Tag, `versionCode` aus `GITHUB_RUN_NUMBER`.
+- **Öffentliches Repo:** Keine Geheimnisse ins Repo – Keystores und Passwörter nur als GitHub Secrets,
+  `keystore.properties`/`*.jks` in `.gitignore`. Dropbox-App-Keys sind unkritisch, kommen aber trotzdem als Secret/Build-Config.
+  Keine urheberrechtlich geschützten Inhalte (Cover, Musik, Screenshots) ins Repo.
+- Updates am Pixel: **Obtainium** auf das GitHub-Repo zeigen lassen.
+- Dependabot für Gradle- und Actions-Versionen.
 
 ---
 
-## 8. Roadmap & realistische Aufwandsschätzung
+## 8. Roadmap & Aufwand (nach Scope-Anpassung)
 
-| Phase | Inhalt | Schätzung (mit KI-Unterstützung) |
+| Phase | Inhalt | Schätzung |
 |---|---|---|
-| M0 | Projekt-Setup, Module, DI, Room-Grundschema, Theme; Debug/Release-Varianten, GitHub-Actions-Workflows, Signatur | 4–7 h |
-| M1 | Lokaler Scan + TagLib-Lesen + Multi-Value + Bibliotheks-Tabs + Ordneransicht | 10–15 h |
-| M2 | Media3-Service, Mini-/Now-Playing-Screen, eine Queue, Persistenz | 8–12 h |
-| M3 | Multi-Queue, Queue-Editor | 6–10 h |
-| M4 | Song-Identität, Favoriten/Likes, Playlists, Statistik, Suche (FTS) | 8–12 h |
-| M5 | Tag-Editor lokal (inkl. Batch, Cover, Lyrics-Editor einfach/synchronisiert) | 6–10 h |
-| M5b | Cover- & Lyrics-Suche: Browser-Weg + integriert (iTunes/CAA, LRCLIB), Crop, „für ganzes Album“ | 4–7 h |
-| M6 | Dropbox: Auth, Delta-Index mit Range-Reads, Streaming, LRU-Cache, Prefetch | 12–20 h |
-| M6b | Quellenmodus, Netzwerk-Matrix, Roaming-Erkennung, Verfügbarkeit in der UI, Datenbudget, „Für unterwegs vorbereiten“ | 6–10 h |
-| M7 | Dropbox-Tag-Write-back, Outbox, Konflikte | 5–8 h |
-| M7b | Export/Import (Auswahl, Zusammenführen, Bericht), Auto-Backup in die Dropbox | 4–7 h |
-| M8 | Polish: Sleep-Timer, ReplayGain, Synced Lyrics, Einstellungen, Edge Cases | 6–10 h |
-| **Σ** | | **≈ 80–125 h** |
+| M0 | Projekt-Setup, Debug/Release, GitHub Actions, Signatur, Theme, Room-Grundschema | 4–7 h |
+| M1 | Lokaler Scan, TagLib, Multi-Value + Ausnahmen, Tabs, Ordneransicht, Sortierungen | 10–14 h |
+| M2 | Playback-Service, Mini-/Now-Playing, Queue-Persistenz | 7–10 h |
+| M3 | Multi-Queue (max. 5, Auto-Benennung, Ersetzen, Bereinigen), Shuffle/Unshuffle | 5–8 h |
+| M4 | Song-Identität, Favoriten, Statistik, Smart-Listen, Playlists, Suche | 7–10 h |
+| M5 | Tag-Editor (Batch, Cover, Lyrics, Sammlungen, Genre→Sammlung) | 7–10 h |
+| M5b | Integrierte Cover-/Lyrics-Suche + Browser-Fallback | 4–6 h |
+| M6 | Dropbox: Auth, Delta-Index, Streaming, Cache, Vorausladen | 12–18 h |
+| M6b | Netzwerk-Matrix, Roaming, Verfügbarkeit, Aufs Handy laden / Nur Dropbox / Upload lokal-only | 7–10 h |
+| M7 | Dropbox-Write-back, Outbox, Konflikte | 5–8 h |
+| M7b | Export/Import, Auto-Backup | 4–6 h |
+| M8 | Polish, Edge Cases, Performance | 4–8 h |
+| **Σ** | | **≈ 75–115 h** |
 
-Die ursprünglichen 25–40 h sind für **M0–M3 plus einfache Favoriten** realistisch (ein lokal sehr guter
-Player). Der volle Umfang inkl. Dropbox-Streaming, Identitäts-Matching und Write-back liegt eher beim
-2–3-fachen. Vorschlag: **MVP = M0–M5 (nur lokal), danach Dropbox** – so ist früh etwas Nutzbares am Handy.
+Reihenfolge: **M0–M5 ergeben einen vollwertigen lokalen Player**, mit dem Musicolet bereits ersetzt werden kann; danach Dropbox.
 
 ---
 
 ## 9. Offene Fragen ❓
 
-### A. Bibliothek & Quellen
-1. Wie groß ist die Bibliothek ungefähr (Anzahl Songs, GB) – lokal und in der Dropbox?
-2. Welche Formate kommen vor (MP3, FLAC, M4A/ALAC, Opus, WAV …)? Gibt es Hi-Res-FLAC (24 bit/96 kHz+)?
-3. Ist der lokale Ordner eine **Teilmenge/Spiegelung** der Dropbox-Struktur (gleiche relativen Pfade)? Oder völlig unabhängig?
-4. Wie kommen Dateien heute aufs Handy (manuell kopieren, Dropbox-App „offline", Syncthing …)? Soll die App das **Verschieben Dropbox → lokaler Ordner selbst** übernehmen können (Pin, LIB-08)?
-5. Ein lokaler Ordner oder mehrere? Ein Dropbox-Wurzelordner oder mehrere?
-6. Ist „Zugriff auf alle Dateien" (Option A in 5.4) für dich ok?
-7. Liegt die Musik in der Dropbox in einem beliebigen Ordner (→ Full-Dropbox-Zugriff) oder wäre `/Apps/Dropcrate/` akzeptabel?
-
-### B. Tags & Sortierung
-8. Welche Trennzeichen stehen in deinen Tags tatsächlich? Nur `;` oder auch `/`, `,`, `feat.`, `&`? Wie schreibt Musicolet sie bei dir aktuell?
-9. **„Ordnerbasierte chronologische Sortierung"** – was genau? (a) Ordner nach Jahr im Tag sortiert, (b) nach Jahr im Ordnernamen (`1973 - Album`), (c) nach Datei-Änderungs-/Hinzufügedatum, (d) Songs innerhalb eines Ordners nach Track-Nr./Dateiname? Soll ein Interpret seine Alben chronologisch zeigen?
-10. Fehlende Tags: Ordnername als Album / Dateiname als Titel als Fallback ok?
-11. Sollen Album-Interpret und Interpret als **getrennte Tabs** oder als ein Tab mit Umschalter erscheinen? Komponisten eigener Tab?
-
-### C. Queues & Wiedergabe
-12. Wie nutzt du Multi-Queues in Musicolet konkret (z. B. je Queue ein Album/eine Stimmung)? Wie viele gleichzeitig?
-13. Was soll beim Antippen eines Songs in einer Liste passieren: aktuelle Queue ersetzen, neue Queue anlegen, oder fragen? (Musicolet-Verhalten übernehmen?)
-14. Shuffle: Queue sichtbar mischen (mit Unshuffle) oder nur zufällige Abspielreihenfolge?
-15. Brauchst du Gapless, ReplayGain, Equalizer, Crossfade, Sleep-Timer, Wiedergabegeschwindigkeit? Welche davon sind Pflicht?
-16. Android Auto, Wear OS, Homescreen-Widget, Chromecast – irgendwas davon relevant?
-
-### D. Favoriten, Likes, Playlists
-17. Was ist für dich der Unterschied zwischen **Favorit** und **Like**? Zwei unabhängige Flags, oder eher Favorit + Sterne-Rating (1–5)?
-18. Sollen Favorit/Rating optional auch **in den Tag** geschrieben werden (dateiportabel, z. B. für andere Player)?
-19. Ist das optionale Schreiben einer eigenen ID in jede Datei (4.2, Stufe 4) akzeptabel, oder sollen Dateien nur bei expliziter Tag-Bearbeitung verändert werden?
-20. Gibt es bestehende Musicolet-Daten (Playlists, Favoriten, Play-Counts), die migriert werden sollen? (Musicolet exportiert Backups / M3U.)
-21. Playlist-Export als M3U8 für andere Player nötig?
-
-### E. Tag-Editor & Dropbox-Sync
-22. Wenn ein Song lokal **und** in Dropbox liegt: beim Tag-Edit beide Kopien aktualisieren (Empfehlung) – einverstanden?
-23. Offline-Edit von Dropbox-Songs mit späterem Upload (Outbox) gewünscht oder reicht „nur online bearbeitbar"?
-24. Werden Dateien parallel auch am PC (z. B. mp3tag) bearbeitet? → Konfliktwahrscheinlichkeit, Häufigkeit des Delta-Syncs.
-25. Soll der Editor auch Dateien umbenennen/verschieben können (Pattern)?
-
-### F. Lyrics & Cover
-26. Hast du synchronisierte Lyrics (LRC) – eingebettet oder als `.lrc`-Datei – oder nur unsynchronisierte?
-27. Cover nur eingebettet, oder auch `cover.jpg`/`folder.jpg` im Ordner?
-28. ~~Online-Quellen ausgeschlossen?~~ → Nein, Cover- und Lyrics-Suche ist gewünscht (2.14). Reicht dir der Musicolet-Weg (Browser + Einfügen), oder soll die integrierte Suche (iTunes/Cover Art Archive, LRCLIB) schon in v1 dabei sein?
-
-### G. Netzwerk & Cache
-29. 2,5 GB Cache als Default ok? Streaming über Mobilfunk erlaubt? Wie viele Songs vorausladen?
-30. Soll der Cache bevorzugt ganze Alben/Queues halten („Queue offline machen"-Button)?
-
-### G2. Quellenmodus & Roaming (2.13)
-36. Passen die Default-Werte der Netzwerk-Matrix (v. a. Mobil-Heimnetz: Streamen erlaubt, Roaming: alles aus)?
-37. Nicht abspielbare Songs: ausgrauen (Default) oder ausblenden?
-38. Läuft ein Dropbox-Song beim Wechsel ins Roaming: zu Ende spielen, soweit gepuffert, oder sofort stoppen bzw. überspringen?
-39. Datenbudget gewünscht? Wenn ja: welche Grenzen (Heimnetz / Roaming, pro Tag oder pro Reise)?
-40. Reicht der Schnellschalter in der App, oder auch eine Quick-Settings-Kachel?
-
-### H. Projekt & Entwicklung
-31. Welche IDE: Android Studio mit Claude (Plugin) oder Claude Code im Terminal? Soll ich das Projektgerüst hier im Repo anlegen?
-32. Kotlin-Erfahrung / Compose-Erfahrung vorhanden? (Beeinflusst, wie viel Erklärung in den Code soll.)
-33. Single-Modul zum Start oder gleich Multi-Modul?
-34. App-Name „Dropcrate" final? Package-Name (z. B. `at.<name>.dropcrate`)?
-35. UI-Stil: Die Screenshots legen nahe: **eng an Musicolet** (AMOLED-Schwarz, grüner Akzent, untere Icon-Tab-Leiste, kompakte Listen). Passt das, oder soll Material You (Farben aus dem Wallpaper/Cover) erlaubt sein?
-
-### I. Nachfragen zu den Screenshots
-41. Ordner `JJJJ_Titel`: Ist „chronologisch“ damit einfach die natürliche Sortierung nach Ordnername? Gilt das auch für die Alben eines Interpreten (dann nach Jahr-Tag)?
-42. Queues: Was soll passieren, wenn 20 Queues voll sind – älteste ersetzen oder nachfragen? Wird die Queue immer automatisch nach Album/Ordner benannt?
-43. Cover: Welche maximale Auflösung soll eingebettet werden (Default-Vorschlag 1000 px)? Soll zusätzlich eine `cover.jpg` im Ordner landen?
-44. Synchronisierte Lyrics: im Tag (wie Musicolet) oder als `.lrc`-Datei – oder beides?
-45. Genre als Sammlungs-Tag („Marvel Cinematic Universe“): Brauchst du dafür eine eigene Ansicht (z. B. „Sammlungen“), oder reicht der Genre-Tab?
-46. Die Icons rechts im Now-Playing-Screen („1→“ und Shuffle): Welche Repeat- bzw. Wiedergabemodi nutzt du (aus, Queue wiederholen, Song wiederholen, nach Song stoppen, nach Queue stoppen)?
-
-### J. Build, Varianten & Backup
-47. Ist das Repo `dropcrate` privat? (Beeinflusst den APK-Download am Handy: Bei privaten Repos braucht man ein Login bzw. ein Token für Obtainium.)
-48. Sollen Debug-Builds automatisch als Pre-Release bei jedem Push auf `main` erscheinen, oder reicht das Workflow-Artefakt?
-49. Releases per Git-Tag (`v1.0.0`) auslösen – oder lieber manuell per Button („workflow_dispatch“)?
-50. Hast du schon einen Signatur-Keystore, oder soll ich die Schritte zum Erzeugen und Hinterlegen als GitHub Secret beschreiben?
-51. Import-Konflikt bei Playlists gleichen Namens: ersetzen, zusammenführen oder als Kopie „(2)“ anlegen?
-52. Automatisches Backup: wie oft (täglich/wöchentlich), wohin (Dropbox, lokal, beides) und wie viele Versionen behalten?
+1. **Package-Name:** Vorschlag `io.github.mario2712.dropcrate` (folgt deinem GitHub-Namen, nachträglich nur mit Neuinstallation änderbar). Ok?
+2. **Queue-Benennung:** Passt „Playlist: X“, „Genre: X“, „Sammlung: X“ für Playlists/Genres – oder meintest du, dass dort etwas anderes passieren soll?
+3. **Queue-Bereinigung:** Queues nach 30 Tagen ohne Wiedergabe automatisch löschen – passt der Wert?
+4. **Roaming:** Vollständig **gecachte** Dropbox-Songs auch im Roaming abspielen (kostet keine Daten)?
+5. **Fehlende Titel:** Dateiname als reiner Anzeige-Platzhalter (grau/kursiv, nie in die Datei geschrieben) – ok, oder lieber „Unbekannter Titel“?
+6. **Lokal-only-Songs:** automatisch in die Dropbox hochladen (im WLAN) oder nur per Aktion?
+7. **Sammlungen:** Einverstanden mit dem Standard-Tag „Grouping“ (`TIT1`) und dem Chip im Genres-Tab?
+8. **Now-Playing-Steuerzeile:** Statt Lautstärke/EQ (brauchst du nicht) links „Lyrics“ und rechts „Queue“ – passt das?
+9. **Debug-App lokal:** Eigener Testordner `/MusikDebug` am Handy (empfohlen), oder darf die Debug-App deinen echten `/Musik`-Ordner nutzen?
+10. **Übergang von Musicolet:** Deine Musicolet-Favoriten und Play-Counts liegen in der Musicolet-Datenbank, nicht in den Dateien, und gehen ohne Import verloren. Ist das ok? (Alternative mit wenig Aufwand: in Musicolet Favoriten als Playlist exportieren → einmaliger M3U-Import als Favoriten.)

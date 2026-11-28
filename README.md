@@ -1,3 +1,6 @@
 # dropcrate
 
-Offline-First-Musikplayer für Android (lokal + Dropbox). Spezifikation: [docs/SPEC.md](docs/SPEC.md)
+Offline-First-Musikplayer für Android (lokal + Dropbox).
+
+- Spezifikation: [docs/SPEC.md](docs/SPEC.md)
+- Signatur-Keystores einrichten: [docs/SIGNING.md](docs/SIGNING.md)
