@@ -54,6 +54,10 @@ import io.github.mario2712.dropcrate.ui.library.LibraryActions
 import io.github.mario2712.dropcrate.ui.library.LibraryViewModel
 import io.github.mario2712.dropcrate.ui.library.PersonDetail
 import io.github.mario2712.dropcrate.ui.library.StatusBanner
+import io.github.mario2712.dropcrate.ui.library.SheetAction
+import io.github.mario2712.dropcrate.ui.library.SongActionSheet
+import io.github.mario2712.dropcrate.ui.library.SongSheetActions
+import io.github.mario2712.dropcrate.ui.player.LyricsDialog
 import io.github.mario2712.dropcrate.ui.tagedit.TagEditorScreen
 import io.github.mario2712.dropcrate.ui.tagedit.TagEditorViewModel
 import androidx.compose.material3.Text
@@ -84,6 +88,8 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
     var addToPlaylist by remember { mutableStateOf<List<String>?>(null) }
     var saveQueue by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     var genreToCollection by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    var songSheet by remember { mutableStateOf<Pair<String, List<SheetAction>>?>(null) }
+    var lyricsFor by remember { mutableStateOf<Pair<String, String?>?>(null) }
 
     // Zurück-Stapel je Tab
     val stacks = remember { mutableStateMapOf<MainTab, List<LibDest>>() }
@@ -117,6 +123,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
         onToggleFavorite = { id -> playerVm.toggleFavorite(id) },
         onEditTags = { ids -> if (ids.isNotEmpty()) tagVm.open(ids) },
         onGenreToCollection = { id, name -> genreToCollection = id to name },
+        openSongSheet = { id, extras -> songSheet = id to extras },
     )
 
     Scaffold(
@@ -178,7 +185,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                         MainTab.Playlists -> PlaylistsTab(vm, actions)
                         MainTab.Search -> SearchTab(vm, actions)
                         MainTab.More -> MoreScreen(vm)
-                        MainTab.NowPlaying -> NowPlayingScreen(playerVm, onAddToPlaylist = { addToPlaylist = listOf(it) }, onEditTags = { tagVm.open(listOf(it)) }) {
+                        MainTab.NowPlaying -> NowPlayingScreen(playerVm, onAddToPlaylist = { addToPlaylist = listOf(it) }, onMore = { songSheet = it to emptyList() }) {
                             scope.launch { pagerState.animateScrollToPage(MainTab.Queues.ordinal) }
                         }
                         MainTab.Queues -> QueueScreen(playerVm, onSaveAsPlaylist = { name, ids -> saveQueue = name to ids }) { message, undo ->
@@ -200,6 +207,33 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
             onDone = { msg -> addToPlaylist = null; scope.launch { snackbar.showSnackbar(msg) } },
             onDismiss = { addToPlaylist = null },
         )
+    }
+    // Wechselt in einen Tab und öffnet dort ein Ziel (Navigation aus dem Aktionsblatt).
+    fun goTo(tab: MainTab, dest: LibDest) {
+        stacks[tab] = listOf(if (tab == MainTab.Folders) LibDest.Folder("") else LibDest.Root) + dest
+        scope.launch { pagerState.animateScrollToPage(tab.ordinal) }
+    }
+    songSheet?.let { (id, extras) ->
+        SongActionSheet(
+            vm = vm,
+            songId = id,
+            extras = extras,
+            actions = SongSheetActions(
+                playNext = { sid, label -> playerVm.addSongs(listOf(sid), true, label); scope.launch { snackbar.showSnackbar("Wird als nächstes gespielt") } },
+                addToQueue = { sid, label -> playerVm.addSongs(listOf(sid), false, label); scope.launch { snackbar.showSnackbar("Zur Warteschlange hinzugefügt") } },
+                addToPlaylist = { sid -> addToPlaylist = listOf(sid) },
+                showLyrics = { sid, title -> lyricsFor = sid to title },
+                toggleFavorite = { sid -> playerVm.toggleFavorite(sid) },
+                goToAlbum = { albumId, title -> goTo(MainTab.Albums, LibDest.Album(albumId, title)) },
+                goToArtist = { personId, name -> goTo(MainTab.Artists, LibDest.Person(personId, name, io.github.mario2712.dropcrate.data.db.PersonRole.ARTIST)) },
+                goToFolder = { path -> if (path.isEmpty()) { stacks.remove(MainTab.Folders); scope.launch { pagerState.animateScrollToPage(MainTab.Folders.ordinal) } } else goTo(MainTab.Folders, LibDest.Folder(path)) },
+                editTags = { sid -> tagVm.open(listOf(sid)) },
+            ),
+            onDismiss = { songSheet = null },
+        )
+    }
+    lyricsFor?.let { (id, title) ->
+        LyricsDialog(title = title, songId = id, load = playerVm::lyrics, onDismiss = { lyricsFor = null })
     }
     TagEditorScreen(tagVm) { result ->
         scope.launch {

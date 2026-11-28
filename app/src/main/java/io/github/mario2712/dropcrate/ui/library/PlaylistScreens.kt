@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -119,7 +120,7 @@ fun SmartListDetail(vm: LibraryViewModel, dest: LibDest.Smart, actions: LibraryA
                         durationMs = song.durationMs,
                         cover = vm.coverFile(song.coverKey),
                         showCover = true,
-                        menu = actions.songMenu(song.songId, song.title ?: dest.kind.label),
+                        onLongClick = actions.songSheet(song.songId),
                         onClick = { actions.onPlay(source, ids, index) },
                     )
                 }
@@ -172,8 +173,10 @@ fun PlaylistDetail(vm: LibraryViewModel, dest: LibDest.Playlist, actions: Librar
                                     durationMs = e.durationMs,
                                     cover = vm.coverFile(e.coverKey),
                                     showCover = true,
-                                    menu = actions.songMenu(e.songId, e.title ?: name) +
-                                        ("Aus Playlist entfernen" to { vm.removeFromPlaylist(dest.playlistId, index) }),
+                                    onLongClick = actions.songSheet(
+                                        e.songId,
+                                        listOf(SheetAction("Aus Playlist entfernen", Icons.Filled.RemoveCircleOutline) { vm.removeFromPlaylist(dest.playlistId, index) }),
+                                    ),
                                     onClick = {
                                         if (e.available) {
                                             val available = local.filter { it.available }

@@ -58,6 +58,30 @@ data class PlayableRow(
     val relativePath: String,
 )
 
+/** Alle Infos für das Song-Aktionsblatt (Kopf, Navigation, Details). */
+data class SongDetails(
+    val songId: String,
+    val title: String?,
+    val artistDisplay: String?,
+    val albumTitle: String?,
+    val albumId: Long?,
+    val coverKey: String?,
+    val durationMs: Long,
+    val year: Int?,
+    val dateAdded: Long,
+    val relativePath: String?,
+    val fileStatus: String?,
+    val bitrate: Int?,
+    val sampleRate: Int?,
+    val size: Long?,
+    val favorite: Boolean,
+    val playCount: Int,
+    val skipCount: Int,
+    val lastPlayed: Long?,
+    val artistId: Long?,
+    val artistName: String?,
+)
+
 /** Lesende Abfragen für die Bibliotheks-Tabs. Es werden nur Songs mit vorhandener Datei gezeigt. */
 @Dao
 interface BrowseDao {
@@ -232,6 +256,25 @@ interface BrowseDao {
         """,
     )
     suspend fun searchPersons(pattern: String, role: PersonRole, limit: Int): List<NamedCountRow>
+
+    @Query(
+        """
+        SELECT s.songId, s.title, s.artistDisplay, al.title AS albumTitle, s.albumId, s.coverKey, s.durationMs, s.year, s.dateAdded,
+               f.relativePath, f.status AS fileStatus, f.bitrate, f.sampleRate, f.size,
+               COALESCE(u.favorite, 0) AS favorite, COALESCE(u.playCount, 0) AS playCount, COALESCE(u.skipCount, 0) AS skipCount,
+               u.lastPlayed,
+               (SELECT sp.personId FROM song_person sp WHERE sp.songId = s.songId AND sp.role = 'ARTIST' ORDER BY sp.position LIMIT 1) AS artistId,
+               (SELECT p.name FROM song_person sp JOIN person p ON p.personId = sp.personId
+                 WHERE sp.songId = s.songId AND sp.role = 'ARTIST' ORDER BY sp.position LIMIT 1) AS artistName
+        FROM song s
+        LEFT JOIN album al ON al.albumId = s.albumId
+        LEFT JOIN song_file f ON f.fileId = (
+            SELECT f2.fileId FROM song_file f2 WHERE f2.songId = s.songId ORDER BY f2.status = 'OK' DESC, f2.source LIMIT 1)
+        LEFT JOIN user_song_state u ON u.songId = s.songId
+        WHERE s.songId = :songId
+        """,
+    )
+    fun observeSongDetails(songId: String): Flow<SongDetails?>
 
     @Query("SELECT songId FROM song_genre WHERE genreId = :genreId")
     suspend fun songIdsOfGenre(genreId: Long): List<String>

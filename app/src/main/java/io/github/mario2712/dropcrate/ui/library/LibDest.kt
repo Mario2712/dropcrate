@@ -30,13 +30,12 @@ class LibraryActions(
     val onEditTags: (songIds: List<String>) -> Unit,
     /** „Genre → Sammlung verschieben“ (COL-03). */
     val onGenreToCollection: (genreId: Long, name: String) -> Unit,
+    /** Öffnet das Aktionsblatt eines Songs (Long-Press); [extras] = zusätzliche, kontextabhängige Aktionen. */
+    val openSongSheet: (songId: String, extras: List<SheetAction>) -> Unit = { _, _ -> },
 ) {
-    /** Kontextmenü für einen einzelnen Song (Long-Press). */
-    fun songMenu(songId: String, label: String): List<Pair<String, () -> Unit>> = listOf(
-        "Als nächstes abspielen" to { onAddToQueue(listOf(songId), true, label) },
-        "Zur Warteschlange hinzufügen" to { onAddToQueue(listOf(songId), false, label) },
-        "Zu Playlist hinzufügen …" to { onAddToPlaylist(listOf(songId)) },
-        "Favorit an/aus" to { onToggleFavorite(songId) },
-        "Tags bearbeiten" to { onEditTags(listOf(songId)) },
-    )
+    fun songSheet(songId: String, extras: List<SheetAction> = emptyList()): () -> Unit = { openSongSheet(songId, extras) }
 }
+
+/** Zusätzliche Aktion im Song-Aktionsblatt. */
+class SheetAction(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val onClick: () -> Unit)
+

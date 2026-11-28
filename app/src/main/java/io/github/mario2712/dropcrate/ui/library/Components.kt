@@ -87,15 +87,13 @@ fun SongItem(
     leading: String? = null,
     cover: File? = null,
     showCover: Boolean = false,
-    menu: List<Pair<String, () -> Unit>> = emptyList(),
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
-    Box {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = { if (menu.isNotEmpty()) menuOpen = true })
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -137,12 +135,6 @@ fun SongItem(
             Spacer(Modifier.width(8.dp))
             Text(formatDuration(durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }
-    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-        menu.forEach { (label, action) ->
-            DropdownMenuItem(text = { Text(label) }, onClick = { menuOpen = false; action() })
-        }
-    }
     }
 }
 

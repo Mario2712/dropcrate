@@ -60,7 +60,7 @@ import io.github.mario2712.dropcrate.ui.library.formatDuration
 fun NowPlayingScreen(
     vm: PlayerViewModel,
     onAddToPlaylist: (songId: String) -> Unit,
-    onEditTags: (songId: String) -> Unit,
+    onMore: (songId: String) -> Unit,
     onOpenQueue: () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -116,14 +116,7 @@ fun NowPlayingScreen(
             }
             IconButton(onClick = { showInfo = true }) { Icon(Icons.Filled.Info, contentDescription = "Info") }
             IconButton(onClick = { state.songId?.let(onAddToPlaylist) }) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Zu Playlist hinzufügen") }
-            Box {
-                var moreOpen by remember { mutableStateOf(false) }
-                IconButton(onClick = { moreOpen = true }) { Icon(Icons.Filled.MoreHoriz, contentDescription = "Mehr") }
-                androidx.compose.material3.DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
-                    androidx.compose.material3.DropdownMenuItem(text = { Text("Tags bearbeiten") }, onClick = { moreOpen = false; state.songId?.let(onEditTags) })
-                    androidx.compose.material3.DropdownMenuItem(text = { Text("Songtext") }, onClick = { moreOpen = false; showLyrics = true })
-                }
-            }
+            IconButton(onClick = { state.songId?.let(onMore) }) { Icon(Icons.Filled.MoreHoriz, contentDescription = "Mehr") }
             Spacer(Modifier.weight(1f))
             IconButton(onClick = vm::cycleRepeat) {
                 Icon(
@@ -183,29 +176,7 @@ fun NowPlayingScreen(
     }
 
     if (showLyrics) {
-        val songId = state.songId
-        var text by remember(songId) { mutableStateOf<String?>(null) }
-        var loaded by remember(songId) { mutableStateOf(false) }
-        LaunchedEffect(songId) {
-            text = songId?.let { vm.lyrics(it) }
-            loaded = true
-        }
-        AlertDialog(
-            onDismissRequest = { showLyrics = false },
-            title = { Text(state.title ?: "Songtext") },
-            text = {
-                Box(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(
-                        when {
-                            !loaded -> "Lade …"
-                            text.isNullOrBlank() -> "Kein eingebetteter Songtext vorhanden."
-                            else -> stripLrcTimestamps(text!!)
-                        },
-                    )
-                }
-            },
-            confirmButton = { TextButton(onClick = { showLyrics = false }) { Text("Schließen") } },
-        )
+        LyricsDialog(title = state.title, songId = state.songId, load = vm::lyrics, onDismiss = { showLyrics = false })
     }
 
     if (showInfo) {
@@ -238,3 +209,30 @@ private fun InfoLine(label: String, value: String?) {
 /** Entfernt LRC-Zeitstempel wie "[01:23.45]" (LYR-02: synchronisierte Lyrics werden in v1 nur als Text gezeigt). */
 fun stripLrcTimestamps(text: String): String =
     text.lines().joinToString("\n") { it.replace(Regex("""\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?]"""), "").trimStart() }
+
+/** Zeigt den eingebetteten Songtext (LYR-01) – wiederverwendbar (Titelbildschirm, Aktionsblatt). */
+@Composable
+fun LyricsDialog(title: String?, songId: String?, load: suspend (String) -> String?, onDismiss: () -> Unit) {
+    var text by remember(songId) { mutableStateOf<String?>(null) }
+    var loaded by remember(songId) { mutableStateOf(false) }
+    LaunchedEffect(songId) {
+        text = songId?.let { load(it) }
+        loaded = true
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title ?: "Songtext") },
+        text = {
+            Box(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    when {
+                        !loaded -> "Lade …"
+                        text.isNullOrBlank() -> "Kein eingebetteter Songtext vorhanden."
+                        else -> stripLrcTimestamps(text!!)
+                    },
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } },
+    )
+}

@@ -123,6 +123,8 @@ class LibraryViewModel @Inject constructor(
     fun songsOfCollection(collectionId: Long): Flow<List<SongRow>> = browse.observeSongsOfCollection(collectionId)
     fun albumsOfCollection(collectionId: Long): Flow<List<AlbumRow>> = browse.observeAlbumsOfCollection(collectionId)
 
+    fun songDetails(songId: String): Flow<io.github.mario2712.dropcrate.data.db.SongDetails?> = browse.observeSongDetails(songId)
+
     fun coverFile(key: String?): File? = key?.let { coverStore.fileFor(it) }
 
     /** Startet einen Scan, sofern die Berechtigung vorhanden ist (sonst wird PermissionMissing gemeldet). */
