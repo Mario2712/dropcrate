@@ -260,3 +260,17 @@ data class FolderSortPrefEntity(
 data class SplitExceptionEntity(
     @PrimaryKey val value: String,
 )
+
+/**
+ * Wiedergabe-Protokoll (Grundlage für Statistiken, Kap. 2.16): ein Eintrag je gehörtem Titel.
+ * [counted] = als „gespielt“ gezählt (≥ 50 % bzw. 4 min), [skipped] = vorher weitergeschaltet.
+ */
+@Entity(tableName = "play_event", indices = [Index("songId"), Index("startedAt")])
+data class PlayEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val songId: String,
+    val startedAt: Long,
+    val listenedMs: Long,
+    val counted: Boolean,
+    val skipped: Boolean,
+)

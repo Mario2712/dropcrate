@@ -19,6 +19,8 @@ import io.github.mario2712.dropcrate.MainActivity
 import io.github.mario2712.dropcrate.data.db.RepeatMode
 import io.github.mario2712.dropcrate.data.db.UserSongStateEntity
 import io.github.mario2712.dropcrate.data.db.UserStateDao
+import io.github.mario2712.dropcrate.data.db.PlayEventDao
+import io.github.mario2712.dropcrate.data.db.PlayEventEntity
 import io.github.mario2712.dropcrate.data.playlist.PlayCountTracker
 import io.github.mario2712.dropcrate.data.library.LibrarySettings
 import io.github.mario2712.dropcrate.data.dropbox.DropboxUris
@@ -48,6 +50,7 @@ class PlaybackService : MediaSessionService() {
     @Inject lateinit var queues: QueueRepository
     @Inject lateinit var items: MediaItemFactory
     @Inject lateinit var userState: UserStateDao
+    @Inject lateinit var playEvents: PlayEventDao
     @Inject lateinit var streaming: StreamingCache
     @Inject lateinit var settings: LibrarySettings
 
@@ -56,11 +59,17 @@ class PlaybackService : MediaSessionService() {
     /** Zählt Wiedergaben und Skips (FAV-03). */
     private val playCounter = PlayCountTracker(
         clock = System::currentTimeMillis,
-        onPlayed = { songId -> scope.launch { userState.insertIfMissing(UserSongStateEntity(songId)); userState.incrementPlay(songId, System.currentTimeMillis()) } },
-        onSkipped = { songId -> scope.launch { userState.insertIfMissing(UserSongStateEntity(songId)); userState.incrementSkip(songId) } },
+        onPlayed = { songId -> ioScope.launch { userState.insertIfMissing(UserSongStateEntity(songId)); userState.incrementPlay(songId, System.currentTimeMillis()) } },
+        onSkipped = { songId -> ioScope.launch { userState.insertIfMissing(UserSongStateEntity(songId)); userState.incrementSkip(songId) } },
+        onFinished = { songId, startedAt, listenedMs, counted, skipped ->
+            ioScope.launch { playEvents.insert(PlayEventEntity(songId = songId, startedAt = startedAt, listenedMs = listenedMs, counted = counted, skipped = skipped)) }
+        },
     )
 
     private val scope: CoroutineScope = MainScope()
+
+    /** Für Datenbank-Schreibvorgänge, die auch beim Beenden des Dienstes noch abgeschlossen werden sollen. */
+    private val ioScope: CoroutineScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
     private var session: MediaSession? = null
     private lateinit var player: ExoPlayer
     private var positionJob: Job? = null
@@ -102,6 +111,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        playCounter.flush()
         savePositionNow()
         session?.release()
         session = null

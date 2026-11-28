@@ -9,7 +9,10 @@ class PlayCountTracker(
     private val clock: () -> Long,
     private val onPlayed: (songId: String) -> Unit,
     private val onSkipped: (songId: String) -> Unit,
+    /** Protokoll-Eintrag beim Ende eines Titels (nur bei ≥ [MIN_LOG_MS] gehörter Zeit oder Skip). */
+    private val onFinished: (songId: String, startedAt: Long, listenedMs: Long, counted: Boolean, skipped: Boolean) -> Unit = { _, _, _, _, _ -> },
 ) {
+    private var startedAt: Long? = null
     private var songId: String? = null
     private var durationMs: Long = 0
     private var listenedMs: Long = 0
@@ -23,7 +26,11 @@ class PlayCountTracker(
         durationMs = newDurationMs
         listenedMs = 0
         counted = false
-        if (playingSince != null) playingSince = clock()
+        startedAt = null
+        if (playingSince != null) {
+            playingSince = clock()
+            startedAt = playingSince
+        }
     }
 
     fun onDurationKnown(duration: Long) {
@@ -35,6 +42,7 @@ class PlayCountTracker(
         val now = clock()
         if (playing) {
             if (playingSince == null) playingSince = now
+            if (startedAt == null) startedAt = now
         } else {
             playingSince?.let { listenedMs += now - it }
             playingSince = null
@@ -63,11 +71,25 @@ class PlayCountTracker(
     private fun finishCurrent(userSkip: Boolean) {
         tick()
         val id = songId ?: return
-        if (!counted && userSkip && durationMs > 0) onSkipped(id)
+        val skipped = !counted && userSkip && durationMs > 0
+        if (skipped) onSkipped(id)
+        if (listenedMs >= MIN_LOG_MS || skipped || counted) {
+            onFinished(id, startedAt ?: clock(), listenedMs, counted, skipped)
+        }
+    }
+
+    /** Schließt den aktuellen Titel ab (z. B. beim Beenden des Dienstes), ohne ihn als Skip zu werten. */
+    fun flush() {
+        finishCurrent(userSkip = false)
+        songId = null
+        listenedMs = 0
+        counted = false
+        startedAt = null
     }
 
     companion object {
         const val MAX_THRESHOLD_MS = 4 * 60 * 1000L
+        const val MIN_LOG_MS = 5_000L
         fun threshold(durationMs: Long): Long = minOf(durationMs / 2, MAX_THRESHOLD_MS)
     }
 }

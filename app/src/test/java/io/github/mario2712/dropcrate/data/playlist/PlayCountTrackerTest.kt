@@ -8,7 +8,9 @@ class PlayCountTrackerTest {
     private var now = 0L
     private val played = mutableListOf<String>()
     private val skipped = mutableListOf<String>()
-    private val t = PlayCountTracker({ now }, { played += it }, { skipped += it })
+    data class Event(val songId: String, val startedAt: Long, val listenedMs: Long, val counted: Boolean, val skipped: Boolean)
+    private val events = mutableListOf<Event>()
+    private val t = PlayCountTracker({ now }, { played += it }, { skipped += it }) { id, start, ms, c, s -> events += Event(id, start, ms, c, s) }
 
     private fun listen(ms: Long) {
         t.onPlayingChanged(true)
@@ -111,5 +113,36 @@ class PlayCountTrackerTest {
         t.onTrackChanged("a", 100_000, userSkip = false)
         listen(60_000)
         assertEquals(listOf("a", "a"), played)
+    }
+
+    @Test
+    fun `protocol event for counted play with start time`() {
+        now = 1_000
+        t.onTrackChanged("a", 100_000, userSkip = false)
+        listen(60_000)
+        t.onTrackChanged("b", 100_000, userSkip = false)
+        assertEquals(listOf(Event("a", 1_000, 60_000, counted = true, skipped = false)), events)
+    }
+
+    @Test
+    fun `protocol event for skip but not for very short accidental plays`() {
+        t.onTrackChanged("a", 200_000, userSkip = false)
+        listen(2_000)
+        t.onTrackChanged("b", 200_000, userSkip = false) // nur 2 s, kein Skip → kein Eintrag
+        assertEquals(emptyList<Event>(), events)
+        listen(1_000)
+        t.onTrackChanged("c", 200_000, userSkip = true) // Skip → Eintrag, auch wenn kurz
+        assertEquals(listOf("b"), events.map { it.songId })
+        assertEquals(true, events.single().skipped)
+    }
+
+    @Test
+    fun `flush writes current track without skip`() {
+        t.onTrackChanged("a", 300_000, userSkip = false)
+        listen(30_000)
+        t.flush()
+        assertEquals(listOf(Event("a", 0, 30_000, counted = false, skipped = false)), events)
+        t.flush()
+        assertEquals(1, events.size)
     }
 }

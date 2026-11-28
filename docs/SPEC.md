@@ -321,6 +321,21 @@ dropcrate-backup-<JJJJ-MM-TT_HHmm>.zip
 | BAK-09 | Vor „Ersetzen“ automatisches Backup des aktuellen Stands. | SHOULD |
 | BAK-10 | Musicolet-Import. | WONT |
 
+### 2.16 Statistiken (neu)
+
+Eintrag **„Statistiken“ ganz oben im Playlists-Tab**. Grundlage ist das **Wiedergabe-Protokoll** (`play_event`:
+Song, Startzeit, gehörte Dauer, gezählt, übersprungen), das seit v0.3/M6 aufgezeichnet wird (nur lokal, später im Backup).
+
+| ID | Req | Prio |
+|---|---|---|
+| STA-01 | **Überblick:** Hörzeit heute / Woche / Monat / Jahr / gesamt, Anzahl Wiedergaben, verschiedene Titel, Ø Hörzeit pro Tag, Serie „X Tage in Folge“. | SHOULD |
+| STA-02 | **Top-Listen pro Zeitraum** (Woche, Monat, Jahr, gesamt): Titel, Interpreten, Alben, Genres, Sammlungen, Komponisten – nach Anzahl oder Hörzeit; Antippen öffnet die Ansicht bzw. spielt ab. | SHOULD |
+| STA-03 | **Verlauf:** Hörzeit pro Tag/Woche (Balken), Heatmap Wochentag × Uhrzeit. | SHOULD |
+| STA-04 | **Bibliothek:** Anzahl Titel/Alben/Interpreten, Gesamtspielzeit, Speicher lokal vs. Dropbox, Verteilung nach Genre und Jahrzehnt, Anteil nie gespielt. | SHOULD |
+| STA-05 | **Tag-Qualität:** Anzahl Titel ohne Cover / Jahr / Genre / Songtext; Antippen → Liste → Tag-Editor. | SHOULD |
+| STA-06 | **Zusätzliche automatische Listen:** „Lange nicht gehört“ (früher oft gespielt, > 3 Monate nicht mehr), „Oft übersprungen“, „Neu entdeckt“ (diesen Monat erstmals gehört). | SHOULD |
+| STA-07 | Jahresrückblick „Mein Musikjahr“. | COULD |
+
 ---
 
 ## 3. Nicht-funktionale Requirements
@@ -597,7 +612,8 @@ song_file.cache_state ───────────────────�
 | M6b | Netzwerk-Matrix, Roaming, Verfügbarkeit, Aufs Handy laden / Nur Dropbox / Upload lokal-only | 7–10 h |
 | M7 | Dropbox-Write-back, Outbox, Konflikte | 5–8 h |
 | M7b | Export/Import, Auto-Backup | 4–6 h |
-| M8 | Polish, Edge Cases, Performance | 4–8 h |
+| M8 | Statistiken (2.16, STA-01 bis STA-06) | 7–11 h |
+| M9 | Polish, Edge Cases, Performance | 4–8 h |
 | **Σ** | | **≈ 75–115 h** |
 
 Reihenfolge: **M0–M5 ergeben einen vollwertigen lokalen Player**, mit dem Musicolet bereits ersetzt werden kann; danach Dropbox.
