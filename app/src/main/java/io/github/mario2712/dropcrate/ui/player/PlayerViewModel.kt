@@ -30,7 +30,19 @@ class PlayerViewModel @Inject constructor(
     private val player: PlayerController,
     private val queues: QueueRepository,
     private val settings: LibrarySettings,
+    private val network: io.github.mario2712.dropcrate.data.network.NetworkMonitor,
 ) : ViewModel() {
+
+    /** Die Wiedergabe wartet auf Zustimmung zum Streamen über Hotspot / getaktetes WLAN. */
+    val streamConfirmationRequested: StateFlow<Boolean> = network.confirmationRequested
+    val permissions = network.permissions
+
+    fun confirmStreaming() {
+        network.confirmStreaming()
+        player.resume()
+    }
+
+    fun declineStreaming() = network.dismissConfirmation()
 
     val state: StateFlow<PlayerState> = player.state
 

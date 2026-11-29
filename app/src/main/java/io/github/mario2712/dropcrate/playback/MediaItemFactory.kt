@@ -52,11 +52,16 @@ class MediaItemFactory(
             .setDurationMs(row.durationMs.takeIf { it > 0 })
             .setIsPlayable(true)
             .setIsBrowsable(false)
+            .setExtras(android.os.Bundle().apply { putLong(EXTRA_SIZE, row.size) })
             .build()
         return MediaItem.Builder()
             .setMediaId(id.encode())
             .setUri(uri)
             .setMediaMetadata(metadata)
             .build()
+    }
+
+    companion object {
+        const val EXTRA_SIZE = "dropcrate.size"
     }
 }

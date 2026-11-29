@@ -164,6 +164,7 @@ class PlayerController(
         }
     }
 
+    fun resume() { controller?.play() }
     fun next() { controller?.seekToNext() }
     fun previous() { controller?.seekToPrevious() }
     fun seekTo(positionMs: Long) { controller?.seekTo(positionMs) }

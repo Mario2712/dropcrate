@@ -33,7 +33,10 @@ fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActio
     val totalMs = songs.sumOf { it.durationMs }
     val multiDisc = songs.mapNotNull { it.discNo }.distinct().size > 1
     Column(Modifier.fillMaxSize()) {
-        DetailHeader(dest.title, onBack = actions.back, menu = listOf("Alle Titel bearbeiten" to { actions.onEditTags(songs.map { it.songId }) }))
+        DetailHeader(
+            dest.title, onBack = actions.back,
+            menu = listOf("Alle Titel bearbeiten" to { actions.onEditTags(songs.map { it.songId }) }) + rememberTransferMenu(vm, songs.map { it.songId }),
+        )
         LazyColumn(Modifier.fillMaxSize()) {
             item {
                 Row(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -68,6 +71,7 @@ fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActio
                         durationMs = song.durationMs,
                         leading = song.trackNo?.toString(),
                         remote = song.onlyDropbox,
+                        cached = song.cached,
                         onLongClick = actions.songSheet(song.songId),
                         onClick = { actions.onPlay(source, ids, index) },
                     )
@@ -179,6 +183,7 @@ private fun SongRowItem(vm: LibraryViewModel, song: SongRow, onLongClick: () -> 
         cover = vm.coverFile(song.coverKey),
         showCover = true,
         remote = song.onlyDropbox,
+        cached = song.cached,
         onLongClick = onLongClick,
         onClick = onClick,
     )

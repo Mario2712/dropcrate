@@ -20,6 +20,13 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import io.github.mario2712.dropcrate.data.db.TransferType
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
@@ -88,7 +95,21 @@ fun SongActionSheet(
     val details by remember(songId) { vm.songDetails(songId) }.collectAsStateWithLifecycle(null)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showDetails by rememberSaveable(songId) { mutableStateOf(false) }
+    var confirmRemoveLocal by remember(songId) { mutableStateOf(false) }
+    val transferScope = androidx.compose.runtime.rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     fun run(block: () -> Unit) { onDismiss(); block() }
+    fun transfer(type: TransferType) {
+        transferScope.launch {
+            val n = vm.enqueueTransfer(type, listOf(songId))
+            android.widget.Toast.makeText(context, transferToast(type, n), android.widget.Toast.LENGTH_SHORT).show()
+            onDismiss()
+        }
+    }
+
+    if (confirmRemoveLocal) {
+        RemoveLocalDialog(count = 1, onConfirm = { confirmRemoveLocal = false; transfer(TransferType.REMOVE_LOCAL) }, onDismiss = { confirmRemoveLocal = false })
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
         val d = details
@@ -138,6 +159,16 @@ fun SongActionSheet(
             HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 0.5.dp)
             // Bearbeiten & Kontext
             SheetItem(Icons.Filled.Edit, "Tags bearbeiten", null) { run { actions.editTags(songId) } }
+            // Speicherort (LIB-08/11/12) – nie wird ein Song vollständig gelöscht (LIB-13)
+            if (d != null && d.hasDropbox && !d.hasLocal) {
+                SheetItem(Icons.Filled.Download, "Aufs Handy laden", "Datei in den lokalen Musikordner kopieren") { transfer(TransferType.DOWNLOAD) }
+            }
+            if (d != null && d.hasDropbox && d.hasLocal) {
+                SheetItem(Icons.Filled.CloudQueue, "Nur in Dropbox behalten", "Lokale Kopie entfernen (nach Prüfsummen-Vergleich)") { confirmRemoveLocal = true }
+            }
+            if (d != null && d.hasLocal && !d.hasDropbox) {
+                SheetItem(Icons.Filled.CloudUpload, "In Dropbox hochladen", "Gleicher Pfad im Dropbox-Musikordner") { transfer(TransferType.UPLOAD) }
+            }
             extras.forEach { e -> SheetItem(e.icon, e.label, null) { run(e.onClick) } }
             // Details
             SheetItem(Icons.Filled.Info, "Details", null, trailing = if (showDetails) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore) {
@@ -203,3 +234,68 @@ private fun DetailLine(label: String, value: String?) {
 
 fun formatSize(bytes: Long): String = String.format(Locale.GERMANY, "%.1f MB", bytes / 1_048_576.0)
 fun formatSampleRate(hz: Int): String = String.format(Locale.GERMANY, "%.1f kHz", hz / 1000.0)
+
+/** Bestätigung für „Nur in Dropbox behalten“. */
+@Composable
+fun RemoveLocalDialog(count: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nur in Dropbox behalten?") },
+        text = {
+            Text(
+                (if (count == 1) "Die lokale Datei wird" else "$count lokale Dateien werden") +
+                    " vom Handy entfernt – aber nur, wenn die Dropbox-Kopie nachweislich identisch ist (Prüfsumme). " +
+                    "Der Titel bleibt in der Bibliothek und ist weiterhin über die Dropbox abspielbar.",
+            )
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Entfernen") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+}
+
+fun transferToast(type: TransferType, count: Int): String = when {
+    count == 0 -> "Bereits in Arbeit oder nichts zu tun"
+    type == TransferType.DOWNLOAD -> "$count Titel werden aufs Handy geladen"
+    type == TransferType.UPLOAD -> "$count Titel werden in die Dropbox hochgeladen"
+    else -> "$count lokale Kopien werden geprüft und entfernt"
+}
+
+/**
+ * Sammel-Aktionen für Ordner/Album (LIB-08/11/12): liefert Menüeinträge und zeigt bei Bedarf die Bestätigung an.
+ * Es werden jeweils nur die Titel berücksichtigt, für die die Aktion sinnvoll ist.
+ */
+@Composable
+fun rememberTransferMenu(vm: LibraryViewModel, songIds: List<String>): List<Pair<String, () -> Unit>> {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var pendingRemove by remember { mutableStateOf<List<String>?>(null) }
+    fun start(type: TransferType) {
+        scope.launch {
+            val candidates = vm.transferCandidates(type, songIds)
+            if (type == TransferType.REMOVE_LOCAL && candidates.isNotEmpty()) {
+                pendingRemove = candidates
+            } else {
+                val n = vm.enqueueTransfer(type, candidates)
+                android.widget.Toast.makeText(context, transferToast(type, n), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    pendingRemove?.let { ids ->
+        RemoveLocalDialog(
+            count = ids.size,
+            onConfirm = {
+                pendingRemove = null
+                scope.launch {
+                    val n = vm.enqueueTransfer(TransferType.REMOVE_LOCAL, ids)
+                    android.widget.Toast.makeText(context, transferToast(TransferType.REMOVE_LOCAL, n), android.widget.Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { pendingRemove = null },
+        )
+    }
+    return listOf(
+        "Alle aufs Handy laden" to { start(TransferType.DOWNLOAD) },
+        "Alle nur in Dropbox behalten …" to { start(TransferType.REMOVE_LOCAL) },
+        "Lokale Titel in Dropbox hochladen" to { start(TransferType.UPLOAD) },
+    )
+}

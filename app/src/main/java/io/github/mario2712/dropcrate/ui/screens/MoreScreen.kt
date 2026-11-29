@@ -60,7 +60,20 @@ fun MoreScreen(vm: LibraryViewModel) {
     var editPrefetch by rememberSaveable { mutableStateOf(false) }
     var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
-    androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshCacheUsage() }
+    // Cache-Belegung regelmäßig aktualisieren, solange der Tab sichtbar ist
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            vm.refreshCacheUsage()
+            kotlinx.coroutines.delay(3_000)
+        }
+    }
+    val perms by vm.permissions.collectAsStateWithLifecycle()
+    val policy by vm.policy.collectAsStateWithLifecycle()
+    val hideUnavailable by vm.hideUnavailable.collectAsStateWithLifecycle()
+    val transferCounts by vm.transferCounts.collectAsStateWithLifecycle()
+    val transferError by vm.transferError.collectAsStateWithLifecycle()
+    var editSourceMode by rememberSaveable { mutableStateOf(false) }
+    var editRules by rememberSaveable { mutableStateOf(false) }
     var editMaxQueues by rememberSaveable { mutableStateOf(false) }
     var editCleanup by rememberSaveable { mutableStateOf(false) }
 
@@ -112,6 +125,27 @@ fun MoreScreen(vm: LibraryViewModel) {
         InfoRow("Streaming-Cache", "${cacheUsed / 1_048_576} MB von $cacheMb MB belegt", onClick = { editCache = true })
         InfoRow("Vorausladen", if (prefetch == 0) "aus" else "nächste $prefetch Titel", onClick = { editPrefetch = true })
         TextButton(onClick = vm::clearCache) { Text("Cache leeren") }
+
+        Section("Netzwerk & Quellen")
+        InfoRow("Aktuelle Verbindung", perms.network.label + if (perms.network == io.github.mario2712.dropcrate.data.network.NetworkClass.ROAMING) " – nur lokale Titel" else "")
+        InfoRow("Quellenmodus", perms.sourceMode.label, onClick = { editSourceMode = true })
+        InfoRow("Netzwerk-Regeln", "Was bei WLAN, Hotspot, mobil und Roaming erlaubt ist", onClick = { editRules = true })
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Nicht abspielbare Titel ausblenden", style = MaterialTheme.typography.bodyLarge)
+                Text("Sonst werden sie ausgegraut angezeigt.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.Switch(checked = hideUnavailable, onCheckedChange = vm::setHideUnavailable)
+        }
+        InfoRow(
+            "Übertragungen",
+            when {
+                transferCounts.pending > 0 -> "${transferCounts.pending} offen" + (if (!perms.canDownload && !perms.canUpload) " – warten auf ein erlaubtes Netz" else "")
+                transferCounts.failed > 0 -> "Keine offen"
+                else -> "Keine"
+            } + (if (transferCounts.failed > 0) "\n${transferCounts.failed} fehlgeschlagen" + (transferError?.let { ": $it" } ?: "") else ""),
+        )
+        if (transferCounts.failed > 0) TextButton(onClick = vm::clearFinishedTransfers) { Text("Fehlerliste leeren") }
 
         Section("Trennzeichen für Mehrfachwerte")
         Text(
@@ -183,6 +217,12 @@ fun MoreScreen(vm: LibraryViewModel) {
         InfoRow("Dropbox-App-Key", if (BuildConfig.DROPBOX_APP_KEY.isBlank()) "nicht konfiguriert" else "konfiguriert")
     }
 
+    if (editSourceMode) {
+        SourceModeDialog(perms.sourceMode, onSelect = { vm.setSourceMode(it); editSourceMode = false }, onDismiss = { editSourceMode = false })
+    }
+    if (editRules) {
+        NetworkRulesDialog(policy, perms.network, onChange = vm::setRule, onReset = vm::resetRules, onDismiss = { editRules = false })
+    }
     if (editRoot) {
         TextInputDialog(
             title = "Lokaler Musikordner",

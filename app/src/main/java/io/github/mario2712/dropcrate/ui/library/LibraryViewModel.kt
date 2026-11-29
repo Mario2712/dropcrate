@@ -25,6 +25,17 @@ import io.github.mario2712.dropcrate.data.library.LibraryScanner
 import io.github.mario2712.dropcrate.data.library.LibrarySettings
 import io.github.mario2712.dropcrate.data.library.ScanState
 import kotlinx.coroutines.flow.Flow
+import io.github.mario2712.dropcrate.data.db.TransferCounts
+import io.github.mario2712.dropcrate.data.db.TransferType
+import io.github.mario2712.dropcrate.data.dropbox.TransferRepository
+import io.github.mario2712.dropcrate.data.network.Decision
+import io.github.mario2712.dropcrate.data.network.NetAction
+import io.github.mario2712.dropcrate.data.network.NetPermissions
+import io.github.mario2712.dropcrate.data.network.NetworkClass
+import io.github.mario2712.dropcrate.data.network.NetworkMonitor
+import io.github.mario2712.dropcrate.data.network.NetworkPolicy
+import io.github.mario2712.dropcrate.data.network.NetworkSettings
+import io.github.mario2712.dropcrate.data.network.SourceMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -44,7 +55,42 @@ class LibraryViewModel @Inject constructor(
     private val dropboxAuth: DropboxAuth,
     private val dropboxSync: DropboxSync,
     private val streaming: StreamingCache,
+    private val networkSettings: NetworkSettings,
+    private val network: NetworkMonitor,
+    private val transfers: TransferRepository,
 ) : ViewModel() {
+
+    // ---------- Netzwerk, Quellen, Transfers (M6b) ----------
+
+    val permissions: StateFlow<NetPermissions> = network.permissions
+    val policy: StateFlow<NetworkPolicy> = networkSettings.policy.stateIn(viewModelScope, SharingStarted.Eagerly, NetworkPolicy.DEFAULT)
+    val hideUnavailable: StateFlow<Boolean> = networkSettings.hideUnavailable.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val transferCounts: StateFlow<TransferCounts> = transfers.observeCounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TransferCounts(0, 0))
+    val transferError: StateFlow<String?> = transfers.observeLastError().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setSourceMode(mode: SourceMode) { viewModelScope.launch { networkSettings.setSourceMode(mode) } }
+    fun setHideUnavailable(hide: Boolean) { viewModelScope.launch { networkSettings.setHideUnavailable(hide) } }
+    fun setRule(net: NetworkClass, action: NetAction, decision: Decision) {
+        viewModelScope.launch { networkSettings.setPolicy(policy.value.with(net, action, decision)) }
+    }
+    fun resetRules() { viewModelScope.launch { networkSettings.setPolicy(NetworkPolicy.DEFAULT) } }
+    fun clearFinishedTransfers() { viewModelScope.launch { transfers.clearFinished() } }
+
+    /** Legt Transfer-Aufträge an; liefert die Anzahl neuer Aufträge. */
+    suspend fun enqueueTransfer(type: TransferType, songIds: List<String>): Int = transfers.enqueue(type, songIds)
+
+    /** Filtert Song-IDs auf die, für die eine Aktion sinnvoll ist (lokal / Dropbox vorhanden). */
+    suspend fun transferCandidates(type: TransferType, songIds: List<String>): List<String> {
+        val sources = songIds.distinct().chunked(500).flatMap { browse.fileSources(it) }.groupBy({ it.songId }, { it.source })
+        return songIds.distinct().filter { id ->
+            val s = sources[id].orEmpty()
+            when (type) {
+                TransferType.DOWNLOAD -> FileSource.DROPBOX in s && FileSource.LOCAL !in s
+                TransferType.UPLOAD -> FileSource.LOCAL in s && FileSource.DROPBOX !in s
+                TransferType.REMOVE_LOCAL -> FileSource.LOCAL in s && FileSource.DROPBOX in s
+            }
+        }
+    }
 
     // ---------- Dropbox ----------
 

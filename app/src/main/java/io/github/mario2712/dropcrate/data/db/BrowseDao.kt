@@ -20,6 +20,8 @@ data class SongRow(
     val available: Boolean,
     /** true = keine lokale Datei, nur Dropbox (LIB-07). */
     val onlyDropbox: Boolean = false,
+    /** Dropbox-Datei vollständig im Cache (offline abspielbar, SRC-07). */
+    val cached: Boolean = false,
 )
 
 data class AlbumRow(
@@ -49,6 +51,7 @@ data class FolderSongRow(
     val coverKey: String?,
     /** true = nur in der Dropbox vorhanden (LIB-07). */
     val onlyDropbox: Boolean = false,
+    val cached: Boolean = false,
 )
 
 /** Alles, was für die Wiedergabe eines Songs nötig ist: beste verfügbare Datei (lokal vor Dropbox). */
@@ -64,6 +67,7 @@ data class PlayableRow(
     val dropboxId: String?,
     val rev: String?,
     val size: Long,
+    val cacheState: CacheState,
 )
 
 /** Alle Infos für das Song-Aktionsblatt (Kopf, Navigation, Details). */
@@ -88,11 +92,20 @@ data class SongDetails(
     val lastPlayed: Long?,
     val artistId: Long?,
     val artistName: String?,
+    val hasLocal: Boolean,
+    val hasDropbox: Boolean,
 )
+
+data class FileSourceRow(val songId: String, val source: FileSource)
 
 /** Lesende Abfragen für die Bibliotheks-Tabs. Es werden nur Songs mit vorhandener Datei gezeigt. */
 @Dao
 interface BrowseDao {
+
+    /** Vorhandene Dateiquellen je Song (für Transfer-Aktionen). */
+    @Query("SELECT DISTINCT songId, source FROM song_file WHERE status = 'OK' AND songId IN (:songIds)")
+    suspend fun fileSources(songIds: List<String>): List<FileSourceRow>
+
 
     @Query("SELECT COUNT(*) FROM song WHERE EXISTS (SELECT 1 FROM song_file f WHERE f.songId = song.songId AND f.status = 'OK')")
     fun observeAvailableSongCount(): Flow<Int>
@@ -100,7 +113,7 @@ interface BrowseDao {
     @Query(
         """
         SELECT s.songId, f.relativePath, s.title, s.artistDisplay, s.trackNo, s.discNo, s.durationMs, s.coverKey,
-               MIN(f.source = 'DROPBOX') AS onlyDropbox
+               MIN(f.source = 'DROPBOX') AS onlyDropbox, MAX(f.cacheState = 'COMPLETE') AS cached
         FROM song_file f JOIN song s ON s.songId = f.songId
         WHERE f.status = 'OK'
         GROUP BY f.relativePath, s.songId
@@ -275,7 +288,9 @@ interface BrowseDao {
                u.lastPlayed,
                (SELECT sp.personId FROM song_person sp WHERE sp.songId = s.songId AND sp.role = 'ARTIST' ORDER BY sp.position LIMIT 1) AS artistId,
                (SELECT p.name FROM song_person sp JOIN person p ON p.personId = sp.personId
-                 WHERE sp.songId = s.songId AND sp.role = 'ARTIST' ORDER BY sp.position LIMIT 1) AS artistName
+                 WHERE sp.songId = s.songId AND sp.role = 'ARTIST' ORDER BY sp.position LIMIT 1) AS artistName,
+               EXISTS (SELECT 1 FROM song_file x WHERE x.songId = s.songId AND x.status = 'OK' AND x.source = 'LOCAL') AS hasLocal,
+               EXISTS (SELECT 1 FROM song_file x WHERE x.songId = s.songId AND x.status = 'OK' AND x.source = 'DROPBOX') AS hasDropbox
         FROM song s
         LEFT JOIN album al ON al.albumId = s.albumId
         LEFT JOIN song_file f ON f.fileId = (
@@ -295,7 +310,7 @@ interface BrowseDao {
     @Query(
         """
         SELECT s.songId, s.title, s.artistDisplay, al.title AS albumTitle, s.coverKey, s.durationMs,
-               f.relativePath, f.source, f.dropboxId, f.rev, f.size
+               f.relativePath, f.source, f.dropboxId, f.rev, f.size, f.cacheState
         FROM song s
         LEFT JOIN album al ON al.albumId = s.albumId
         JOIN song_file f ON f.fileId = (
@@ -312,7 +327,8 @@ interface BrowseDao {
                    s.durationMs, s.coverKey,
                    (SELECT f.relativePath FROM song_file f WHERE f.songId = s.songId ORDER BY f.status = 'OK' DESC, f.source LIMIT 1) AS relativePath,
                    EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK') AS available,
-                   NOT EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK' AND f.source = 'LOCAL') AS onlyDropbox
+                   NOT EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK' AND f.source = 'LOCAL') AS onlyDropbox,
+                   EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK' AND f.cacheState = 'COMPLETE') AS cached
             FROM song s LEFT JOIN album al ON al.albumId = s.albumId
         """
         const val AVAILABLE = "AND EXISTS (SELECT 1 FROM song_file f2 WHERE f2.songId = s.songId AND f2.status = 'OK')"

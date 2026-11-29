@@ -39,8 +39,12 @@ class StreamingCache(context: Context, maxBytes: Long, private val links: Dropbo
         .setUserAgent("Dropcrate/${BuildConfig.VERSION_NAME}")
         .setAllowCrossProtocolRedirects(true)
 
+    /** Darf gerade über das Netz geladen werden (Netzwerk-Matrix)? Bereits gecachte Teile spielen trotzdem. */
+    @Volatile var networkAllowed: () -> Boolean = { true }
+
     private val resolvingFactory = ResolvingDataSource.Factory(httpFactory) { spec ->
         val id = DropboxUris.idOf(spec.uri) ?: return@Factory spec
+        if (!networkAllowed()) throw java.io.IOException("Streamen im aktuellen Netz nicht erlaubt")
         spec.withUri(Uri.parse(links.link(id)))
     }
 

@@ -44,4 +44,16 @@ class MigrationTest {
         w.query("SELECT COUNT(*) FROM play_event").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
         db.close()
     }
+
+    @Test
+    fun `migration 2 to 3 creates exactly the schema room expects`() {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), DropcrateDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val expected = mutableListOf<String>()
+        db.openHelper.readableDatabase.query("SELECT sql FROM sqlite_master WHERE tbl_name = 'transfer_job' AND sql IS NOT NULL").use { c ->
+            while (c.moveToNext()) expected += normalize(c.getString(0))
+        }
+        db.close()
+        assertEquals(expected.sorted(), DropcrateDatabase.MIGRATION_2_3_SQL.map(::normalize).sorted())
+    }
 }

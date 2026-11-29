@@ -27,6 +27,12 @@ interface IndexDao {
     @Query("UPDATE song_file SET status = :status WHERE fileId IN (:ids)")
     suspend fun setStatus(ids: List<Long>, status: FileStatus)
 
+    @Query("UPDATE song_file SET cacheState = :state WHERE fileId IN (:ids)")
+    suspend fun setCacheState(ids: List<Long>, state: CacheState)
+
+    @Query("SELECT * FROM song_file WHERE songId = :songId AND source = :source AND status = 'OK' LIMIT 1")
+    suspend fun okFile(songId: String, source: FileSource): SongFileEntity?
+
     @Query("UPDATE song_file SET lastSeen = :time WHERE fileId IN (:ids)")
     suspend fun touch(ids: List<Long>, time: Long)
 

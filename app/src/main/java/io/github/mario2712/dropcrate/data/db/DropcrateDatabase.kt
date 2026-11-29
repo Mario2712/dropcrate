@@ -22,8 +22,9 @@ import androidx.room.RoomDatabase
         FolderSortPrefEntity::class,
         SplitExceptionEntity::class,
         PlayEventEntity::class,
+        TransferJobEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class DropcrateDatabase : RoomDatabase() {
@@ -33,6 +34,7 @@ abstract class DropcrateDatabase : RoomDatabase() {
     abstract fun userStateDao(): UserStateDao
     abstract fun playlistDao(): PlaylistDao
     abstract fun playEventDao(): PlayEventDao
+    abstract fun transferDao(): TransferDao
 
     companion object {
         const val NAME = "dropcrate.db"
@@ -43,6 +45,18 @@ abstract class DropcrateDatabase : RoomDatabase() {
                 MIGRATION_1_2_SQL.forEach(db::execSQL)
             }
         }
+
+        /** v2 → v3: Transfer-Aufträge. */
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                MIGRATION_2_3_SQL.forEach(db::execSQL)
+            }
+        }
+
+        val MIGRATION_2_3_SQL = listOf(
+            "CREATE TABLE IF NOT EXISTS `transfer_job` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `type` TEXT NOT NULL, " +
+                "`songId` TEXT NOT NULL, `state` TEXT NOT NULL, `error` TEXT, `createdAt` INTEGER NOT NULL)",
+        )
 
         val MIGRATION_1_2_SQL = listOf(
             "CREATE TABLE IF NOT EXISTS `play_event` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `songId` TEXT NOT NULL, " +

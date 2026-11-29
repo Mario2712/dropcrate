@@ -129,6 +129,28 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
         openSongSheet = { id, extras -> songSheet = id to extras },
     )
 
+    val netPermissions by vm.permissions.collectAsStateWithLifecycle()
+    val hideUnavailable by vm.hideUnavailable.collectAsStateWithLifecycle()
+    val confirmStream by playerVm.streamConfirmationRequested.collectAsStateWithLifecycle()
+    if (confirmStream) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = playerVm::declineStreaming,
+            title = { Text("Über ${netPermissions.network.label} streamen?") },
+            text = { Text("Der nächste Titel liegt nur in der Dropbox. Bis zum nächsten Netzwechsel nicht mehr fragen?") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = playerVm::confirmStreaming) { Text("Streamen") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = playerVm::declineStreaming) { Text("Nicht jetzt") } },
+        )
+    }
+    // Roaming-Hinweis beim Wechsel ins Roaming (SRC-04)
+    androidx.compose.runtime.LaunchedEffect(netPermissions.network) {
+        if (netPermissions.network == io.github.mario2712.dropcrate.data.network.NetworkClass.ROAMING) {
+            snackbar.showSnackbar("Roaming erkannt – es werden nur lokale Titel gespielt")
+        }
+    }
+
+    androidx.compose.runtime.CompositionLocalProvider(
+        io.github.mario2712.dropcrate.ui.library.LocalAvailability provides io.github.mario2712.dropcrate.ui.library.Availability(netPermissions, hideUnavailable),
+    ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
@@ -272,6 +294,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
             }
         }
     }
+    } // CompositionLocalProvider
 }
 
 private val LIBRARY_TABS = setOf(MainTab.Folders, MainTab.Albums, MainTab.Artists, MainTab.Genres, MainTab.Playlists, MainTab.Search)

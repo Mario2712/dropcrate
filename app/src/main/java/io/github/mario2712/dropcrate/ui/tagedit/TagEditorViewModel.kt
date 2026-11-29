@@ -52,7 +52,16 @@ class TagEditorViewModel @Inject constructor(
     private val player: PlayerController,
     private val lookup: MetadataLookupService,
     private val settings: LibrarySettings,
+    private val network: io.github.mario2712.dropcrate.data.network.NetworkMonitor,
 ) : ViewModel() {
+
+    /** Netzwerk-Regel „Online-Suche“ (SRC-03); liefert false und zeigt einen Hinweis, wenn gesperrt. */
+    private fun lookupAllowed(): Boolean {
+        val p = network.permissions.value
+        if (p.canLookup) return true
+        _state.update { it.copy(error = "Online-Suche ist im Netz „${p.network.label}“ nicht erlaubt.") }
+        return false
+    }
 
     private val _state = MutableStateFlow(TagEditorState())
     val state: StateFlow<TagEditorState> = _state.asStateFlow()
@@ -102,6 +111,7 @@ class TagEditorViewModel @Inject constructor(
     // ---------- Online-Suche (2.14) ----------
 
     fun searchCovers(query: String?) {
+        if (!lookupAllowed()) return
         val s = _state.value
         val albumArtist = s.text(TagField.ALBUM_ARTIST).ifBlank { s.text(TagField.ARTIST) }.substringBefore(";").trim().ifBlank { null }
         val trackArtist = s.text(TagField.ARTIST).substringBefore(";").trim().ifBlank { null }
@@ -130,6 +140,7 @@ class TagEditorViewModel @Inject constructor(
     fun closeCoverResults() = _state.update { it.copy(coverResults = null, searching = false) }
 
     fun searchLyrics() {
+        if (!lookupAllowed()) return
         val s = _state.value
         val title = s.text(TagField.TITLE)
         val artist = s.text(TagField.ARTIST).substringBefore(";").trim().ifBlank { null }

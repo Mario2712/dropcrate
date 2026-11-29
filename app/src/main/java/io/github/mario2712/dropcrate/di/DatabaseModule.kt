@@ -21,7 +21,7 @@ object DatabaseModule {
     fun provideDatabase(@ApplicationContext context: Context): DropcrateDatabase =
         Room.databaseBuilder(context, DropcrateDatabase::class.java, DropcrateDatabase.NAME)
             // Keine destruktive Migration: Benutzerdaten (Favoriten, Playlists) dürfen nie verloren gehen.
-            .addMigrations(DropcrateDatabase.MIGRATION_1_2)
+            .addMigrations(DropcrateDatabase.MIGRATION_1_2, DropcrateDatabase.MIGRATION_2_3)
             .build()
 
     @Provides
@@ -32,6 +32,9 @@ object DatabaseModule {
 
     @Provides
     fun provideUserStateDao(db: DropcrateDatabase): io.github.mario2712.dropcrate.data.db.UserStateDao = db.userStateDao()
+
+    @Provides
+    fun provideTransferDao(db: DropcrateDatabase): io.github.mario2712.dropcrate.data.db.TransferDao = db.transferDao()
 
     @Provides
     fun providePlayEventDao(db: DropcrateDatabase): io.github.mario2712.dropcrate.data.db.PlayEventDao = db.playEventDao()

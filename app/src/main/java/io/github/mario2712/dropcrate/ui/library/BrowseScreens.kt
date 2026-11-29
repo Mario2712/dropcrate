@@ -37,7 +37,8 @@ fun FoldersTab(vm: LibraryViewModel, path: String, actions: LibraryActions) {
         if (path.isNotEmpty()) {
             DetailHeader(
                 FolderTree.displayName(path), subtitle = path, onBack = actions.back,
-                menu = listOf("Alle Titel im Ordner bearbeiten" to { actions.onEditTags(listing.songs.map { it.songId }) }),
+                menu = listOf("Alle Titel im Ordner bearbeiten" to { actions.onEditTags(listing.songs.map { it.songId }) }) +
+                    rememberTransferMenu(vm, listing.songs.map { it.songId }),
             )
         }
         FilterBar<Unit>(query, { query = it }, placeholder = "Ordner durchsuchen …")
@@ -60,6 +61,7 @@ fun FoldersTab(vm: LibraryViewModel, path: String, actions: LibraryActions) {
                         durationMs = song.durationMs,
                         leading = song.trackNo?.toString(),
                         remote = song.onlyDropbox,
+                        cached = song.cached,
                         onLongClick = actions.songSheet(song.songId),
                         onClick = {
                             actions.onPlay(

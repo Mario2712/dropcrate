@@ -22,6 +22,13 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.ui.draw.alpha
+import androidx.compose.runtime.staticCompositionLocalOf
+import io.github.mario2712.dropcrate.data.network.NetPermissions
+import io.github.mario2712.dropcrate.data.network.NetworkClass
+import io.github.mario2712.dropcrate.data.network.NetworkPolicy
+import io.github.mario2712.dropcrate.data.network.SourceMode
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
@@ -54,6 +61,21 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.mario2712.dropcrate.data.library.FolderTree
 import java.io.File
+
+/** Aktuelle Abspielbarkeit (Netzwerk-Regeln, Quellenmodus) für Song-Zeilen (SRC-04/05). */
+data class Availability(val permissions: NetPermissions, val hideUnavailable: Boolean)
+
+val LocalAvailability = staticCompositionLocalOf {
+    Availability(NetPermissions.evaluate(NetworkClass.WIFI, NetworkPolicy.DEFAULT, SourceMode.LOCAL_AND_DROPBOX, false), false)
+}
+
+fun unavailableReason(p: NetPermissions): String = when {
+    p.sourceMode == SourceMode.LOCAL_ONLY -> "Quellenmodus „Nur lokal“ – Dropbox-Titel sind aus"
+    p.sourceMode == SourceMode.LOCAL_AND_CACHE -> "Nicht offline verfügbar (Quellenmodus „Lokal + Offline-Cache“)"
+    p.network == NetworkClass.OFFLINE -> "Offline – dieser Titel liegt nur in der Dropbox"
+    p.streamNeedsConfirmation -> "Hotspot: Streamen erst nach Bestätigung – starte die Wiedergabe über eine Liste"
+    else -> "Streamen ist im Netz „${p.network.label}“ nicht erlaubt"
+}
 
 /** Formatiert Millisekunden als m:ss bzw. h:mm:ss. */
 fun formatDuration(ms: Long): String {
@@ -91,12 +113,28 @@ fun SongItem(
     onLongClick: (() -> Unit)? = null,
     /** Nur in der Dropbox vorhanden → Wolken-Symbol (LIB-07). */
     remote: Boolean = false,
+    /** Dropbox-Datei vollständig im Cache (offline abspielbar). */
+    cached: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val availability = LocalAvailability.current
+    val unavailable = remote && !availability.permissions.canPlay(hasLocal = false, hasDropbox = true, cached = cached)
+    if (unavailable && availability.hideUnavailable) return
+    val context = androidx.compose.ui.platform.LocalContext.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(
+                onClick = {
+                    if (unavailable) {
+                        android.widget.Toast.makeText(context, unavailableReason(availability.permissions), android.widget.Toast.LENGTH_SHORT).show()
+                    } else {
+                        onClick()
+                    }
+                },
+                onLongClick = onLongClick,
+            )
+            .alpha(if (unavailable) 0.38f else 1f)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -136,7 +174,12 @@ fun SongItem(
         }
         if (remote) {
             Spacer(Modifier.width(8.dp))
-            Icon(Icons.Filled.Cloud, contentDescription = "Nur in der Dropbox", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            Icon(
+                if (cached) Icons.Filled.CloudDone else Icons.Filled.Cloud,
+                contentDescription = if (cached) "Nur in der Dropbox, offline verfügbar" else "Nur in der Dropbox",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
         }
         if (durationMs > 0) {
             Spacer(Modifier.width(8.dp))

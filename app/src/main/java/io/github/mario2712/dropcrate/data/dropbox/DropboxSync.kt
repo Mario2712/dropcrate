@@ -70,9 +70,16 @@ class DropboxSync(
 
     val isRunning: Boolean get() = _state.value is DropboxSyncState.Listing || _state.value is DropboxSyncState.Indexing
 
+    /** Erlaubt die Netzwerk-Matrix gerade einen Sync? (wird von der App gesetzt) */
+    var networkGate: () -> Boolean = { true }
+
     /** Der eigentliche Sync (blockiert bis zum Ende). */
     suspend fun runSync() {
         run {
+            if (!networkGate()) {
+                _state.value = DropboxSyncState.Failed("Sync im aktuellen Netz nicht erlaubt (Einstellungen → Netzwerk-Regeln)")
+                return
+            }
             val client = auth.client()
             if (client == null) {
                 _state.value = DropboxSyncState.NotConnected

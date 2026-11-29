@@ -274,3 +274,17 @@ data class PlayEventEntity(
     val counted: Boolean,
     val skipped: Boolean,
 )
+
+enum class TransferType { DOWNLOAD, UPLOAD, REMOVE_LOCAL }
+enum class TransferState { PENDING, DONE, FAILED }
+
+/** Auftrag für „Aufs Handy laden“, „In Dropbox hochladen“ bzw. „Nur in Dropbox behalten“ (LIB-08/11/12). */
+@Entity(tableName = "transfer_job")
+data class TransferJobEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val type: TransferType,
+    val songId: String,
+    val state: TransferState = TransferState.PENDING,
+    val error: String? = null,
+    val createdAt: Long,
+)

@@ -26,7 +26,10 @@ import io.github.mario2712.dropcrate.data.library.LibrarySettings
 import io.github.mario2712.dropcrate.data.dropbox.DropboxUris
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import io.github.mario2712.dropcrate.data.dropbox.CacheStateUpdater
+import io.github.mario2712.dropcrate.data.network.NetworkMonitor
 import kotlinx.coroutines.withContext
 import io.github.mario2712.dropcrate.data.queue.QueueItemId
 import io.github.mario2712.dropcrate.data.queue.QueueRepository
@@ -53,6 +56,11 @@ class PlaybackService : MediaSessionService() {
     @Inject lateinit var playEvents: PlayEventDao
     @Inject lateinit var streaming: StreamingCache
     @Inject lateinit var settings: LibrarySettings
+    @Inject lateinit var network: NetworkMonitor
+    @Inject lateinit var cacheState: CacheStateUpdater
+
+    /** Aufeinanderfolgende Wiedergabefehler – verhindert endloses Weiterspringen. */
+    private var errorStreak = 0
 
     private var prefetchJob: Job? = null
 
@@ -98,6 +106,54 @@ class PlaybackService : MediaSessionService() {
             .build()
 
         scope.launch { restoreIfEmpty() }
+        // Netzwechsel (z. B. ins Roaming): laufenden Stream sofort beenden und zum nächsten abspielbaren Titel (SRC-04).
+        scope.launch {
+            network.permissions.drop(1).collect { perms ->
+                enforceAvailability()
+                if (perms.canStream && player.playerError != null) player.prepare()
+            }
+        }
+    }
+
+    /** Ist ein Eintrag mit den aktuellen Netzwerk-Regeln abspielbar? */
+    private fun isPlayable(item: MediaItem): Boolean {
+        val uri = item.localConfiguration?.uri ?: return true
+        if (DropboxUris.idOf(uri) == null) return true
+        val perms = network.permissions.value
+        return perms.canPlay(hasLocal = false, hasDropbox = true, cached = isCached(item))
+    }
+
+    private fun isCached(item: MediaItem): Boolean {
+        val uri = item.localConfiguration?.uri ?: return false
+        val size = item.mediaMetadata.extras?.getLong(MediaItemFactory.EXTRA_SIZE) ?: 0L
+        return streaming.isFullyCached(uri, size)
+    }
+
+    private fun nextPlayableIndex(from: Int): Int? {
+        val count = player.mediaItemCount
+        val candidates = (from + 1 until count) + if (player.repeatMode == Player.REPEAT_MODE_ALL) (0 until from) else emptyList()
+        return candidates.firstOrNull { isPlayable(player.getMediaItemAt(it)) }
+    }
+
+    /** Springt über nicht abspielbare Titel; beim Hotspot wird stattdessen pausiert und nachgefragt. */
+    private fun enforceAvailability() {
+        val item = player.currentMediaItem ?: return
+        if (isPlayable(item)) return
+        val perms = network.permissions.value
+        if (perms.streamNeedsConfirmation && !isCached(item)) {
+            if (player.playWhenReady) {
+                player.pause()
+                network.requestStreamConfirmation()
+            }
+            return
+        }
+        val next = nextPlayableIndex(player.currentMediaItemIndex)
+        if (next == null) {
+            player.pause()
+        } else {
+            player.seekTo(next, 0)
+            player.prepare()
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -148,15 +204,18 @@ class PlaybackService : MediaSessionService() {
         val start = player.currentMediaItemIndex + 1
         val uris = (start until player.mediaItemCount).map { player.getMediaItemAt(it).localConfiguration?.uri }
         prefetchJob = scope.launch {
+            if (!network.permissions.value.canPrefetch) return@launch
             val count = settings.prefetchCount.first()
             val targets = uris.filterNotNull().filter { DropboxUris.idOf(it) != null }.take(count)
             for (uri in targets) {
                 if (!isActive) break
                 val job = coroutineContext[Job]
+                if (!network.permissions.value.canPrefetch) break
                 withContext(Dispatchers.IO) {
-                    runCatching { streaming.precache(uri) { job?.isActive != true } }
+                    runCatching { streaming.precache(uri) { job?.isActive != true || !network.permissions.value.canPrefetch } }
                 }
             }
+            withContext(Dispatchers.IO) { runCatching { cacheState.refresh() } }
         }
     }
 
@@ -185,6 +244,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            enforceAvailability()
             savePositionNow()
             schedulePrefetch()
             playCounter.onTrackChanged(
@@ -195,7 +255,27 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_READY) playCounter.onDurationKnown(player.duration)
+            if (playbackState == Player.STATE_READY) {
+                errorStreak = 0
+                playCounter.onDurationKnown(player.duration)
+            }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (playWhenReady) enforceAvailability()
+        }
+
+        /** Dropbox-Titel nicht ladbar (kein Netz, Regel, Fehler): zum nächsten abspielbaren springen. */
+        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            if (player.currentMediaItem == null) return
+            errorStreak++
+            if (errorStreak > 5) return
+            val next = nextPlayableIndex(player.currentMediaItemIndex)
+            if (next != null) {
+                player.seekTo(next, 0)
+                player.prepare()
+                player.play()
+            }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {

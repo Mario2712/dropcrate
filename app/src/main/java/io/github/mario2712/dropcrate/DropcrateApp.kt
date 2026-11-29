@@ -2,18 +2,48 @@ package io.github.mario2712.dropcrate
 
 import android.app.Application
 import dagger.hilt.android.HiltAndroidApp
+import io.github.mario2712.dropcrate.data.dropbox.CacheStateUpdater
 import io.github.mario2712.dropcrate.data.dropbox.DropboxSync
+import io.github.mario2712.dropcrate.data.dropbox.TransferRepository
+import io.github.mario2712.dropcrate.data.network.NetworkMonitor
+import io.github.mario2712.dropcrate.playback.StreamingCache
 import io.github.mario2712.dropcrate.work.DropboxSyncWorker
+import io.github.mario2712.dropcrate.work.TransferWorker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltAndroidApp
 class DropcrateApp : Application() {
 
     @Inject lateinit var dropboxSync: DropboxSync
+    @Inject lateinit var transfers: TransferRepository
+    @Inject lateinit var network: NetworkMonitor
+    @Inject lateinit var streaming: StreamingCache
+    @Inject lateinit var cacheState: CacheStateUpdater
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()
-        // Dropbox-Sync immer als Hintergrundauftrag ausführen (läuft auch weiter, wenn die App nicht sichtbar ist).
+        // Dropbox-Sync und Transfers immer als Hintergrundauftrag (laufen weiter, wenn die App nicht sichtbar ist).
         dropboxSync.backgroundStarter = { DropboxSyncWorker.enqueue(this) }
+        dropboxSync.networkGate = { network.permissions.value.canSync }
+        transfers.starter = { TransferWorker.enqueue(this) }
+        transfers.dropboxSyncTrigger = { dropboxSync.sync() }
+        streaming.networkAllowed = { network.permissions.value.canStream }
+
+        appScope.launch { runCatching { cacheState.refresh() } }
+        // Offene Transfers fortsetzen, sobald ein Netz sie erlaubt.
+        appScope.launch {
+            network.permissions.map { it.canDownload || it.canUpload }.distinctUntilChanged().drop(1).collect { ok ->
+                if (ok) TransferWorker.enqueue(this@DropcrateApp)
+            }
+        }
     }
 }
