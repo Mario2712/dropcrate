@@ -26,8 +26,8 @@ sealed interface DropboxSyncState {
     data object Idle : DropboxSyncState
     data object NotConnected : DropboxSyncState
     data object Listing : DropboxSyncState
-    data class Indexing(val done: Int, val total: Int) : DropboxSyncState
-    data class Finished(val files: Int, val result: IndexResult, val finishedAt: Long) : DropboxSyncState
+    data class Indexing(val done: Int, val total: Int, val stats: String = "") : DropboxSyncState
+    data class Finished(val files: Int, val result: IndexResult, val finishedAt: Long, val stats: String = "") : DropboxSyncState
     data class Failed(val message: String) : DropboxSyncState
 }
 
@@ -47,14 +47,38 @@ class DropboxSync(
     val state: StateFlow<DropboxSyncState> = _state.asStateFlow()
     private var job: Job? = null
 
+    /** Diagnose-Zähler des laufenden Syncs (Anfragen, Dauer, Wiederholungen). */
+    private val stats = SyncStats()
+
+    /** Gemeinsame Pause aller Downloads, wenn Dropbox „zu viele Anfragen“ meldet. */
+    @Volatile private var pausedUntil = 0L
+
+    /** Startet den Sync als Hintergrundauftrag (läuft auch weiter, wenn die App nicht sichtbar ist). */
     fun sync(): Job? {
+        val starter = backgroundStarter
+        if (starter != null) {
+            starter()
+            return null
+        }
         if (job?.isActive == true) return job
-        job = scope.launch {
+        job = scope.launch { runSync() }
+        return job
+    }
+
+    /** Wird vom Hintergrundauftrag gesetzt (WorkManager), damit [sync] dorthin delegiert. */
+    var backgroundStarter: (() -> Unit)? = null
+
+    val isRunning: Boolean get() = _state.value is DropboxSyncState.Listing || _state.value is DropboxSyncState.Indexing
+
+    /** Der eigentliche Sync (blockiert bis zum Ende). */
+    suspend fun runSync() {
+        run {
             val client = auth.client()
             if (client == null) {
                 _state.value = DropboxSyncState.NotConnected
-                return@launch
+                return
             }
+            stats.reset()
             try {
                 _state.value = DropboxSyncState.Listing
                 val root = settings.currentDropboxRoot()
@@ -64,15 +88,14 @@ class DropboxSync(
                     discovered = files,
                     splitter = scanner.splitter(),
                     open = { file -> rangeSource(client, file) },
-                    onProgress = { done, total -> _state.value = DropboxSyncState.Indexing(done, total) },
+                    onProgress = { done, total -> _state.value = DropboxSyncState.Indexing(done, total, stats.summary()) },
                     parallelism = PARALLELISM,
                 )
-                _state.value = DropboxSyncState.Finished(files.size, result, System.currentTimeMillis())
+                _state.value = DropboxSyncState.Finished(files.size, result, System.currentTimeMillis(), stats.summary())
             } catch (e: Exception) {
                 _state.value = DropboxSyncState.Failed(e.message ?: e.javaClass.simpleName)
             }
         }
-        return job
     }
 
     private fun listAudioFiles(client: DbxClientV2, root: String): List<DiscoveredFile> {
@@ -115,6 +138,9 @@ class DropboxSync(
         var forceRefresh = false
         while (true) {
             attempt++
+            val wait = pausedUntil - System.currentTimeMillis()
+            if (wait > 0) Thread.sleep(wait)
+            val startedAt = System.currentTimeMillis()
             val result = runCatching {
                 val request = Request.Builder()
                     .url("https://content.dropboxapi.com/2/files/download")
@@ -136,13 +162,16 @@ class DropboxSync(
                 }
             }.getOrElse { e -> RangeOutcome.Retry(0, refresh = false, reason = e.message ?: e.javaClass.simpleName) }
 
+            stats.request(System.currentTimeMillis() - startedAt)
             when (result) {
-                is RangeOutcome.Data -> return result.bytes
+                is RangeOutcome.Data -> { stats.bytes(result.bytes.size); return result.bytes }
                 is RangeOutcome.Fail -> throw java.io.IOException(result.reason)
                 is RangeOutcome.Retry -> {
                     if (attempt >= MAX_ATTEMPTS) throw java.io.IOException("${result.reason} (nach $attempt Versuchen)")
                     forceRefresh = result.refresh
-                    val backoff = maxOf(result.waitMs, 1_000L shl (attempt - 1)).coerceAtMost(60_000)
+                    val backoff = maxOf(result.waitMs, 1_000L shl (attempt - 1)).coerceAtMost(300_000)
+                    stats.retry(result.reason + if (result.waitMs > 0) ", Wartezeit ${result.waitMs / 1000} s" else "")
+                    if (result.waitMs > 0) pausedUntil = maxOf(pausedUntil, System.currentTimeMillis() + backoff)
                     Thread.sleep(backoff)
                 }
             }
@@ -176,6 +205,30 @@ class DropboxSync(
                 }
             }
             throw last ?: IllegalStateException("Fehlgeschlagen")
+        }
+    }
+}
+
+/** Zähler für die Diagnose-Anzeige während des Syncs. */
+class SyncStats {
+    private val requests = java.util.concurrent.atomic.AtomicInteger()
+    private val retries = java.util.concurrent.atomic.AtomicInteger()
+    private val totalMs = java.util.concurrent.atomic.AtomicLong()
+    private val totalBytes = java.util.concurrent.atomic.AtomicLong()
+    @Volatile private var lastRetry: String? = null
+
+    fun reset() { requests.set(0); retries.set(0); totalMs.set(0); totalBytes.set(0); lastRetry = null }
+    fun request(ms: Long) { requests.incrementAndGet(); totalMs.addAndGet(ms) }
+    fun bytes(n: Int) { totalBytes.addAndGet(n.toLong()) }
+    fun retry(reason: String) { retries.incrementAndGet(); lastRetry = reason }
+
+    fun summary(): String {
+        val r = requests.get()
+        if (r == 0) return ""
+        return buildString {
+            append("$r Anfragen, Ø ${totalMs.get() / r} ms, ${totalBytes.get() / 1_048_576} MB")
+            val n = retries.get()
+            if (n > 0) append(", $n Wiederholungen (zuletzt: $lastRetry)")
         }
     }
 }

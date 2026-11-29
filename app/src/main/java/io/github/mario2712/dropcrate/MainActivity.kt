@@ -1,6 +1,9 @@
 package io.github.mario2712.dropcrate
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -26,10 +29,22 @@ class MainActivity : ComponentActivity() {
 
     @Inject lateinit var dropboxAuth: DropboxAuth
 
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    /** Einmalig nach der Benachrichtigungs-Berechtigung fragen (Fortschritt des Dropbox-Syncs im Hintergrund). */
+    private fun askNotificationPermissionOnce() {
+        val prefs = getSharedPreferences("ui", MODE_PRIVATE)
+        if (prefs.getBoolean("asked_notifications", false)) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        prefs.edit().putBoolean("asked_notifications", true).apply()
+        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     override fun onResume() {
         super.onResume()
         // Rückkehr aus dem Dropbox-Login: Zugang speichern und gleich synchronisieren
         lifecycleScope.launch { if (dropboxAuth.finishLoginIfPending()) libraryViewModel.syncDropbox() }
+        if (dropboxAuth.account.value.connected) askNotificationPermissionOnce()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

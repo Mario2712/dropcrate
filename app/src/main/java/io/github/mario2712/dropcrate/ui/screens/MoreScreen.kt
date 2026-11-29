@@ -261,7 +261,8 @@ fun dropboxStateText(state: io.github.mario2712.dropcrate.data.dropbox.DropboxSy
     io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Idle -> "Bereit"
     io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.NotConnected -> "Nicht verbunden"
     io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Listing -> "Lese Dateiliste …"
-    is io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Indexing -> "Indexiere ${state.done} / ${state.total}"
+    is io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Indexing ->
+        "Indexiere ${state.done} / ${state.total}" + if (state.stats.isNotEmpty()) "\n${state.stats}" else ""
     is io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Finished -> {
         val r = state.result
         val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(state.finishedAt))
@@ -272,6 +273,7 @@ fun dropboxStateText(state: io.github.mario2712.dropcrate.data.dropbox.DropboxSy
             if (r.missing > 0) append(", ${r.missing} fehlen")
             if (r.failed > 0) append(", ${r.failed} nicht lesbar")
             r.errors.firstOrNull()?.let { append("\nErster Fehler: ").append(it) }
+            if (state.stats.isNotEmpty()) append("\n").append(state.stats)
         }
     }
     is io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Failed -> "Fehler: ${state.message}"

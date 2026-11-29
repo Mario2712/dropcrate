@@ -58,24 +58,28 @@ class DropboxPathsTest {
 
     @Test
     fun `range source returns same bytes as direct access`() {
-        val data = ByteArray(1_000_000) { (it * 7 % 251).toByte() }
-        val src = RangeByteSource(data.size.toLong(), blockSize = 4096) { start, len -> data.copyOfRange(start.toInt(), start.toInt() + len) }
+        val data = ByteArray(3_000_000) { (it * 7 % 251).toByte() }
         val direct = ByteArraySource(data)
-        for ((pos, len) in listOf(0L to 10, 4090L to 20, 999_990L to 50, 123_456L to 70_000, 5_000_000L to 10, 0L to 0)) {
-            assertArrayEquals("pos=$pos len=$len", direct.read(pos, len), src.read(pos, len))
+        for (cfg in listOf(Triple(4096, 10_000, 512), Triple(256 * 1024, 640 * 1024, 8192))) {
+            val src = RangeByteSource(data.size.toLong(), cfg.first, cfg.second, cfg.third) { start, len -> data.copyOfRange(start.toInt(), start.toInt() + len) }
+            for ((pos, len) in listOf(0L to 10, 4090L to 20, 2_999_990L to 50, 123_456L to 70_000, 900_000L to 700_000, 5_000_000L to 10, 0L to 0, 2_999_000L to 10_000)) {
+                assertArrayEquals("cfg=$cfg pos=$pos len=$len", direct.read(pos, len), src.read(pos, len))
+            }
         }
     }
 
     @Test
-    fun `range source caches blocks`() {
-        val data = ByteArray(600_000)
-        val src = RangeByteSource(data.size.toLong(), blockSize = 256 * 1024) { start, len -> data.copyOfRange(start.toInt(), start.toInt() + len) }
+    fun `range source loads start and tail with few requests`() {
+        val data = ByteArray(5_000_000)
+        val src = RangeByteSource(data.size.toLong()) { start, len -> data.copyOfRange(start.toInt(), start.toInt() + len) }
         src.read(0, 10)
-        src.read(100, 1000)
-        assertEquals(1, src.requestCount)
-        src.read(300_000, 10) // Block 1 (ab 262144)
-        assertEquals(2, src.requestCount)
-        src.read(0, 600_000)
+        src.read(100, 300_000)
+        src.read(500_000, 100_000)
+        assertEquals(1, src.requestCount) // alles im großzügigen Anfangsstück
+        src.read(5_000_000 - 128, 128)
+        src.read(5_000_000 - 160, 32)
+        assertEquals(2, src.requestCount) // ein kleines Endstück
+        src.read(2_000_000, 10)
         assertEquals(3, src.requestCount)
     }
 
@@ -93,19 +97,19 @@ class DropboxPathsTest {
         assertEquals("Remote", remote.tags.title)
         assertEquals(local.audioFingerprint, remote.audioFingerprint)
         assertEquals(local.audio, remote.audio)
-        assertTrue("requests=${src.requestCount}", src.requestCount <= 4)
+        assertEquals(2, src.requestCount)
     }
 
     @Test(expected = java.io.IOException::class)
     fun `short responses are rejected instead of yielding empty data`() {
-        val src = RangeByteSource(1_000_000, blockSize = 4096) { _, _ -> ByteArray(0) }
+        val src = RangeByteSource(1_000_000, blockSize = 4096, initialFetch = 4096) { _, _ -> ByteArray(0) }
         src.read(0, 10)
     }
 
     @Test
     fun `longer responses are truncated to the requested block`() {
         val data = ByteArray(10_000) { it.toByte() }
-        val src = RangeByteSource(data.size.toLong(), blockSize = 4096) { _, _ -> data } // Server ignoriert Range
+        val src = RangeByteSource(data.size.toLong(), blockSize = 4096, initialFetch = 4096) { _, _ -> data } // Server ignoriert Range
         assertArrayEquals(data.copyOfRange(0, 100), src.read(0, 100))
     }
 }
