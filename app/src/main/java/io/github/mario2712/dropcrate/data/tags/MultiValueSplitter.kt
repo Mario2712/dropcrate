@@ -135,11 +135,18 @@ class MultiValueSplitter(
         /** Trennwörter, die einen Gastmusiker einleiten (wenn sie als Trennzeichen konfiguriert sind). */
         val GUEST_MARKERS = setOf("ft.", "ft", "feat.", "feat", "featuring")
 
-        /** Anzeige von Interpreten mit Gästen, z. B. „A; B feat. C“. */
+        /** Anzeige von Interpreten mit Gästen, z. B. „A; B feat. C & D“ bzw. „A feat. B, C & D“. */
         fun displayArtists(split: ArtistSplit): String? {
             val main = split.main.joinToString(WRITE_SEPARATOR)
             if (split.guests.isEmpty()) return main.ifEmpty { null }
-            return (if (main.isEmpty()) "" else "$main feat. ") + split.guests.joinToString(WRITE_SEPARATOR)
+            return (if (main.isEmpty()) "" else "$main feat. ") + naturalList(split.guests)
+        }
+
+        /** „A“, „A & B“, „A, B & C“. */
+        fun naturalList(names: List<String>): String = when (names.size) {
+            0 -> ""
+            1 -> names[0]
+            else -> names.dropLast(1).joinToString(", ") + " & " + names.last()
         }
 
         /** Werte, die beim Schreiben als Trennzeichen verwendet werden (TAG-04). */
