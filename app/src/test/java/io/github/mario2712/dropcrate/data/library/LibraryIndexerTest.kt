@@ -470,6 +470,21 @@ class LibraryIndexerTest {
     }
 
     @Test
+    fun `files indexed without audio data are analyzed again`() {
+        put("a.mp3", TestAudio.tag(3, listOf(Frame("TIT2", textFrameData(0, "x")))), mtime = 5) // nur Tag, kein Audio
+        scan()
+        assertEquals(1, openCount)
+        assertNull(localFiles().single().audioFingerprint)
+        scan()
+        assertEquals(2, openCount) // erneut gelesen
+        put("a.mp3", mp3(), mtime = 5)
+        scan()
+        assertNotNull(localFiles().single().audioFingerprint)
+        scan()
+        assertEquals(3, openCount) // jetzt vollständig → nicht mehr gelesen
+    }
+
+    @Test
     fun `parallel analysis gives same result as sequential`() {
         repeat(30) { i -> put("dir/$i.mp3", mp3(title = "Song $i", track = "${i + 1}", audioSeed = i + 1)) }
         val r = runBlocking {

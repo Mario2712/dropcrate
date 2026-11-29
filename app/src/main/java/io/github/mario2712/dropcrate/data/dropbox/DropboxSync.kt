@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
 
 sealed interface DropboxSyncState {
     data object Idle : DropboxSyncState
@@ -33,6 +36,7 @@ sealed interface DropboxSyncState {
  */
 class DropboxSync(
     private val auth: DropboxAuth,
+    private val links: DropboxLinks,
     private val indexer: LibraryIndexer,
     private val settings: LibrarySettings,
     private val scanner: LibraryScanner,
@@ -95,14 +99,37 @@ class DropboxSync(
         return out.sortedBy { it.relativePath }
     }
 
+    /**
+     * Teil-Downloads über einen temporären Link und einen normalen HTTP-Range-Request (wie beim Streaming).
+     * Der Range-Download des SDK lieferte in der Praxis leere Daten.
+     */
+    @Suppress("UNUSED_PARAMETER")
     private fun rangeSource(client: DbxClientV2, file: DiscoveredFile): RangeByteSource {
-        val path = file.dropboxId ?: error("Dropbox-ID fehlt")
-        return RangeByteSource(file.size) { start, length ->
-            withRetry {
-                client.files().downloadBuilder(path).range(start, length.toLong()).start().use { it.inputStream.readBytes() }
+        val id = file.dropboxId ?: error("Dropbox-ID fehlt")
+        val url = links.link(id)
+        return RangeByteSource(file.size) { start, length -> httpRange(url, start, length) }
+    }
+
+    private fun httpRange(url: String, start: Long, length: Int): ByteArray {
+        val request = Request.Builder().url(url).header("Range", "bytes=$start-${start + length - 1}").build()
+        http.newCall(request).execute().use { response ->
+            return when (response.code) {
+                206 -> response.body.bytes()
+                // Server ignoriert Range → passenden Ausschnitt selbst herausschneiden
+                200 -> response.body.byteStream().use { input ->
+                    input.skipNBytes(start)
+                    input.readNBytes(length)
+                }
+                429 -> { Thread.sleep(2_000); httpRange(url, start, length) }
+                else -> throw java.io.IOException("HTTP ${response.code} beim Lesen von Dropbox")
             }
         }
     }
+
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .build()
 
     companion object {
         const val PARALLELISM = 6

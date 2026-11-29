@@ -31,8 +31,8 @@ object DropboxModule {
 
     @Provides
     @Singleton
-    fun provideDropboxSync(auth: DropboxAuth, indexer: LibraryIndexer, settings: LibrarySettings, scanner: LibraryScanner) =
-        DropboxSync(auth, indexer, settings, scanner)
+    fun provideDropboxSync(auth: DropboxAuth, links: DropboxLinks, indexer: LibraryIndexer, settings: LibrarySettings, scanner: LibraryScanner) =
+        DropboxSync(auth, links, indexer, settings, scanner)
 
     /** Nur eine Instanz pro Cache-Ordner erlaubt (SimpleCache) → Singleton. Größe wird beim Start gelesen. */
     @Provides

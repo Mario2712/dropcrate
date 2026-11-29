@@ -43,7 +43,10 @@ class RangeByteSource(
         val start = index * blockSize
         val len = minOf(blockSize.toLong(), size - start).toInt()
         requestCount++
-        fetch(start, len)
+        val bytes = fetch(start, len)
+        // Unvollständige Antworten nie still akzeptieren – sonst würde eine Datei „leer“ indexiert.
+        if (bytes.size < len) throw java.io.IOException("Unvollständige Antwort: ${bytes.size} statt $len Bytes ab $start")
+        if (bytes.size > len) bytes.copyOf(len) else bytes
     }
 
     companion object {

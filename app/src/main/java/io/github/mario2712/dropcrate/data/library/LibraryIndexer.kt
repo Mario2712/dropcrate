@@ -84,8 +84,9 @@ class LibraryIndexer(
         var failed = 0
 
         var done = 0
+        // Ohne Audio-Fingerabdruck war die letzte Analyse unvollständig → erneut analysieren.
         fun unchanged(ex: SongFileEntity, file: DiscoveredFile): Boolean =
-            ex.songId != null && ex.size == file.size &&
+            ex.songId != null && ex.audioFingerprint != null && ex.size == file.size &&
                 (if (file.rev != null && ex.rev != null) ex.rev == file.rev else ex.mtime == file.mtime)
 
         val toAnalyze = mutableListOf<DiscoveredFile>()

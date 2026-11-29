@@ -95,4 +95,17 @@ class DropboxPathsTest {
         assertEquals(local.audio, remote.audio)
         assertTrue("requests=${src.requestCount}", src.requestCount <= 4)
     }
+
+    @Test(expected = java.io.IOException::class)
+    fun `short responses are rejected instead of yielding empty data`() {
+        val src = RangeByteSource(1_000_000, blockSize = 4096) { _, _ -> ByteArray(0) }
+        src.read(0, 10)
+    }
+
+    @Test
+    fun `longer responses are truncated to the requested block`() {
+        val data = ByteArray(10_000) { it.toByte() }
+        val src = RangeByteSource(data.size.toLong(), blockSize = 4096) { _, _ -> data } // Server ignoriert Range
+        assertArrayEquals(data.copyOfRange(0, 100), src.read(0, 100))
+    }
 }
