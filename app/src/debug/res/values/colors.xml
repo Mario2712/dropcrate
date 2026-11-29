@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Debug-App: orangefarbenes Icon, damit sie sich klar von der Release-App unterscheidet. -->
+    <!-- Debug-App: orangefarbenes Icon auf warmem Hintergrund, damit sie sich klar von der Release-App unterscheidet. -->
     <color name="ic_launcher_background">#2A1600</color>
     <color name="ic_launcher_accent">#FFB347</color>
+    <color name="ic_launcher_accent_dark">#9A5A12</color>
 </resources>
