@@ -86,12 +86,13 @@ class StatsEngineTest {
 
     @Test
     fun `daily weekly and heatmap`() {
-        val plays = listOf(play("a", at(2026, 11, 18, 9)), play("a", at(2026, 11, 17, 21)), play("b", at(2026, 11, 9, 21)))
+        val plays = listOf(play("a", at(2026, 11, 18, 9)), play("a", at(2026, 11, 16, 21)), play("b", at(2026, 11, 9, 21)))
         val e = engine(plays)
         val daily = e.daily(7)
         assertEquals(7, daily.size)
         assertEquals(180_000L, daily.last().second)
-        assertEquals(180_000L, daily[daily.size - 2].second)
+        assertEquals(0L, daily[daily.size - 2].second)
+        assertEquals(180_000L, daily[daily.size - 3].second)
         val weekly = e.weekly(2)
         assertEquals(listOf(180_000L, 360_000L), weekly.map { it.second })
         val heat = e.heatmap()
