@@ -59,7 +59,7 @@ fun SearchTab(vm: LibraryViewModel, actions: LibraryActions) {
                 if (results.albums.isNotEmpty()) {
                     item { SectionTitle("Alben") }
                     items(results.albums, key = { "a" + it.albumId }) { a ->
-                        NamedItem(a.title, listOfNotNull(a.albumArtistDisplay.ifEmpty { null }, a.year?.toString()).joinToString(" · "), Icons.Filled.Album) {
+                        NamedItem(a.title, listOfNotNull(io.github.mario2712.dropcrate.data.tags.MultiValueSplitter.displayNames(a.albumArtistDisplay), a.year?.toString()).joinToString(" · "), Icons.Filled.Album) {
                             actions.navigate(LibDest.Album(a.albumId, a.title))
                         }
                     }

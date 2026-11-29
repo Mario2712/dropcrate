@@ -70,7 +70,7 @@ fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActio
                     SongItem(
                         title = song.title,
                         relativePath = song.relativePath,
-                        subtitle = song.artistDisplay.takeIf { it != album?.albumArtistDisplay },
+                        subtitle = song.artistDisplay.takeIf { it != io.github.mario2712.dropcrate.data.tags.MultiValueSplitter.displayNames(album?.albumArtistDisplay) },
                         durationMs = song.durationMs,
                         leading = song.trackNo?.toString(),
                         remote = song.onlyDropbox,

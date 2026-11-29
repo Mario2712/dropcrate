@@ -65,7 +65,7 @@ class LibrarySettings(private val context: Context) {
     }
 
     private val hideGuestOnlyKey = androidx.datastore.preferences.core.booleanPreferencesKey("hide_guest_only_artists")
-    private val guestSplitDoneKey = androidx.datastore.preferences.core.booleanPreferencesKey("guest_split_v2")
+    private val guestSplitDoneKey = androidx.datastore.preferences.core.booleanPreferencesKey("guest_split_v3")
 
     /** Interpreten, die nur als Gast (feat.) vorkommen, in der Interpretenliste ausblenden. Standard: aus. */
     val hideGuestOnlyArtists: Flow<Boolean> = context.libraryDataStore.data.map { it[hideGuestOnlyKey] ?: false }

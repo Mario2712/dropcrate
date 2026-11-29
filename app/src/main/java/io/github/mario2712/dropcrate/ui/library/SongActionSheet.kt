@@ -224,7 +224,7 @@ fun SongInfoContent(d: SongDetails, extra: List<Pair<String, String?>> = emptyLi
         DetailLine("Titel", d.title)
         DetailLine("Interpret", d.artistDisplay)
         DetailLine("Album", d.albumTitle)
-        DetailLine("Album-Künstler", d.albumArtist?.takeIf { it.isNotBlank() && it != d.artistDisplay })
+        DetailLine("Album-Künstler", io.github.mario2712.dropcrate.data.tags.MultiValueSplitter.displayNames(d.albumArtist)?.takeIf { it != d.artistDisplay })
         DetailLine("Komponist", d.composers)
         DetailLine("Songtexter", d.lyricists)
         DetailLine("Genre", d.genres)

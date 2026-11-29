@@ -135,12 +135,16 @@ class MultiValueSplitter(
         /** Trennwörter, die einen Gastmusiker einleiten (wenn sie als Trennzeichen konfiguriert sind). */
         val GUEST_MARKERS = setOf("ft.", "ft", "feat.", "feat", "featuring")
 
-        /** Anzeige von Interpreten mit Gästen, z. B. „A; B feat. C & D“ bzw. „A feat. B, C & D“. */
+        /** Anzeige von Interpreten mit Gästen, z. B. „A & B feat. C“ bzw. „A feat. B, C & D“. */
         fun displayArtists(split: ArtistSplit): String? {
-            val main = split.main.joinToString(WRITE_SEPARATOR)
+            val main = naturalList(split.main)
             if (split.guests.isEmpty()) return main.ifEmpty { null }
             return (if (main.isEmpty()) "" else "$main feat. ") + naturalList(split.guests)
         }
+
+        /** Gespeicherte Mehrfachwerte („A; B“) für die Anzeige: „A & B“ bzw. „A, B & C“. */
+        fun displayNames(stored: String?): String? =
+            stored?.split(WRITE_SEPARATOR)?.map { it.trim() }?.filter { it.isNotEmpty() }?.let(::naturalList)?.ifEmpty { null }
 
         /** „A“, „A & B“, „A, B & C“. */
         fun naturalList(names: List<String>): String = when (names.size) {

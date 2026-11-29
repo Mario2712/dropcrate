@@ -40,7 +40,11 @@ class GuestSplitTest {
     @Test
     fun `display`() {
         assertEquals("Metallica feat. Marianne Faithfull", MultiValueSplitter.displayArtists(ArtistSplit(listOf("Metallica"), listOf("Marianne Faithfull"))))
-        assertEquals("A; B feat. C & D", MultiValueSplitter.displayArtists(ArtistSplit(listOf("A", "B"), listOf("C", "D"))))
+        assertEquals("A & B feat. C & D", MultiValueSplitter.displayArtists(ArtistSplit(listOf("A", "B"), listOf("C", "D"))))
+        assertEquals("A, B & C", MultiValueSplitter.displayArtists(ArtistSplit(listOf("A", "B", "C"), emptyList())))
+        assertEquals("Metallica & San Francisco Symphony Orchestra", MultiValueSplitter.displayNames("Metallica; San Francisco Symphony Orchestra"))
+        assertEquals("Metallica", MultiValueSplitter.displayNames("Metallica"))
+        assertNull(MultiValueSplitter.displayNames(""))
         assertEquals("Pendulum feat. Fats & TC", MultiValueSplitter.displayArtists(s.splitArtists(listOf("Pendulum feat. Fats | TC"))))
         assertEquals("A feat. B, C & D", MultiValueSplitter.displayArtists(ArtistSplit(listOf("A"), listOf("B", "C", "D"))))
         assertEquals("A", MultiValueSplitter.displayArtists(ArtistSplit(listOf("A"), emptyList())))

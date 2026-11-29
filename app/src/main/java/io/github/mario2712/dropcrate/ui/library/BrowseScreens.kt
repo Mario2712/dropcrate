@@ -253,7 +253,7 @@ fun GenresTab(vm: LibraryViewModel, actions: LibraryActions) {
 fun albumArtistLabel(albumArtist: String, comp: io.github.mario2712.dropcrate.data.library.Compilations): String? = when {
     albumArtist.isEmpty() -> null
     comp.isCompilationArtist(albumArtist) -> io.github.mario2712.dropcrate.data.library.Compilations.DISPLAY
-    else -> albumArtist
+    else -> io.github.mario2712.dropcrate.data.tags.MultiValueSplitter.displayNames(albumArtist)
 }
 
 /** Platzhalter ohne Cover: bei Einzeltitel-Hüllen die Jahreszahl. */
