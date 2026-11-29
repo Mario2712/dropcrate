@@ -94,6 +94,9 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
         player.addListener(PersistListener())
+        // Nach „Wiedergabe beenden“ (Player im Leerlauf) die Benachrichtigung wirklich entfernen –
+        // Media3 lässt sie sonst nach einem Stopp standardmäßig stehen.
+        setShowNotificationForIdlePlayer(SHOW_NOTIFICATION_FOR_IDLE_PLAYER_NEVER)
 
         val openApp = PendingIntent.getActivity(
             this, 0,
