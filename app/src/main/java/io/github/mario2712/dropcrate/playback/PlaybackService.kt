@@ -102,6 +102,7 @@ class PlaybackService : MediaSessionService() {
         )
         session = MediaSession.Builder(this, player)
             .setCallback(Callback())
+            .setMediaButtonPreferences(listOf(stopButton))
             .setSessionActivity(openApp)
             .build()
 
@@ -154,6 +155,23 @@ class PlaybackService : MediaSessionService() {
             player.seekTo(next, 0)
             player.prepare()
         }
+    }
+
+    /** „X“ in der Mediensteuerung: Wiedergabe beenden und Benachrichtigung entfernen (Queue bleibt erhalten). */
+    private val stopCommand = androidx.media3.session.SessionCommand(ACTION_STOP, android.os.Bundle.EMPTY)
+    private val stopButton by lazy {
+        androidx.media3.session.CommandButton.Builder(androidx.media3.session.CommandButton.ICON_STOP)
+            .setCustomIconResId(io.github.mario2712.dropcrate.R.drawable.ic_notification_close)
+            .setDisplayName("Wiedergabe beenden")
+            .setSessionCommand(stopCommand)
+            .build()
+    }
+
+    private fun stopPlayback() {
+        player.pause()
+        savePositionNow()
+        // STATE_IDLE: Media3 entfernt die Benachrichtigung; Queue und Position bleiben für später erhalten.
+        player.stop()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -300,6 +318,25 @@ class PlaybackService : MediaSessionService() {
     }
 
     private inner class Callback : MediaSession.Callback {
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
+            MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(stopCommand).build(),
+                )
+                .build()
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: androidx.media3.session.SessionCommand,
+            args: android.os.Bundle,
+        ): ListenableFuture<androidx.media3.session.SessionResult> {
+            if (customCommand.customAction == ACTION_STOP) stopPlayback()
+            return com.google.common.util.concurrent.Futures.immediateFuture(
+                androidx.media3.session.SessionResult(androidx.media3.session.SessionResult.RESULT_SUCCESS),
+            )
+        }
+
         /** Controller übertragen keine Datei-URIs → hier anhand der Media-ID auflösen. */
         override fun onAddMediaItems(
             mediaSession: MediaSession,
@@ -337,6 +374,7 @@ class PlaybackService : MediaSessionService() {
 
     companion object {
         private const val POSITION_SAVE_INTERVAL_MS = 5_000L
+        const val ACTION_STOP = "io.github.mario2712.dropcrate.STOP"
     }
 }
 

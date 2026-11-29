@@ -170,11 +170,12 @@ class PlayerController(
         val c = controller ?: return connect()
         if (c.isPlaying) c.pause() else {
             if (c.playbackState == Player.STATE_ENDED) c.seekToDefaultPosition(0)
+            if (c.playbackState == Player.STATE_IDLE) c.prepare() // nach „Wiedergabe beenden“
             c.play()
         }
     }
 
-    fun resume() { controller?.play() }
+    fun resume() { controller?.let { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() } }
     fun next() { controller?.seekToNext() }
     fun previous() { controller?.seekToPrevious() }
     fun seekTo(positionMs: Long) { controller?.seekTo(positionMs) }
