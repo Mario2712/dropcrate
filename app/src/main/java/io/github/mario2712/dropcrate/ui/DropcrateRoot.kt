@@ -131,6 +131,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
 
     // Einmal pro Tab erzeugen: neue Instanzen bei jeder Neuzusammensetzung würden alle Tab-Seiten neu aufbauen (Ruckeln).
     val tabActions = remember { tabs.associateWith { actionsFor(it) } }
+    val saveableHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
 
     val netPermissions by vm.permissions.collectAsStateWithLifecycle()
     val hideUnavailable by vm.hideUnavailable.collectAsStateWithLifecycle()
@@ -198,7 +199,11 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
             ) { page ->
                 val tab = tabs[page]
                 val actions = tabActions.getValue(tab)
-                when (val dest = stackOf(tab).last()) {
+                val stack = stackOf(tab)
+                val dest = stack.last()
+                // Eigener gespeicherter Zustand je Ziel (Chips, Scrollposition …): Zurück landet wieder genau dort.
+                saveableHolder.SaveableStateProvider("${tab.name}/${stack.size}/$dest") {
+                when (dest) {
                     is LibDest.Folder -> FoldersTab(vm, dest.path, actions)
                     is LibDest.Album -> AlbumDetail(vm, dest, actions)
                     is LibDest.Person -> PersonDetail(vm, dest, actions)
@@ -226,6 +231,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                         }
                         else -> PlaceholderScreen(tab)
                     }
+                }
                 }
             }
         }

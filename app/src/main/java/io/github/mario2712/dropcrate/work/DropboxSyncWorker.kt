@@ -64,7 +64,7 @@ class DropboxSyncWorker(context: Context, params: WorkerParameters) : CoroutineW
             applicationContext, 1, Intent(applicationContext, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Dropcrate")
             .setContentText(text)
             .setOngoing(true)

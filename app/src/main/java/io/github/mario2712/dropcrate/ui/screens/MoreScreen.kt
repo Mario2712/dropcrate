@@ -12,6 +12,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.TravelExplore
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -61,8 +71,9 @@ fun MoreScreen(vm: LibraryViewModel) {
     var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     // Cache-Belegung regelmäßig aktualisieren, solange der Tab sichtbar ist
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        while (true) {
+    var pageForPolling by androidx.compose.runtime.remember { mutableStateOf<MorePage?>(null) }
+    androidx.compose.runtime.LaunchedEffect(pageForPolling) {
+        while (pageForPolling == MorePage.DROPBOX) {
             vm.refreshCacheUsage()
             kotlinx.coroutines.delay(3_000)
         }
@@ -99,6 +110,19 @@ fun MoreScreen(vm: LibraryViewModel) {
     var editMaxQueues by rememberSaveable { mutableStateOf(false) }
     var editCleanup by rememberSaveable { mutableStateOf(false) }
 
+    var page by rememberSaveable { mutableStateOf<MorePage?>(null) }
+    androidx.activity.compose.BackHandler(enabled = page != null) { page = null }
+    pageForPolling = page
+    fun pageSummary(p: MorePage): String = when (p) {
+        MorePage.LIBRARY -> "$songCount Titel · Musikordner, Scan, Trennzeichen, Ausnahmen"
+        MorePage.DROPBOX -> (if (account.connected) "Verbunden" else "Nicht verbunden") + " · Sync, Cache, Übertragungen, Tag-Änderungen"
+        MorePage.NETWORK -> "${perms.network.label} · ${perms.sourceMode.label}"
+        MorePage.PLAYBACK -> "Wiedergabe-Tab, Anzahl und Aufräumen der Warteschlangen"
+        MorePage.ONLINE -> if (onlineSearch) "Cover- und Songtext-Suche an" else "Cover- und Songtext-Suche aus"
+        MorePage.BACKUP -> "Export, Import, wöchentliche Sicherung"
+        MorePage.ABOUT -> "Version ${BuildConfig.VERSION_NAME}"
+    }
+
     var editRoot by rememberSaveable { mutableStateOf(false) }
     var editSeparators by rememberSaveable { mutableStateOf(false) }
     var newException by rememberSaveable { mutableStateOf("") }
@@ -109,158 +133,179 @@ fun MoreScreen(vm: LibraryViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        Text("Mehr", style = MaterialTheme.typography.headlineSmall)
-
-        Section("Bibliothek")
-        InfoRow("Titel in der Bibliothek", songCount.toString())
-        InfoRow("Lokaler Musikordner", localRoot, onClick = { editRoot = true })
-        InfoRow("Status", scanStateText(scanState))
-        Spacer(Modifier.height(8.dp))
-        Button(onClick = vm::scan, enabled = scanState !is ScanState.Running) { Text("Jetzt scannen") }
-
-        Section("Dropbox")
-        when {
-            !vm.dropboxConfigured -> Text(
-                "In diesem Build ist kein Dropbox-App-Key hinterlegt (GitHub Secret fehlt).",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            !account.connected -> {
-                Text("Nicht verbunden.", style = MaterialTheme.typography.bodyMedium)
+        page?.let { PageHeader(it.label) { page = null } }
+        when (page) {
+            null -> {
+                Text("Mehr", style = MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = { vm.connectDropbox(context) }) { Text("Mit Dropbox verbinden") }
+                MorePage.entries.forEach { p -> PageRow(p, pageSummary(p)) { page = p } }
             }
-            else -> {
-                InfoRow("Verbunden als", account.email ?: "Dropbox-Konto")
-                InfoRow("Dropbox-Musikordner", dbxRoot, onClick = { editDbxRoot = true })
-                InfoRow("Status", dropboxStateText(dbxState))
+            MorePage.LIBRARY -> {
+                Section("Bibliothek")
+                InfoRow("Titel in der Bibliothek", songCount.toString())
+                InfoRow("Lokaler Musikordner", localRoot, onClick = { editRoot = true })
+                InfoRow("Status", scanStateText(scanState))
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = vm::syncDropbox,
-                        enabled = dbxState !is io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Listing &&
-                            dbxState !is io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Indexing,
-                    ) { Text("Jetzt synchronisieren") }
-                    TextButton(onClick = { confirmDisconnect = true }) { Text("Trennen") }
-                }
-            }
-        }
-        InfoRow("Streaming-Cache", "${cacheUsed / 1_048_576} MB von $cacheMb MB belegt", onClick = { editCache = true })
-        InfoRow("Vorausladen", if (prefetch == 0) "aus" else "nächste $prefetch Titel", onClick = { editPrefetch = true })
-        TextButton(onClick = vm::clearCache) { Text("Cache leeren") }
+                Button(onClick = vm::scan, enabled = scanState !is ScanState.Running) { Text("Jetzt scannen") }
 
-        Section("Netzwerk & Quellen")
-        InfoRow("Aktuelle Verbindung", perms.network.label + if (perms.network == io.github.mario2712.dropcrate.data.network.NetworkClass.ROAMING) " – nur lokale Titel" else "")
-        InfoRow("Quellenmodus", perms.sourceMode.label, onClick = { editSourceMode = true })
-        InfoRow("Netzwerk-Regeln", "Was bei WLAN, Hotspot, mobil und Roaming erlaubt ist", onClick = { editRules = true })
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text("Nicht abspielbare Titel ausblenden", style = MaterialTheme.typography.bodyLarge)
-                Text("Sonst werden sie ausgegraut angezeigt.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            androidx.compose.material3.Switch(checked = hideUnavailable, onCheckedChange = vm::setHideUnavailable)
-        }
-        InfoRow(
-            "Übertragungen",
-            when {
-                transferCounts.pending > 0 -> "${transferCounts.pending} offen" + (if (!perms.canDownload && !perms.canUpload) " – warten auf ein erlaubtes Netz" else "")
-                transferCounts.failed > 0 -> "Keine offen"
-                else -> "Keine"
-            } + (if (transferCounts.failed > 0) "\n${transferCounts.failed} fehlgeschlagen" + (transferError?.let { ": $it" } ?: "") else ""),
-        )
-        if (transferCounts.failed > 0) TextButton(onClick = vm::clearFinishedTransfers) { Text("Fehlerliste leeren") }
-        InfoRow(
-            "Tag-Änderungen für die Dropbox",
-            outboxSummary(outboxCounts, perms.canUpload),
-            onClick = if (outboxCounts.pending + outboxCounts.conflicts + outboxCounts.failed > 0) ({ showOutbox = true }) else null,
-        )
-
-        Section("Trennzeichen für Mehrfachwerte")
-        Text(
-            "Gilt für Interpret, Album-Künstler, Komponist, Songtexter, Genre und Sammlung – nicht für Titel und Album.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        InfoRow("Trennzeichen", LibrarySettings.formatForUser(separators), onClick = { editSeparators = true })
-
-        Section("Ausnahmen (werden nie getrennt)")
-        if (exceptions.isEmpty()) {
-            Text("Keine Ausnahmen, z. B. \"AC/DC\" oder \"Simon & Garfunkel\".", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        exceptions.forEach { value ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text(value, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                IconButton(onClick = { vm.removeException(value) }) { Icon(Icons.Filled.Close, contentDescription = "Entfernen") }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = newException,
-                onValueChange = { newException = it.replace('\n', ' ') },
-                label = { Text("Neue Ausnahme") },
-                singleLine = false,
-                maxLines = 3,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = { vm.addException(newException); newException = "" }, enabled = newException.isNotBlank()) {
-                Text("Hinzufügen")
-            }
-        }
-
-        Section("Sicherung")
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text("Wöchentlich automatisch sichern", style = MaterialTheme.typography.bodyLarge)
+                Section("Trennzeichen für Mehrfachwerte")
                 Text(
-                    "Nur bei Änderungen, die letzten 8 bleiben: ${vm.backupFolder}" +
-                        (lastBackup?.let { "\nZuletzt: " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) } ?: ""),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            androidx.compose.material3.Switch(checked = autoBackup, onCheckedChange = vm::setAutoBackup)
-        }
-        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { showExport = true }, enabled = !backupBusy) { Text("Exportieren") }
-            Button(onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }, enabled = !backupBusy) { Text("Importieren") }
-        }
-        TextButton(onClick = vm::backupNow, enabled = !backupBusy) { Text("Jetzt in den Sicherungsordner sichern") }
-        if (backupBusy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
-
-        Section("Wiedergabe")
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.weight(1f)) {
-                Text("Nach dem Abspielen zum Wiedergabe-Tab wechseln", style = MaterialTheme.typography.bodyLarge)
-                Text("Beim Antippen eines Titels (nicht bei „Als nächstes“ / „Anhängen“).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            androidx.compose.material3.Switch(checked = jumpToNowPlaying, onCheckedChange = vm::setJumpToNowPlaying)
-        }
-
-        Section("Warteschlangen")
-        InfoRow("Maximale Anzahl", maxQueues.toString(), onClick = { editMaxQueues = true })
-        InfoRow(
-            "Automatisch entfernen nach",
-            if (cleanupDays == 0) "nie" else if (cleanupDays == 1) "1 Tag ohne Wiedergabe" else "$cleanupDays Tagen ohne Wiedergabe",
-            onClick = { editCleanup = true },
-        )
-
-        Section("Online-Suche")
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.weight(1f)) {
-                Text("Cover- und Songtext-Suche", style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    "Nur auf Knopfdruck im Tag-Editor. Gesendet werden nur Interpret, Titel und Album an iTunes, MusicBrainz/Cover Art Archive und LRCLIB.",
+                    "Gilt für Interpret, Album-Künstler, Komponist, Songtexter, Genre und Sammlung – nicht für Titel und Album.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            androidx.compose.material3.Switch(checked = onlineSearch, onCheckedChange = vm::setOnlineSearch)
-        }
+                InfoRow("Trennzeichen", LibrarySettings.formatForUser(separators), onClick = { editSeparators = true })
 
-        Section("Über diese App")
-        InfoRow("Version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-        InfoRow("Variante", if (BuildConfig.DEBUG) "Debug" else "Release")
-        InfoRow("Paket", BuildConfig.APPLICATION_ID)
-        InfoRow("Dropbox-Ordner (Standard)", BuildConfig.DEFAULT_DROPBOX_ROOT)
-        InfoRow("Dropbox-App-Key", if (BuildConfig.DROPBOX_APP_KEY.isBlank()) "nicht konfiguriert" else "konfiguriert")
+                Section("Ausnahmen (werden nie getrennt)")
+                if (exceptions.isEmpty()) {
+                    Text("Keine Ausnahmen, z. B. \"AC/DC\" oder \"Simon & Garfunkel\".", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                exceptions.forEach { value ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text(value, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { vm.removeException(value) }) { Icon(Icons.Filled.Close, contentDescription = "Entfernen") }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = newException,
+                        onValueChange = { newException = it.replace('\n', ' ') },
+                        label = { Text("Neue Ausnahme") },
+                        singleLine = false,
+                        maxLines = 3,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { vm.addException(newException); newException = "" }, enabled = newException.isNotBlank()) {
+                        Text("Hinzufügen")
+                    }
+                }
+
+            }
+            MorePage.DROPBOX -> {
+                Section("Dropbox")
+                when {
+                    !vm.dropboxConfigured -> Text(
+                        "In diesem Build ist kein Dropbox-App-Key hinterlegt (GitHub Secret fehlt).",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    !account.connected -> {
+                        Text("Nicht verbunden.", style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = { vm.connectDropbox(context) }) { Text("Mit Dropbox verbinden") }
+                    }
+                    else -> {
+                        InfoRow("Verbunden als", account.email ?: "Dropbox-Konto")
+                        InfoRow("Dropbox-Musikordner", dbxRoot, onClick = { editDbxRoot = true })
+                        InfoRow("Status", dropboxStateText(dbxState))
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = vm::syncDropbox,
+                                enabled = dbxState !is io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Listing &&
+                                    dbxState !is io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Indexing,
+                            ) { Text("Jetzt synchronisieren") }
+                            TextButton(onClick = { confirmDisconnect = true }) { Text("Trennen") }
+                        }
+                    }
+                }
+                InfoRow("Streaming-Cache", "${cacheUsed / 1_048_576} MB von $cacheMb MB belegt", onClick = { editCache = true })
+                InfoRow("Vorausladen", if (prefetch == 0) "aus" else "nächste $prefetch Titel", onClick = { editPrefetch = true })
+                TextButton(onClick = vm::clearCache) { Text("Cache leeren") }
+
+                Section("Übertragungen")
+                InfoRow(
+                    "Übertragungen",
+                    when {
+                        transferCounts.pending > 0 -> "${transferCounts.pending} offen" + (if (!perms.canDownload && !perms.canUpload) " – warten auf ein erlaubtes Netz" else "")
+                        transferCounts.failed > 0 -> "Keine offen"
+                        else -> "Keine"
+                    } + (if (transferCounts.failed > 0) "\n${transferCounts.failed} fehlgeschlagen" + (transferError?.let { ": $it" } ?: "") else ""),
+                )
+                if (transferCounts.failed > 0) TextButton(onClick = vm::clearFinishedTransfers) { Text("Fehlerliste leeren") }
+                InfoRow(
+                    "Tag-Änderungen für die Dropbox",
+                    outboxSummary(outboxCounts, perms.canUpload),
+                    onClick = if (outboxCounts.pending + outboxCounts.conflicts + outboxCounts.failed > 0) ({ showOutbox = true }) else null,
+                )
+
+            }
+            MorePage.NETWORK -> {
+                Section("Netzwerk & Quellen")
+                InfoRow("Aktuelle Verbindung", perms.network.label + if (perms.network == io.github.mario2712.dropcrate.data.network.NetworkClass.ROAMING) " – nur lokale Titel" else "")
+                InfoRow("Quellenmodus", perms.sourceMode.label, onClick = { editSourceMode = true })
+                InfoRow("Netzwerk-Regeln", "Was bei WLAN, Hotspot, mobil und Roaming erlaubt ist", onClick = { editRules = true })
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Nicht abspielbare Titel ausblenden", style = MaterialTheme.typography.bodyLarge)
+                        Text("Sonst werden sie ausgegraut angezeigt.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    androidx.compose.material3.Switch(checked = hideUnavailable, onCheckedChange = vm::setHideUnavailable)
+                }
+            }
+            MorePage.PLAYBACK -> {
+                Section("Wiedergabe")
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Nach dem Abspielen zum Wiedergabe-Tab wechseln", style = MaterialTheme.typography.bodyLarge)
+                        Text("Beim Antippen eines Titels (nicht bei „Als nächstes“ / „Anhängen“).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    androidx.compose.material3.Switch(checked = jumpToNowPlaying, onCheckedChange = vm::setJumpToNowPlaying)
+                }
+
+                Section("Warteschlangen")
+                InfoRow("Maximale Anzahl", maxQueues.toString(), onClick = { editMaxQueues = true })
+                InfoRow(
+                    "Automatisch entfernen nach",
+                    if (cleanupDays == 0) "nie" else if (cleanupDays == 1) "1 Tag ohne Wiedergabe" else "$cleanupDays Tagen ohne Wiedergabe",
+                    onClick = { editCleanup = true },
+                )
+
+            }
+            MorePage.ONLINE -> {
+                Section("Online-Suche")
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Cover- und Songtext-Suche", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Nur auf Knopfdruck im Tag-Editor. Gesendet werden nur Interpret, Titel und Album an iTunes, MusicBrainz/Cover Art Archive und LRCLIB.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    androidx.compose.material3.Switch(checked = onlineSearch, onCheckedChange = vm::setOnlineSearch)
+                }
+
+            }
+            MorePage.BACKUP -> {
+                Section("Sicherung")
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Wöchentlich automatisch sichern", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Nur bei Änderungen, die letzten 8 bleiben: ${vm.backupFolder}" +
+                                (lastBackup?.let { "\nZuletzt: " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) } ?: ""),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    androidx.compose.material3.Switch(checked = autoBackup, onCheckedChange = vm::setAutoBackup)
+                }
+                Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { showExport = true }, enabled = !backupBusy) { Text("Exportieren") }
+                    Button(onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }, enabled = !backupBusy) { Text("Importieren") }
+                }
+                TextButton(onClick = vm::backupNow, enabled = !backupBusy) { Text("Jetzt in den Sicherungsordner sichern") }
+                if (backupBusy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+
+            }
+            MorePage.ABOUT -> {
+                Section("Über diese App")
+                InfoRow("Version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                InfoRow("Variante", if (BuildConfig.IS_DEBUG_VARIANT) "Debug" else "Release")
+                InfoRow("Paket", BuildConfig.APPLICATION_ID)
+                InfoRow("Dropbox-Ordner (Standard)", BuildConfig.DEFAULT_DROPBOX_ROOT)
+                InfoRow("Dropbox-App-Key", if (BuildConfig.DROPBOX_APP_KEY.isBlank()) "nicht konfiguriert" else "konfiguriert")
+            }
+        }
     }
 
     if (showExport) {
@@ -430,4 +475,39 @@ private fun TextInputDialog(title: String, initial: String, hint: String, onDism
         confirmButton = { TextButton(onClick = { onConfirm(text) }) { Text("Speichern") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
+}
+
+/** Unterseiten des „Mehr“-Tabs. */
+enum class MorePage(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    LIBRARY("Bibliothek", Icons.Filled.LibraryMusic),
+    DROPBOX("Dropbox & Speicher", Icons.Filled.Cloud),
+    NETWORK("Netzwerk & Quellen", Icons.Filled.Wifi),
+    PLAYBACK("Wiedergabe & Warteschlangen", Icons.Filled.PlayCircle),
+    ONLINE("Online-Suche", Icons.Filled.TravelExplore),
+    BACKUP("Sicherung", Icons.Filled.Backup),
+    ABOUT("Über diese App", Icons.Filled.Info),
+}
+
+@Composable
+private fun PageRow(page: MorePage, summary: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(page.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(20.dp))
+        Column(Modifier.weight(1f)) {
+            Text(page.label, style = MaterialTheme.typography.bodyLarge)
+            Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun PageHeader(title: String, onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück") }
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+    }
 }

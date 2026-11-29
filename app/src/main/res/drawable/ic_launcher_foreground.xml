@@ -1,31 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Kiste (Crate) mit Musiknote. Sichere Zone des adaptiven Icons: 66dp-Kreis in der Mitte. -->
+<!--
+  Dropcrate-Logo: Plattenkiste (Crate) mit zwei Schallplatten und einem Tropfen (Drop) mit Musiknote.
+  Sichere Zone des adaptiven Icons: Kreis mit 66dp Durchmesser in der Mitte (x/y 21…87).
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Kistenrahmen -->
-    <path
-        android:strokeColor="@color/ic_launcher_accent"
-        android:strokeWidth="4"
-        android:strokeLineJoin="round"
-        android:pathData="M32,52 L76,52 L76,80 L32,80 Z" />
-    <!-- Latten -->
-    <path
-        android:strokeColor="@color/ic_launcher_accent"
-        android:strokeWidth="3"
-        android:pathData="M32,61.5 L76,61.5 M32,70.5 L76,70.5" />
-    <!-- Notenkopf -->
-    <path
-        android:fillColor="@color/ic_launcher_accent"
-        android:pathData="M45,42 a7,6 0 1,0 14,0 a7,6 0 1,0 -14,0 Z" />
-    <!-- Notenhals -->
-    <path
-        android:fillColor="@color/ic_launcher_accent"
-        android:pathData="M55,20 L59,20 L59,42 L55,42 Z" />
-    <!-- Fähnchen -->
-    <path
-        android:fillColor="@color/ic_launcher_accent"
-        android:pathData="M59,20 L70,25 L70,31 L59,26 Z" />
+    <!-- Schallplatten links und rechts -->
+    <path android:fillColor="@color/ic_launcher_record" android:strokeColor="@color/ic_launcher_record_rim" android:strokeWidth="1.5"
+        android:pathData="M23,51 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 Z" />
+    <path android:fillColor="@color/ic_launcher_accent" android:pathData="M32.5,51 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 Z" />
+    <path android:fillColor="@color/ic_launcher_record" android:strokeColor="@color/ic_launcher_record_rim" android:strokeWidth="1.5"
+        android:pathData="M59,51 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 Z" />
+    <path android:fillColor="@color/ic_launcher_accent" android:pathData="M68.5,51 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 Z" />
+    <!-- Tropfen in der Mitte -->
+    <path android:fillColor="@color/ic_launcher_light"
+        android:pathData="M54,25 C50,31 42,39 42,47 A12,12 0 0,0 66,47 C66,39 58,31 54,25 Z" />
+    <!-- Achtelnote im Tropfen -->
+    <path android:fillColor="@color/ic_launcher_background"
+        android:pathData="M49.5,51 a3.4,2.7 -20 1,0 6.8,0 a3.4,2.7 -20 1,0 -6.8,0 Z" />
+    <path android:fillColor="@color/ic_launcher_background" android:pathData="M54.6,37 L56.4,37 L56.4,51 L54.6,51 Z" />
+    <path android:fillColor="@color/ic_launcher_background" android:pathData="M56.4,37 C58.5,38.5 61,39.5 61,43 C60,41 58.5,40.6 56.4,40.6 Z" />
+    <!-- Kiste: Vorderwand mit Latten-Fugen und Griffloch -->
+    <path android:fillColor="@color/ic_launcher_accent"
+        android:pathData="M27,57 L81,57 L79,82 Q78.8,84 76.8,84 L31.2,84 Q29.2,84 29,82 Z" />
+    <path android:fillColor="@color/ic_launcher_accent_dark" android:pathData="M28.3,66 L79.7,66 L79.6,67.6 L28.4,67.6 Z" />
+    <path android:fillColor="@color/ic_launcher_accent_dark" android:pathData="M29,75 L79,75 L78.9,76.6 L29.1,76.6 Z" />
+    <path android:fillColor="@color/ic_launcher_background"
+        android:pathData="M47,60 L61,60 A2,2 0 0,1 61,64 L47,64 A2,2 0 0,1 47,60 Z" />
 </vector>

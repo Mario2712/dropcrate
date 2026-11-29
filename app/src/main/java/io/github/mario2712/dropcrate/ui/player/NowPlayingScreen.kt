@@ -184,13 +184,20 @@ fun NowPlayingScreen(
             onDismissRequest = { showInfo = false },
             title = { Text("Info") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    InfoLine("Titel", state.title)
-                    InfoLine("Interpret", state.artist)
-                    InfoLine("Album", state.album)
-                    InfoLine("Dauer", formatDuration(state.durationMs))
-                    InfoLine("Warteschlange", state.queueName)
-                    InfoLine("Gespielt", userState?.playCount?.toString() ?: "0")
+                val songId = state.songId
+                val details by androidx.compose.runtime.remember(songId) {
+                    if (songId != null) vm.songDetails(songId) else kotlinx.coroutines.flow.flowOf(null)
+                }.collectAsStateWithLifecycle(null)
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    val d = details
+                    if (d != null) {
+                        io.github.mario2712.dropcrate.ui.library.SongInfoContent(d, extra = listOf("Warteschlange" to state.queueName))
+                    } else {
+                        InfoLine("Titel", state.title)
+                        InfoLine("Interpret", state.artist)
+                        InfoLine("Album", state.album)
+                        InfoLine("Dauer", formatDuration(state.durationMs))
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = { showInfo = false }) { Text("Schließen") } },

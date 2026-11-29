@@ -25,7 +25,7 @@ import androidx.room.RoomDatabase
         TransferJobEntity::class,
         TagOutboxEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class DropcrateDatabase : RoomDatabase() {
@@ -63,6 +63,17 @@ abstract class DropcrateDatabase : RoomDatabase() {
                 MIGRATION_3_4_SQL.forEach(db::execSQL)
             }
         }
+
+        /** v4 → v5: zusätzlicher Index für schnellere Song-Listen. */
+        val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                MIGRATION_4_5_SQL.forEach(db::execSQL)
+            }
+        }
+
+        val MIGRATION_4_5_SQL = listOf(
+            "CREATE INDEX IF NOT EXISTS `index_song_file_songId_status_source` ON `song_file` (`songId`, `status`, `source`)",
+        )
 
         val MIGRATION_3_4_SQL = listOf(
             "CREATE TABLE IF NOT EXISTS `tag_outbox` (`songId` TEXT NOT NULL, `dropboxId` TEXT NOT NULL, `relativePath` TEXT NOT NULL, " +

@@ -210,24 +210,63 @@ private fun SheetItem(icon: ImageVector, label: String, detail: String?, trailin
 
 @Composable
 private fun DetailsBlock(d: SongDetails) {
+    Column(Modifier.fillMaxWidth().padding(start = 64.dp, end = 20.dp, bottom = 8.dp)) { SongInfoContent(d) }
+}
+
+/** Ausführliche Song-Infos (Tags, Datei, Nutzung) – im Aktionsblatt und im Info-Dialog des Titelbildschirms. */
+@Composable
+fun SongInfoContent(d: SongDetails, extra: List<Pair<String, String?>> = emptyList()) {
     val date = DateFormat.getDateInstance(DateFormat.MEDIUM)
-    Column(Modifier.fillMaxWidth().padding(start = 64.dp, end = 20.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        DetailLine("Datei", d.relativePath + if (d.fileStatus == "MISSING") " (nicht vorhanden)" else "")
+    val dateTime = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+    fun numbered(n: Int?, total: Int?) = n?.let { if (total != null && total > 0) "$it / $total" else it.toString() }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        InfoHeading("Tags")
+        DetailLine("Titel", d.title)
+        DetailLine("Interpret", d.artistDisplay)
+        DetailLine("Album", d.albumTitle)
+        DetailLine("Album-Künstler", d.albumArtist?.takeIf { it.isNotBlank() && it != d.artistDisplay })
+        DetailLine("Komponist", d.composers)
+        DetailLine("Songtexter", d.lyricists)
+        DetailLine("Genre", d.genres)
+        DetailLine("Sammlung", d.collections)
+        DetailLine("Jahr", d.year?.toString())
+        DetailLine("Titel-Nr.", numbered(d.trackNo, d.trackTotal))
+        DetailLine("CD-Nr.", numbered(d.discNo, d.discTotal))
+        DetailLine("Songtext", if (d.hasLyrics) "eingebettet" else "keiner")
+        InfoHeading("Datei")
+        DetailLine(
+            "Speicherort",
+            when {
+                d.hasLocal && d.hasDropbox -> "Handy und Dropbox"
+                d.hasLocal -> "nur Handy"
+                d.hasDropbox -> "nur Dropbox" + if (d.cached) " (offline verfügbar)" else ""
+                else -> "nicht vorhanden"
+            },
+        )
+        DetailLine("Pfad", d.relativePath?.let { it + if (d.fileStatus == "MISSING") " (nicht vorhanden)" else "" })
+        DetailLine("Dropbox-Pfad", d.dropboxPath?.takeIf { it != d.relativePath })
         DetailLine("Format", listOfNotNull("MP3", d.bitrate?.let { "$it kbit/s" }, d.sampleRate?.let { formatSampleRate(it) }).joinToString(" · "))
         DetailLine("Größe", d.size?.let { formatSize(it) })
         DetailLine("Dauer", formatDuration(d.durationMs))
-        DetailLine("Jahr", d.year?.toString())
-        DetailLine("Gespielt", "${d.playCount}×" + (d.lastPlayed?.let { " · zuletzt ${date.format(Date(it))}" } ?: ""))
+        InfoHeading("Nutzung")
+        extra.forEach { (k, v) -> DetailLine(k, v) }
+        DetailLine("Favorit", if (d.favorite) d.favoritedAt?.let { "seit " + date.format(Date(it)) } ?: "ja" else "nein")
+        DetailLine("Gespielt", "${d.playCount}×" + (d.lastPlayed?.let { " · zuletzt ${dateTime.format(Date(it))}" } ?: ""))
         DetailLine("Übersprungen", "${d.skipCount}×")
         DetailLine("Hinzugefügt", date.format(Date(d.dateAdded)))
     }
 }
 
 @Composable
+private fun InfoHeading(text: String) {
+    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+}
+
+@Composable
 private fun DetailLine(label: String, value: String?) {
     if (value.isNullOrBlank()) return
     Row {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(96.dp))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(104.dp))
         Text(value, style = MaterialTheme.typography.bodySmall)
     }
 }

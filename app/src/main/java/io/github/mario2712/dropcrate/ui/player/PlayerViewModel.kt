@@ -31,7 +31,10 @@ class PlayerViewModel @Inject constructor(
     private val queues: QueueRepository,
     private val settings: LibrarySettings,
     private val network: io.github.mario2712.dropcrate.data.network.NetworkMonitor,
+    private val browse: io.github.mario2712.dropcrate.data.db.BrowseDao,
 ) : ViewModel() {
+
+    fun songDetails(songId: String) = browse.observeSongDetails(songId)
 
     /** Die Wiedergabe wartet auf Zustimmung zum Streamen über Hotspot / getaktetes WLAN. */
     val streamConfirmationRequested: StateFlow<Boolean> = network.confirmationRequested

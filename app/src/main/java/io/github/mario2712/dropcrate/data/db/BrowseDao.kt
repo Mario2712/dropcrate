@@ -94,6 +94,20 @@ data class SongDetails(
     val artistName: String?,
     val hasLocal: Boolean,
     val hasDropbox: Boolean,
+    val albumArtist: String? = null,
+    val composers: String? = null,
+    val lyricists: String? = null,
+    val genres: String? = null,
+    val collections: String? = null,
+    val trackNo: Int? = null,
+    val trackTotal: Int? = null,
+    val discNo: Int? = null,
+    val discTotal: Int? = null,
+    val hasLyrics: Boolean = false,
+    /** Dropbox-Kopie vollständig im Cache (offline abspielbar). */
+    val cached: Boolean = false,
+    val dropboxPath: String? = null,
+    val favoritedAt: Long? = null,
 )
 
 data class FileSourceRow(val songId: String, val source: FileSource)
@@ -327,7 +341,20 @@ interface BrowseDao {
                (SELECT p.name FROM song_person sp JOIN person p ON p.personId = sp.personId
                  WHERE sp.songId = s.songId AND sp.role = 'ARTIST' ORDER BY sp.position LIMIT 1) AS artistName,
                EXISTS (SELECT 1 FROM song_file x WHERE x.songId = s.songId AND x.status = 'OK' AND x.source = 'LOCAL') AS hasLocal,
-               EXISTS (SELECT 1 FROM song_file x WHERE x.songId = s.songId AND x.status = 'OK' AND x.source = 'DROPBOX') AS hasDropbox
+               EXISTS (SELECT 1 FROM song_file x WHERE x.songId = s.songId AND x.status = 'OK' AND x.source = 'DROPBOX') AS hasDropbox,
+               al.albumArtistDisplay AS albumArtist,
+               (SELECT GROUP_CONCAT(p.name, '; ') FROM song_person sp JOIN person p ON p.personId = sp.personId
+                 WHERE sp.songId = s.songId AND sp.role = 'COMPOSER') AS composers,
+               (SELECT GROUP_CONCAT(p.name, '; ') FROM song_person sp JOIN person p ON p.personId = sp.personId
+                 WHERE sp.songId = s.songId AND sp.role = 'LYRICIST') AS lyricists,
+               (SELECT GROUP_CONCAT(g.name, '; ') FROM song_genre sg JOIN genre g ON g.genreId = sg.genreId WHERE sg.songId = s.songId) AS genres,
+               (SELECT GROUP_CONCAT(c.name, '; ') FROM song_collection sc JOIN collection c ON c.collectionId = sc.collectionId
+                 WHERE sc.songId = s.songId) AS collections,
+               s.trackNo, s.trackTotal, s.discNo, s.discTotal, s.hasLyrics,
+               EXISTS (SELECT 1 FROM song_file x WHERE x.songId = s.songId AND x.status = 'OK' AND x.source = 'DROPBOX'
+                       AND x.cacheState = 'COMPLETE') AS cached,
+               (SELECT x.relativePath FROM song_file x WHERE x.songId = s.songId AND x.status = 'OK' AND x.source = 'DROPBOX' LIMIT 1) AS dropboxPath,
+               u.favoritedAt
         FROM song s
         LEFT JOIN album al ON al.albumId = s.albumId
         LEFT JOIN song_file f ON f.fileId = (

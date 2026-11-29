@@ -110,20 +110,22 @@ class BackupRepository(
             SongRef(it.songId, it.dropcrateId, it.audioFingerprint, it.metadataKey, paths[it.songId].orEmpty().distinct(), it.title, it.artistDisplay)
         }
         BackupData(
-            manifest = BackupManifest(BackupCodec.SCHEMA_VERSION, BuildConfig.VERSION_NAME, if (BuildConfig.DEBUG) "debug" else "release", clock(), areas),
+            manifest = BackupManifest(BackupCodec.SCHEMA_VERSION, BuildConfig.VERSION_NAME, if (BuildConfig.IS_DEBUG_VARIANT) "debug" else "release", clock(), areas),
             settings = if (BackupArea.SETTINGS in areas) exportSettings() else emptyMap(),
             songs = songs, states = states, playlists = playlists, queues = queues, history = history,
         )
     }
 
+    /** Schreibt die Sicherung als ZIP. [out] bleibt offen (der Aufrufer schließt bzw. synchronisiert ihn). */
     fun writeZip(data: BackupData, out: OutputStream) {
-        ZipOutputStream(out).use { zip ->
-            BackupCodec.encode(data).forEach { (name, text) ->
-                zip.putNextEntry(ZipEntry(name))
-                zip.write(text.toByteArray(Charsets.UTF_8))
-                zip.closeEntry()
-            }
+        val zip = ZipOutputStream(out)
+        BackupCodec.encode(data).forEach { (name, text) ->
+            zip.putNextEntry(ZipEntry(name))
+            zip.write(text.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
         }
+        zip.finish()
+        zip.flush()
     }
 
     /** Liest eine Sicherung (nur bekannte Dateien, mit Größenlimit). */
@@ -289,7 +291,7 @@ class BackupRepository(
     /** Lokaler Sicherungsordner außerhalb des Musikordners. */
     fun backupDir(): File = File(
         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),
-        if (BuildConfig.DEBUG) "DropcrateDebug/Backups" else "Dropcrate/Backups",
+        if (BuildConfig.IS_DEBUG_VARIANT) "DropcrateDebug/Backups" else "Dropcrate/Backups",
     )
 
     /** Wöchentliche Sicherung: nur wenn sich seit der letzten etwas geändert hat; die letzten [KEEP] bleiben. */
@@ -309,7 +311,7 @@ class BackupRepository(
         val dir = backupDir().apply { mkdirs() }
         val name = "dropcrate-backup-$prefix-" + SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.ROOT).format(Date(clock())) + ".zip"
         val tmp = File(dir, ".$name.tmp")
-        tmp.outputStream().use { out -> writeZip(content, out); out.fd.sync() }
+        tmp.outputStream().use { out -> writeZip(content, out); out.flush(); runCatching { out.fd.sync() } }
         val target = File(dir, name)
         if (!tmp.renameTo(target)) { tmp.delete(); throw java.io.IOException("Sicherung konnte nicht gespeichert werden") }
         rotate(dir)

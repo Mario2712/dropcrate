@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kleines Benachrichtigungs-Symbol (einfarbig): Kiste mit Tropfen. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="62"
+    android:viewportHeight="62">
+    <group android:translateX="-23" android:translateY="-23">
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M54,25 C50,31 42,39 42,47 A12,12 0 0,0 66,47 C66,39 58,31 54,25 Z" />
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="M27,57 L81,57 L79,82 Q78.8,84 76.8,84 L31.2,84 Q29.2,84 29,82 Z M47,60 L61,60 A2,2 0 0,1 61,64 L47,64 A2,2 0 0,1 47,60 Z" />
+    </group>
+</vector>

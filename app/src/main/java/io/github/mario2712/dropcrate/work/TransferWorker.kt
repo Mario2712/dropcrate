@@ -49,7 +49,7 @@ class TransferWorker(context: Context, params: WorkerParameters) : CoroutineWork
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Synchronisierung", NotificationManager.IMPORTANCE_LOW))
         }
         val n = NotificationCompat.Builder(applicationContext, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Dropcrate")
             .setContentText(text)
             .setOngoing(true)

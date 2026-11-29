@@ -58,12 +58,17 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            // Nicht „debuggable“: Compose läuft sonst deutlich langsamer (ART deoptimiert debuggable Apps).
+            // Die Test-App soll sich wie die Release-App anfühlen; ein Debugger wird nicht benutzt (Builds nur per CI).
+            isDebuggable = false
+            buildConfigField("boolean", "IS_DEBUG_VARIANT", "true")
             buildConfigField("String", "DEFAULT_LOCAL_ROOT", "\"/storage/emulated/0/MusikDebug\"")
             buildConfigField("String", "DEFAULT_DROPBOX_ROOT", "\"/Medien/MusikDebug\"")
             buildConfigField("String", "DROPBOX_APP_KEY", "\"${secret("DROPBOX_APP_KEY_DEBUG") ?: ""}\"")
             manifestPlaceholders["dropboxKey"] = secret("DROPBOX_APP_KEY_DEBUG") ?: "notconfigured"
         }
         release {
+            buildConfigField("boolean", "IS_DEBUG_VARIANT", "false")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -111,6 +116,8 @@ room {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    // Installiert die mitgelieferten Baseline-Profile (Compose u. a.) → schnellerer Start und flüssigeres Scrollen
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

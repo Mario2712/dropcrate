@@ -83,6 +83,8 @@ data class SongEntity(
     indices = [
         Index(value = ["source", "relativePath"], unique = true),
         Index("songId"),
+        // Für die Listen-Abfragen (je Song: vorhandene Datei, nur Dropbox, im Cache)
+        Index(value = ["songId", "status", "source"]),
         Index("dropboxId"),
         Index("audioFingerprint"),
     ],

@@ -68,4 +68,17 @@ class MigrationTest {
         db.close()
         assertEquals(expected.sorted(), DropcrateDatabase.MIGRATION_3_4_SQL.map(::normalize).sorted())
     }
+
+    @Test
+    fun `migration 4 to 5 creates exactly the index room expects`() {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), DropcrateDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val expected = mutableListOf<String>()
+        db.openHelper.readableDatabase.query(
+            "SELECT sql FROM sqlite_master WHERE name = 'index_song_file_songId_status_source' AND sql IS NOT NULL",
+        ).use { c -> while (c.moveToNext()) expected += normalize(c.getString(0)) }
+        db.close()
+        assertEquals(1, expected.size)
+        assertEquals(expected, DropcrateDatabase.MIGRATION_4_5_SQL.map(::normalize))
+    }
 }
