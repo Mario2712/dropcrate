@@ -222,14 +222,24 @@ fun AlbumTile(title: String, subtitle: String, cover: File?, placeholder: String
                 Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    placeholder,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.padding(8.dp),
-                )
+                // Jahresspanne „2010–2015“ untereinander, damit nichts umbricht
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(8.dp)) {
+                    val parts = placeholder.split('–').map { it.trim() }.filter { it.isNotEmpty() }
+                    parts.forEachIndexed { i, part ->
+                        if (i > 0) {
+                            Text("–", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Text(
+                            part,
+                            style = if (parts.size > 1) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         } else {
             CoverImage(cover, modifier = Modifier.fillMaxWidth().aspectRatio(1f))

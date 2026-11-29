@@ -75,17 +75,29 @@ import io.github.mario2712.dropcrate.ui.player.PlayerViewModel
 import io.github.mario2712.dropcrate.ui.player.QueueScreen
 import io.github.mario2712.dropcrate.ui.screens.MoreScreen
 import io.github.mario2712.dropcrate.ui.screens.PlaceholderScreen
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Hauptgerüst: Tabs (HorizontalPager, Wechsel nur per Antippen) + untere Icon-Leiste mit Indikator über dem aktiven Tab. */
 @Composable
 fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEditorViewModel) {
     val tabs = MainTab.entries
-    val pagerState = rememberPagerState(initialPage = MainTab.Folders.ordinal) { tabs.size }
+    // Start im Wiedergabe-Tab (aktueller Titel); gibt es keine Wiedergabe, geht es zu den Ordnern.
+    val pagerState = rememberPagerState(initialPage = MainTab.NowPlaying.ordinal) { tabs.size }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val scanState by vm.scanState.collectAsStateWithLifecycle()
     val playerState by playerVm.state.collectAsStateWithLifecycle()
+    var startChecked by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (startChecked) return@LaunchedEffect
+        // Die zuletzt aktive Warteschlange wird beim Start im Hintergrund wiederhergestellt – kurz darauf warten.
+        val hasMedia = kotlinx.coroutines.withTimeoutOrNull(2_500) {
+            androidx.compose.runtime.snapshotFlow { playerVm.state.value.hasMedia }.first { it }
+        } ?: false
+        if (!hasMedia && pagerState.currentPage == MainTab.NowPlaying.ordinal) pagerState.scrollToPage(MainTab.Folders.ordinal)
+        startChecked = true
+    }
     var addToPlaylist by remember { mutableStateOf<List<String>?>(null) }
     var saveQueue by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     var genreToCollection by remember { mutableStateOf<Pair<Long, String>?>(null) }
