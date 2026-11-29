@@ -368,9 +368,9 @@ private fun BottomTabBar(
 }
 
 /**
- * Wechselt den Tab: zu Nachbar-Tabs animiert, sonst sofort. Eine Animation über mehrere Tabs würde jeden
- * dazwischenliegenden Tab samt Liste aufbauen und ruckeln.
+ * Wechselt den Tab sofort (wie Musicolet). Eine Animation baut während des Gleitens die Tab-Seiten samt Listen
+ * auf und ruckelt; Wischen bleibt natürlich animiert.
  */
 suspend fun androidx.compose.foundation.pager.PagerState.switchTo(page: Int) {
-    if (kotlin.math.abs(page - currentPage) <= 1) animateScrollToPage(page) else scrollToPage(page)
+    if (page != currentPage) scrollToPage(page)
 }

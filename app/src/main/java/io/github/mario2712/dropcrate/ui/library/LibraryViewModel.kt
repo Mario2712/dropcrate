@@ -59,7 +59,86 @@ class LibraryViewModel @Inject constructor(
     private val network: NetworkMonitor,
     private val transfers: TransferRepository,
     private val outbox: io.github.mario2712.dropcrate.data.tagedit.TagOutbox,
+    private val backups: io.github.mario2712.dropcrate.data.backup.BackupRepository,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
+
+    // ---------- Sicherung (Kap. 2.15) ----------
+
+    val autoBackup: StateFlow<Boolean> = backups.autoBackupEnabled.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val lastBackup: StateFlow<Long?> = backups.lastAutoBackup.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val backupFolder: String get() = backups.backupDir().path
+    fun backupFileName(): String = backups.suggestedFileName()
+
+    /** Meldung für die Oberfläche (Erfolg/Fehler); wird nach dem Anzeigen mit [consumeBackupMessage] gelöscht. */
+    private val _backupMessage = MutableStateFlow<String?>(null)
+    val backupMessage: StateFlow<String?> = _backupMessage.asStateFlow()
+    fun consumeBackupMessage() { _backupMessage.value = null }
+
+    private val _importPreview = MutableStateFlow<io.github.mario2712.dropcrate.data.backup.BackupData?>(null)
+    val importPreview: StateFlow<io.github.mario2712.dropcrate.data.backup.BackupData?> = _importPreview.asStateFlow()
+    private val _importReport = MutableStateFlow<io.github.mario2712.dropcrate.data.backup.ImportReport?>(null)
+    val importReport: StateFlow<io.github.mario2712.dropcrate.data.backup.ImportReport?> = _importReport.asStateFlow()
+    private val _backupBusy = MutableStateFlow(false)
+    val backupBusy: StateFlow<Boolean> = _backupBusy.asStateFlow()
+
+    fun setAutoBackup(enabled: Boolean) {
+        viewModelScope.launch {
+            backups.setAutoBackup(enabled)
+            io.github.mario2712.dropcrate.work.BackupWorker.schedule(appContext, enabled)
+        }
+    }
+
+    private fun backupJob(block: suspend () -> String) {
+        if (_backupBusy.value) return
+        _backupBusy.value = true
+        viewModelScope.launch {
+            _backupMessage.value = runCatching { block() }.getOrElse { "Fehler: " + (it.message ?: it.javaClass.simpleName) }
+            _backupBusy.value = false
+        }
+    }
+
+    fun exportTo(uri: android.net.Uri, areas: Set<io.github.mario2712.dropcrate.data.backup.BackupArea>) = backupJob {
+        val data = backups.create(areas)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            appContext.contentResolver.openOutputStream(uri)?.use { backups.writeZip(data, it) } ?: error("Datei konnte nicht geöffnet werden")
+        }
+        "Exportiert: ${data.states.size} Song-Einträge, ${data.playlists.size} Playlists, ${data.queues.size} Warteschlangen"
+    }
+
+    fun backupNow() = backupJob { "Gesichert: " + backups.writeLocalBackup().name }
+
+    fun readBackup(uri: android.net.Uri) {
+        if (_backupBusy.value) return
+        _backupBusy.value = true
+        viewModelScope.launch {
+            runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    appContext.contentResolver.openInputStream(uri)?.use { backups.readZip(it) } ?: error("Datei konnte nicht geöffnet werden")
+                }
+            }.onSuccess { _importPreview.value = it }
+                .onFailure { _backupMessage.value = "Import nicht möglich: " + (it.message ?: it.javaClass.simpleName) }
+            _backupBusy.value = false
+        }
+    }
+
+    fun cancelImport() { _importPreview.value = null }
+    fun closeImportReport() { _importReport.value = null }
+
+    fun runImport(areas: Set<io.github.mario2712.dropcrate.data.backup.BackupArea>, mode: io.github.mario2712.dropcrate.data.backup.ImportMode) {
+        val data = _importPreview.value ?: return
+        _importPreview.value = null
+        _backupBusy.value = true
+        viewModelScope.launch {
+            runCatching { backups.import(data, areas, mode) }
+                .onSuccess {
+                    _importReport.value = it
+                    _exceptions.value = scanner.exceptions()
+                }
+                .onFailure { _backupMessage.value = "Import fehlgeschlagen: " + (it.message ?: it.javaClass.simpleName) }
+            _backupBusy.value = false
+        }
+    }
 
     // ---------- Tag-Ausgang (EDT-07) ----------
 

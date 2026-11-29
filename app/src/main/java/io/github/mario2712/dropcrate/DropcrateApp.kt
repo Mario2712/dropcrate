@@ -28,6 +28,7 @@ class DropcrateApp : Application() {
     @Inject lateinit var streaming: StreamingCache
     @Inject lateinit var cacheState: CacheStateUpdater
     @Inject lateinit var outbox: io.github.mario2712.dropcrate.data.tagedit.TagOutbox
+    @Inject lateinit var backups: io.github.mario2712.dropcrate.data.backup.BackupRepository
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -43,6 +44,7 @@ class DropcrateApp : Application() {
         outbox.dropboxSyncTrigger = { dropboxSync.sync() }
 
         appScope.launch { runCatching { cacheState.refresh() } }
+        appScope.launch { io.github.mario2712.dropcrate.work.BackupWorker.schedule(this@DropcrateApp, backups.autoBackupEnabled.first()) }
         // Beim Start offene Aufträge und Tag-Änderungen fortsetzen
         appScope.launch {
             val open = outbox.observeCounts().first().pending + transfers.observeCounts().first().pending

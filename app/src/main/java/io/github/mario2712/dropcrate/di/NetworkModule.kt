@@ -56,5 +56,14 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    fun provideBackupRepository(
+        @ApplicationContext context: Context,
+        db: DropcrateDatabase,
+        library: LibrarySettings,
+        network: NetworkSettings,
+    ) = io.github.mario2712.dropcrate.data.backup.BackupRepository(context, db, library, network)
+
+    @Provides
+    @Singleton
     fun provideCacheStateUpdater(db: DropcrateDatabase, streaming: StreamingCache) = CacheStateUpdater(db, streaming)
 }

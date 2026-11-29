@@ -73,6 +73,26 @@ fun MoreScreen(vm: LibraryViewModel) {
     val transferCounts by vm.transferCounts.collectAsStateWithLifecycle()
     val transferError by vm.transferError.collectAsStateWithLifecycle()
     val outboxCounts by vm.outboxCounts.collectAsStateWithLifecycle()
+    val autoBackup by vm.autoBackup.collectAsStateWithLifecycle()
+    val lastBackup by vm.lastBackup.collectAsStateWithLifecycle()
+    val backupBusy by vm.backupBusy.collectAsStateWithLifecycle()
+    val backupMessage by vm.backupMessage.collectAsStateWithLifecycle()
+    val importPreview by vm.importPreview.collectAsStateWithLifecycle()
+    val importReport by vm.importReport.collectAsStateWithLifecycle()
+    var showExport by rememberSaveable { mutableStateOf(false) }
+    var exportAreas by androidx.compose.runtime.remember { mutableStateOf(io.github.mario2712.dropcrate.data.backup.BackupArea.entries.toSet()) }
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri -> if (uri != null) vm.exportTo(uri, exportAreas) }
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) vm.readBackup(uri) }
+    androidx.compose.runtime.LaunchedEffect(backupMessage) {
+        backupMessage?.let {
+            android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show()
+            vm.consumeBackupMessage()
+        }
+    }
     var showOutbox by rememberSaveable { mutableStateOf(false) }
     var editSourceMode by rememberSaveable { mutableStateOf(false) }
     var editRules by rememberSaveable { mutableStateOf(false) }
@@ -186,6 +206,25 @@ fun MoreScreen(vm: LibraryViewModel) {
             }
         }
 
+        Section("Sicherung")
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Wöchentlich automatisch sichern", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Nur bei Änderungen, die letzten 8 bleiben: ${vm.backupFolder}" +
+                        (lastBackup?.let { "\nZuletzt: " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) } ?: ""),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            androidx.compose.material3.Switch(checked = autoBackup, onCheckedChange = vm::setAutoBackup)
+        }
+        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { showExport = true }, enabled = !backupBusy) { Text("Exportieren") }
+            Button(onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }, enabled = !backupBusy) { Text("Importieren") }
+        }
+        TextButton(onClick = vm::backupNow, enabled = !backupBusy) { Text("Jetzt in den Sicherungsordner sichern") }
+        if (backupBusy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+
         Section("Wiedergabe")
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
@@ -224,6 +263,14 @@ fun MoreScreen(vm: LibraryViewModel) {
         InfoRow("Dropbox-App-Key", if (BuildConfig.DROPBOX_APP_KEY.isBlank()) "nicht konfiguriert" else "konfiguriert")
     }
 
+    if (showExport) {
+        ExportDialog(
+            onExport = { areas -> showExport = false; exportAreas = areas; exportLauncher.launch(vm.backupFileName()) },
+            onDismiss = { showExport = false },
+        )
+    }
+    importPreview?.let { data -> ImportDialog(data, onImport = vm::runImport, onDismiss = vm::cancelImport) }
+    importReport?.let { r -> ImportReportDialog(r, onDismiss = vm::closeImportReport) }
     if (showOutbox) {
         val rows by vm.outboxRows.collectAsStateWithLifecycle()
         OutboxDialog(rows, onResolve = vm::resolveOutbox, onRetry = vm::retryOutbox, onDismiss = { showOutbox = false })
