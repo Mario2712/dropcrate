@@ -76,7 +76,7 @@ import io.github.mario2712.dropcrate.ui.screens.MoreScreen
 import io.github.mario2712.dropcrate.ui.screens.PlaceholderScreen
 import kotlinx.coroutines.launch
 
-/** Hauptgerüst: swipebare Tabs (HorizontalPager) + untere Icon-Leiste mit Indikator über dem aktiven Tab. */
+/** Hauptgerüst: Tabs (HorizontalPager, Wechsel nur per Antippen) + untere Icon-Leiste mit Indikator über dem aktiven Tab. */
 @Composable
 fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEditorViewModel) {
     val tabs = MainTab.entries
@@ -195,7 +195,9 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
-                beyondViewportPageCount = 1,
+                // Tabs nur per Antippen unten wechseln, nicht per Wischen.
+                userScrollEnabled = false,
+                beyondViewportPageCount = 0,
             ) { page ->
                 val tab = tabs[page]
                 val actions = tabActions.getValue(tab)
@@ -376,8 +378,8 @@ private fun BottomTabBar(
 }
 
 /**
- * Wechselt den Tab sofort (wie Musicolet). Eine Animation baut während des Gleitens die Tab-Seiten samt Listen
- * auf und ruckelt; Wischen bleibt natürlich animiert.
+ * Wechselt den Tab sofort (wie Musicolet). Eine Animation würde während des Gleitens die Tab-Seiten samt Listen
+ * aufbauen und ruckeln.
  */
 suspend fun androidx.compose.foundation.pager.PagerState.switchTo(page: Int) {
     if (page != currentPage) scrollToPage(page)
