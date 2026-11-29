@@ -38,6 +38,7 @@ abstract class DropcrateDatabase : RoomDatabase() {
     abstract fun transferDao(): TransferDao
     abstract fun outboxDao(): OutboxDao
     abstract fun backupDao(): BackupDao
+    abstract fun statsDao(): StatsDao
 
     companion object {
         const val NAME = "dropcrate.db"

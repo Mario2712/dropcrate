@@ -162,7 +162,7 @@ private fun AlbumsAndSongs(
 }
 
 @Composable
-private fun SongList(vm: LibraryViewModel, songs: List<SongRow>, source: QueueSource, actions: LibraryActions) {
+fun SongList(vm: LibraryViewModel, songs: List<SongRow>, source: QueueSource, actions: LibraryActions) {
     val ids = songs.map { it.songId }
     if (songs.isEmpty()) {
         EmptyHint("Keine Titel.")

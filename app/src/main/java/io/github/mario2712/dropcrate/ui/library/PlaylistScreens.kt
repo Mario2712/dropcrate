@@ -14,6 +14,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.HourglassBottom
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
@@ -59,6 +63,9 @@ fun SmartList.icon(): ImageVector = when (this) {
     SmartList.RECENTLY_PLAYED -> Icons.Filled.History
     SmartList.MOST_PLAYED -> Icons.Filled.LocalFireDepartment
     SmartList.NEVER_PLAYED -> Icons.Filled.Block
+    SmartList.FORGOTTEN -> Icons.Filled.HourglassBottom
+    SmartList.OFTEN_SKIPPED -> Icons.Filled.SkipNext
+    SmartList.NEW_DISCOVERIES -> Icons.Filled.AutoAwesome
 }
 
 /** Playlists-Tab: automatische Listen oben, darunter eigene Playlists (wie Musicolet). */
@@ -68,6 +75,7 @@ fun PlaylistsTab(vm: LibraryViewModel, actions: LibraryActions) {
     var creating by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LazyColumn(Modifier.fillMaxSize()) {
+        item { NamedItem("Statistiken", null, Icons.Filled.BarChart) { actions.navigate(LibDest.Stats) } }
         items(SmartList.entries) { kind ->
             NamedItem(kind.label, null, kind.icon()) { actions.navigate(LibDest.Smart(kind)) }
         }
@@ -107,6 +115,9 @@ fun SmartListDetail(vm: LibraryViewModel, dest: LibDest.Smart, actions: LibraryA
                 when (dest.kind) {
                     SmartList.FAVORITES -> "Noch keine Favoriten. Tippe im Wiedergabe-Tab auf das Herz."
                     SmartList.RECENTLY_PLAYED, SmartList.MOST_PLAYED -> "Noch nichts gespielt."
+                    SmartList.FORGOTTEN -> "Keine Titel, die früher oft gespielt wurden und seit über 3 Monaten nicht mehr liefen."
+                    SmartList.OFTEN_SKIPPED -> "Keine Titel, die öfter übersprungen als gehört wurden (mind. 3×)."
+                    SmartList.NEW_DISCOVERIES -> "Diesen Monat noch keine Titel zum ersten Mal gehört."
                     else -> "Keine Titel."
                 },
             )

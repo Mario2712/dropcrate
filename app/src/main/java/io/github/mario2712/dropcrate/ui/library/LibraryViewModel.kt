@@ -47,6 +47,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
+    private val db: io.github.mario2712.dropcrate.data.db.DropcrateDatabase,
     private val browse: BrowseDao,
     private val scanner: LibraryScanner,
     private val settings: LibrarySettings,
@@ -62,6 +63,20 @@ class LibraryViewModel @Inject constructor(
     private val backups: io.github.mario2712.dropcrate.data.backup.BackupRepository,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
+
+    // ---------- Statistiken (Kap. 2.16) ----------
+
+    private val statsRepo = io.github.mario2712.dropcrate.data.stats.StatsRepository(db)
+    private val _statsInput = MutableStateFlow<io.github.mario2712.dropcrate.data.stats.StatsInput?>(null)
+    val statsInput: StateFlow<io.github.mario2712.dropcrate.data.stats.StatsInput?> = _statsInput.asStateFlow()
+    fun refreshStats() { viewModelScope.launch { _statsInput.value = runCatching { statsRepo.load() }.getOrNull() } }
+
+    fun tagIssueSongs(kind: TagIssue): Flow<List<SongRow>> = when (kind) {
+        TagIssue.NO_COVER -> browse.observeWithoutCover()
+        TagIssue.NO_YEAR -> browse.observeWithoutYear()
+        TagIssue.NO_GENRE -> browse.observeWithoutGenre()
+        TagIssue.NO_LYRICS -> browse.observeWithoutLyrics()
+    }
 
     // ---------- Sicherung (Kap. 2.15) ----------
 
@@ -216,6 +231,11 @@ class LibraryViewModel @Inject constructor(
         SmartList.RECENTLY_PLAYED -> browse.observeRecentlyPlayed(SMART_LIMIT)
         SmartList.MOST_PLAYED -> browse.observeMostPlayed(SMART_LIMIT)
         SmartList.NEVER_PLAYED -> browse.observeNeverPlayed()
+        SmartList.FORGOTTEN -> browse.observeForgotten(System.currentTimeMillis() - 90L * 24 * 60 * 60 * 1000)
+        SmartList.OFTEN_SKIPPED -> browse.observeOftenSkipped()
+        SmartList.NEW_DISCOVERIES -> browse.observeNewDiscoveries(
+            java.time.LocalDate.now().withDayOfMonth(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
+        )
     }
 
     fun playlistEntries(playlistId: Long): Flow<List<PlaylistEntryRow>> = playlists.observeEntries(playlistId)
@@ -354,4 +374,15 @@ enum class SmartList(val label: String) {
     RECENTLY_PLAYED("Zuletzt gespielt"),
     MOST_PLAYED("Meistgespielt"),
     NEVER_PLAYED("Nicht gespielt"),
+    FORGOTTEN("Lange nicht gehört"),
+    OFTEN_SKIPPED("Oft übersprungen"),
+    NEW_DISCOVERIES("Neu entdeckt"),
+}
+
+/** Listen fehlender Tags (STA-05). */
+enum class TagIssue(val label: String) {
+    NO_COVER("Ohne Cover"),
+    NO_YEAR("Ohne Jahr"),
+    NO_GENRE("Ohne Genre"),
+    NO_LYRICS("Ohne Songtext"),
 }

@@ -245,6 +245,43 @@ interface BrowseDao {
     )
     fun observeNeverPlayed(): Flow<List<SongRow>>
 
+    // ---------- Zusätzliche automatische Listen (STA-06) ----------
+
+    @Query(
+        """$SONG_SELECT JOIN user_song_state u ON u.songId = s.songId WHERE u.playCount >= 3 AND u.lastPlayed < :before $AVAILABLE
+        ORDER BY u.playCount DESC""",
+    )
+    fun observeForgotten(before: Long): Flow<List<SongRow>>
+
+    @Query(
+        """$SONG_SELECT JOIN user_song_state u ON u.songId = s.songId WHERE u.skipCount >= 3 AND u.skipCount >= u.playCount $AVAILABLE
+        ORDER BY u.skipCount DESC""",
+    )
+    fun observeOftenSkipped(): Flow<List<SongRow>>
+
+    @Query(
+        """$SONG_SELECT WHERE s.songId IN (SELECT songId FROM play_event GROUP BY songId HAVING MIN(startedAt) >= :since) $AVAILABLE
+        ORDER BY s.title COLLATE NOCASE""",
+    )
+    fun observeNewDiscoveries(since: Long): Flow<List<SongRow>>
+
+    // ---------- Tag-Qualität (STA-05) ----------
+
+    @Query("$SONG_SELECT WHERE s.coverKey IS NULL $AVAILABLE ORDER BY s.artistDisplay COLLATE NOCASE, s.title COLLATE NOCASE")
+    fun observeWithoutCover(): Flow<List<SongRow>>
+
+    @Query("$SONG_SELECT WHERE s.year IS NULL $AVAILABLE ORDER BY s.artistDisplay COLLATE NOCASE, s.title COLLATE NOCASE")
+    fun observeWithoutYear(): Flow<List<SongRow>>
+
+    @Query(
+        "$SONG_SELECT WHERE NOT EXISTS (SELECT 1 FROM song_genre g WHERE g.songId = s.songId) $AVAILABLE " +
+            "ORDER BY s.artistDisplay COLLATE NOCASE, s.title COLLATE NOCASE",
+    )
+    fun observeWithoutGenre(): Flow<List<SongRow>>
+
+    @Query("$SONG_SELECT WHERE s.hasLyrics = 0 $AVAILABLE ORDER BY s.artistDisplay COLLATE NOCASE, s.title COLLATE NOCASE")
+    fun observeWithoutLyrics(): Flow<List<SongRow>>
+
     // ---------- Suche (NAV-06) ----------
 
     /** Suche über Titel, Interpreten, Album, Komponisten, Genres, Sammlungen und Dateiname. [pattern] im LIKE-Format, z. B. "%abc%". */
