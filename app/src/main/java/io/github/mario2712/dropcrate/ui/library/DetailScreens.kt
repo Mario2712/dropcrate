@@ -31,7 +31,8 @@ fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActio
     val songs by remember(dest.albumId) { vm.songsOfAlbum(dest.albumId) }.collectAsStateWithLifecycle(emptyList())
     val album = vm.albums.collectAsStateWithLifecycle().value.firstOrNull { it.albumId == dest.albumId }
     val totalMs = songs.sumOf { it.durationMs }
-    val multiDisc = songs.mapNotNull { it.discNo }.distinct().size > 1
+    // Fehlende CD-Nummer zählt als CD 1
+    val multiDisc = songs.map { it.discNo ?: 1 }.distinct().size > 1
     Column(Modifier.fillMaxSize()) {
         DetailHeader(
             dest.title, onBack = actions.back,
@@ -59,9 +60,10 @@ fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActio
             val source = QueueSource(QueueSourceType.ALBUM, dest.albumId.toString(), dest.title)
             val ids = songs.map { it.songId }
             songs.forEachIndexed { index, song ->
-                if (multiDisc && song.discNo != lastDisc) {
-                    lastDisc = song.discNo
-                    item(key = "disc-${song.discNo}") { SectionTitle("CD ${song.discNo ?: "?"}") }
+                val disc = song.discNo ?: 1
+                if (multiDisc && disc != lastDisc) {
+                    lastDisc = disc
+                    item(key = "disc-$disc") { SectionTitle("CD $disc") }
                 }
                 item(key = song.songId) {
                     SongItem(

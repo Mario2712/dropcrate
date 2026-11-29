@@ -182,12 +182,12 @@ interface BrowseDao {
 
     // ---------- Songlisten ----------
 
-    @Query("$SONG_SELECT WHERE s.albumId = :albumId $AVAILABLE ORDER BY s.discNo, s.trackNo, s.title COLLATE NOCASE")
+    @Query("$SONG_SELECT WHERE s.albumId = :albumId $AVAILABLE ORDER BY COALESCE(s.discNo, 1), s.trackNo IS NULL, s.trackNo, s.title COLLATE NOCASE")
     fun observeSongsOfAlbum(albumId: Long): Flow<List<SongRow>>
 
     @Query(
         """$SONG_SELECT WHERE s.songId IN (SELECT songId FROM song_person WHERE personId = :personId AND role = :role) $AVAILABLE
-        ORDER BY s.year, al.title COLLATE NOCASE, s.discNo, s.trackNo""",
+        ORDER BY s.year, al.title COLLATE NOCASE, COALESCE(s.discNo, 1), s.trackNo IS NULL, s.trackNo""",
     )
     fun observeSongsOfPerson(personId: Long, role: PersonRole): Flow<List<SongRow>>
 
@@ -205,13 +205,13 @@ interface BrowseDao {
 
     @Query(
         """$SONG_SELECT WHERE s.songId IN (SELECT songId FROM song_genre WHERE genreId = :genreId) $AVAILABLE
-        ORDER BY s.artistDisplay COLLATE NOCASE, s.year, s.discNo, s.trackNo""",
+        ORDER BY s.artistDisplay COLLATE NOCASE, s.year, COALESCE(s.discNo, 1), s.trackNo IS NULL, s.trackNo""",
     )
     fun observeSongsOfGenre(genreId: Long): Flow<List<SongRow>>
 
     @Query(
         """$SONG_SELECT WHERE s.songId IN (SELECT songId FROM song_collection WHERE collectionId = :collectionId) $AVAILABLE
-        ORDER BY s.year, al.title COLLATE NOCASE, s.discNo, s.trackNo""",
+        ORDER BY s.year, al.title COLLATE NOCASE, COALESCE(s.discNo, 1), s.trackNo IS NULL, s.trackNo""",
     )
     fun observeSongsOfCollection(collectionId: Long): Flow<List<SongRow>>
 

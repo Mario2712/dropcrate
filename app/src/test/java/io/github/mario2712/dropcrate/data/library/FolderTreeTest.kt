@@ -50,7 +50,14 @@ class FolderTreeTest {
             row("A/d2.mp3", track = 1, disc = 2), row("A/d1.mp3", track = 5, disc = 1),
         )
         val l = FolderTree.listing(r, "A")
-        assertEquals(listOf("A/2 a.mp3", "A/10 b.mp3", "A/d1.mp3", "A/d2.mp3"), l.songs.map { it.relativePath })
+        // fehlende CD-Nummer zählt als CD 1
+        assertEquals(listOf("A/d1.mp3", "A/2 a.mp3", "A/10 b.mp3", "A/d2.mp3"), l.songs.map { it.relativePath })
+    }
+
+    @Test
+    fun `missing disc number sorts like disc 1`() {
+        val r = listOf(row("A/whoa.mp3", track = 7), row("A/all.mp3", track = 1, disc = 1), row("A/pressure.mp3", track = 2, disc = 1))
+        assertEquals(listOf("A/all.mp3", "A/pressure.mp3", "A/whoa.mp3"), FolderTree.listing(r, "A").songs.map { it.relativePath })
     }
 
     @Test

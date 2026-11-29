@@ -34,7 +34,7 @@ object FolderTree {
             .map { (name, count) -> FolderEntry(name, prefix + name, count) }
             .sortedWith(compareBy(NaturalOrderComparator) { it.name })
         val sortedSongs = songs.sortedWith(
-            compareBy<FolderSongRow>({ it.discNo ?: 0 }, { it.trackNo ?: Int.MAX_VALUE })
+            compareBy<FolderSongRow>({ it.discNo ?: 1 }, { it.trackNo ?: Int.MAX_VALUE })
                 .thenComparator { a, b -> NaturalOrderComparator.compare(fileName(a.relativePath), fileName(b.relativePath)) },
         )
         return FolderListing(normalized, folders, sortedSongs)
