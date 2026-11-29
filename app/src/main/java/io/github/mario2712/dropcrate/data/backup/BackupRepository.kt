@@ -156,6 +156,7 @@ class BackupRepository(
         put("lib.prefetch", library.prefetchCount.first().toString())
         put("lib.compilationNames", LibrarySettings.encode(library.compilationNames.first()))
         put("lib.hideGuestOnlyArtists", library.hideGuestOnlyArtists.first().toString())
+        put("lib.singlesPrefixes", LibrarySettings.encode(library.singlesPrefixes.first()))
         put("net.policy", network.policy.first().encode())
         put("net.sourceMode", network.sourceMode.first().name)
         put("net.hideUnavailable", network.hideUnavailable.first().toString())
@@ -173,6 +174,7 @@ class BackupRepository(
         s["lib.prefetch"]?.toIntOrNull()?.let { library.setPrefetchCount(it) }
         s["lib.compilationNames"]?.let { library.setCompilationNames(LibrarySettings.decode(it)) }
         s["lib.hideGuestOnlyArtists"]?.toBooleanStrictOrNull()?.let { library.setHideGuestOnlyArtists(it) }
+        s["lib.singlesPrefixes"]?.let { library.setSinglesPrefixes(LibrarySettings.decode(it)) }
         s["net.policy"]?.let { network.setPolicy(NetworkPolicy.decode(it)) }
         s["net.sourceMode"]?.let { v -> SourceMode.entries.firstOrNull { it.name == v } }?.let { network.setSourceMode(it) }
         s["net.hideUnavailable"]?.toBooleanStrictOrNull()?.let { network.setHideUnavailable(it) }

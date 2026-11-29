@@ -76,6 +76,15 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch { settings.setCompilationNames(input.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()) }
     }
 
+    val singleTracks: StateFlow<io.github.mario2712.dropcrate.data.library.SingleTracks> = settings.singlesPrefixes
+        .map { io.github.mario2712.dropcrate.data.library.SingleTracks(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, io.github.mario2712.dropcrate.data.library.SingleTracks(io.github.mario2712.dropcrate.data.library.SingleTracks.DEFAULT_PREFIXES))
+    val singlesPrefixes: StateFlow<List<String>> =
+        settings.singlesPrefixes.stateIn(viewModelScope, SharingStarted.Eagerly, io.github.mario2712.dropcrate.data.library.SingleTracks.DEFAULT_PREFIXES)
+    fun setSinglesPrefixes(input: String) {
+        viewModelScope.launch { settings.setSinglesPrefixes(input.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()) }
+    }
+
     // ---------- Statistiken (Kap. 2.16) ----------
 
     private val statsRepo = io.github.mario2712.dropcrate.data.stats.StatsRepository(db)

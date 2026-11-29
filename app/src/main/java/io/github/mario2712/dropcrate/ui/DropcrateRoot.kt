@@ -216,6 +216,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                     is LibDest.Playlist -> PlaylistDetail(vm, dest, actions)
                     LibDest.Stats -> io.github.mario2712.dropcrate.ui.stats.StatsScreen(vm, actions)
                     LibDest.Compilations -> CompilationsDetail(vm, actions)
+                    is LibDest.ArtistSingles -> io.github.mario2712.dropcrate.ui.library.ArtistSinglesDetail(vm, dest, actions)
                     is LibDest.TagIssueList -> io.github.mario2712.dropcrate.ui.stats.TagIssueDetail(vm, dest, actions)
                     LibDest.Root -> when (tab) {
                         MainTab.Albums -> AlbumsTab(vm, actions)

@@ -102,10 +102,21 @@ fun PersonDetail(vm: LibraryViewModel, dest: LibDest.Person, actions: LibraryAct
     val source = QueueSource(type, dest.personId.toString(), dest.name)
     val comp by vm.compilations.collectAsStateWithLifecycle()
     // Eigene Alben getrennt von Beiträgen auf Kompilationen und Gastauftritten (nicht bei Album-Künstlern)
-    val groups = remember(albums, comp, dest) { groupPersonAlbums(albums, dest, comp) }
+    val singles by vm.singleTracks.collectAsStateWithLifecycle()
+    val groups = remember(albums, comp, singles, dest) { groupPersonAlbums(albums, dest, comp, singles) }
     AlbumsAndSongs(
         vm, dest.name, "$roleLabel · ${songCountLabel(songs.size)}", chronological(groups.own), songs, source, actions,
         compilationAlbums = chronological(groups.compilations), guestAlbums = chronological(groups.guest),
+        singlesTile = groups.singles.takeIf { it.isNotEmpty() }?.let { s ->
+            SinglesTile(
+                label = singles.label,
+                years = io.github.mario2712.dropcrate.data.library.SingleTracks.yearRange(
+                    s.mapNotNull { io.github.mario2712.dropcrate.data.library.SingleTracks.yearOf(it.title, it.year) },
+                ),
+                songCount = s.sumOf { it.songCount },
+                onClick = { actions.navigate(LibDest.ArtistSingles(dest.personId, dest.name, dest.role)) },
+            )
+        },
     )
 }
 
@@ -144,14 +155,15 @@ private fun AlbumsAndSongs(
     actions: LibraryActions,
     compilationAlbums: List<AlbumRow> = emptyList(),
     guestAlbums: List<AlbumRow> = emptyList(),
+    singlesTile: SinglesTile? = null,
 ) {
     val ids = songs.map { it.songId }
     Column(Modifier.fillMaxSize()) {
         DetailHeader(title, subtitle = subtitle, onBack = actions.back, menu = listOf("Alle Titel bearbeiten" to { actions.onEditTags(ids) }))
         LazyColumn(Modifier.fillMaxSize()) {
-            if (albums.isNotEmpty()) {
+            if (albums.isNotEmpty() || singlesTile != null) {
                 item { SectionTitle("Alben") }
-                item { AlbumStrip(vm, albums, actions) }
+                item { AlbumStrip(vm, albums, actions, singlesTile) }
             }
             if (guestAlbums.isNotEmpty()) {
                 item { SectionTitle("Gastauftritte") }
@@ -196,7 +208,8 @@ private fun SongRowItem(vm: LibraryViewModel, song: SongRow, onLongClick: () -> 
 }
 
 @Composable
-private fun AlbumStrip(vm: LibraryViewModel, albums: List<AlbumRow>, actions: LibraryActions) {
+private fun AlbumStrip(vm: LibraryViewModel, albums: List<AlbumRow>, actions: LibraryActions, trailing: SinglesTile? = null) {
+    val singles by vm.singleTracks.collectAsStateWithLifecycle()
     LazyRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         items(albums, key = { it.albumId }) { album ->
             Column(Modifier.width(140.dp)) {
@@ -204,20 +217,93 @@ private fun AlbumStrip(vm: LibraryViewModel, albums: List<AlbumRow>, actions: Li
                     title = album.title,
                     subtitle = album.year?.toString() ?: "",
                     cover = vm.coverFile(album.coverKey),
+                    placeholder = albumPlaceholder(album, singles),
                     onClick = { actions.navigate(LibDest.Album(album.albumId, album.title)) },
                 )
+            }
+        }
+        if (trailing != null) {
+            item(key = "singles") {
+                Column(Modifier.width(140.dp)) {
+                    AlbumTile(
+                        title = trailing.label,
+                        subtitle = listOfNotNull(trailing.years, songCountLabel(trailing.songCount)).joinToString(" · "),
+                        cover = null,
+                        placeholder = trailing.years ?: "♪",
+                        onClick = trailing.onClick,
+                    )
+                }
             }
         }
     }
 }
 
-data class PersonAlbums(val own: List<AlbumRow>, val guest: List<AlbumRow>, val compilations: List<AlbumRow>)
+/** Zusammengefasste Kachel für alle Einzeltitel-Hüllen eines Künstlers. */
+class SinglesTile(val label: String, val years: String?, val songCount: Int, val onClick: () -> Unit)
+
+/** Alle Einzeltitel-Hüllen eines Künstlers in einer Liste, nach Jahr gegliedert. */
+@Composable
+fun ArtistSinglesDetail(vm: LibraryViewModel, dest: LibDest.ArtistSingles, actions: LibraryActions) {
+    val albums by remember(dest) { vm.albumsOfPerson(dest.personId, dest.role) }.collectAsStateWithLifecycle(emptyList())
+    val allSongs by remember(dest) { vm.songsOfPerson(dest.personId, dest.role) }.collectAsStateWithLifecycle(emptyList())
+    val singles by vm.singleTracks.collectAsStateWithLifecycle()
+    val comp by vm.compilations.collectAsStateWithLifecycle()
+    val person = LibDest.Person(dest.personId, dest.name, dest.role)
+    val titles = remember(albums, singles, comp) { groupPersonAlbums(albums, person, comp, singles).singles.map { it.title.trim().lowercase() }.toSet() }
+    val byYear = remember(allSongs, titles) {
+        allSongs.filter { it.albumTitle?.trim()?.lowercase() in titles }
+            .groupBy { io.github.mario2712.dropcrate.data.library.SingleTracks.yearOf(it.albumTitle, it.year) }
+            .toSortedMap(nullsLast(naturalOrder()))
+    }
+    val ordered = byYear.values.flatten()
+    val ids = ordered.map { it.songId }
+    val source = QueueSource(QueueSourceType.ARTIST, "singles-${dest.personId}", "${dest.name} – ${singles.label}")
+    Column(Modifier.fillMaxSize()) {
+        DetailHeader(
+            singles.label, subtitle = "${dest.name} · ${songCountLabel(ordered.size)}", onBack = actions.back,
+            menu = listOf("Alle Titel bearbeiten" to { actions.onEditTags(ids) }),
+        )
+        if (ordered.isEmpty()) {
+            EmptyHint("Keine Titel.")
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                var index = 0
+                byYear.forEach { (year, songs) ->
+                    item(key = "year-$year") { SectionTitle(year?.toString() ?: "Ohne Jahr") }
+                    songs.forEach { song ->
+                        val i = index++
+                        item(key = song.songId) { SongRowItem(vm, song, actions.songSheet(song.songId)) { actions.onPlay(source, ids, i) } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+data class PersonAlbums(
+    val own: List<AlbumRow>,
+    val guest: List<AlbumRow>,
+    val compilations: List<AlbumRow>,
+    /** Eigene Einzeltitel-Hüllen („Non-Album Tracks JJJJ“), werden als eine Kachel gezeigt. */
+    val singles: List<AlbumRow> = emptyList(),
+)
 
 /**
  * Teilt die Alben eines Interpreten auf: eigene (er ist Album-Künstler), Kompilationen und Gastauftritte
  * (Alben anderer Album-Künstler, z. B. Marianne Faithfull auf Metallicas „Reload“). Bei Album-Künstlern zählen alle als eigene.
  */
-fun groupPersonAlbums(albums: List<AlbumRow>, dest: LibDest.Person, comp: io.github.mario2712.dropcrate.data.library.Compilations): PersonAlbums {
+fun groupPersonAlbums(
+    albums: List<AlbumRow>,
+    dest: LibDest.Person,
+    comp: io.github.mario2712.dropcrate.data.library.Compilations,
+    singleTracks: io.github.mario2712.dropcrate.data.library.SingleTracks = io.github.mario2712.dropcrate.data.library.SingleTracks(emptyList()),
+): PersonAlbums {
+    val base = groupWithoutSingles(albums, dest, comp)
+    val (singles, own) = base.own.partition { singleTracks.isSinglesAlbum(it.title) }
+    return base.copy(own = own, singles = singles)
+}
+
+private fun groupWithoutSingles(albums: List<AlbumRow>, dest: LibDest.Person, comp: io.github.mario2712.dropcrate.data.library.Compilations): PersonAlbums {
     if (dest.role == PersonRole.ALBUM_ARTIST) return PersonAlbums(albums, emptyList(), emptyList())
     val (compilations, rest) = albums.partition { comp.isCompilationArtist(it.albumArtistDisplay) }
     if (dest.role != PersonRole.ARTIST) return PersonAlbums(rest, emptyList(), compilations)

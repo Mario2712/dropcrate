@@ -125,6 +125,8 @@ fun MoreScreen(vm: LibraryViewModel) {
 
     val compilationNames by vm.compilationNames.collectAsStateWithLifecycle()
     val hideGuestOnly by vm.hideGuestOnlyArtists.collectAsStateWithLifecycle()
+    val singlesPrefixes by vm.singlesPrefixes.collectAsStateWithLifecycle()
+    var editSingles by rememberSaveable { mutableStateOf(false) }
     var editCompilations by rememberSaveable { mutableStateOf(false) }
     var editRoot by rememberSaveable { mutableStateOf(false) }
     var editSeparators by rememberSaveable { mutableStateOf(false) }
@@ -167,6 +169,15 @@ fun MoreScreen(vm: LibraryViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 InfoRow("Album-Künstler für Kompilationen", compilationNames.joinToString(", "), onClick = { editCompilations = true })
+
+                Section("Einzeltitel")
+                Text(
+                    "Alben, deren Titel so beginnt (z. B. „Non-Album Tracks 2010“), werden pro Künstler zu einer Kachel zusammengefasst " +
+                        "und erscheinen im Alben-Tab unter „Einzeltitel“.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                InfoRow("Albumtitel beginnt mit", singlesPrefixes.joinToString(", "), onClick = { editSingles = true })
 
                 Section("Gastmusiker")
                 Text(
@@ -414,6 +425,15 @@ fun MoreScreen(vm: LibraryViewModel) {
             hint = "Anzahl Tage ohne Wiedergabe (0 = nie). Die aktive Warteschlange bleibt immer erhalten.",
             onDismiss = { editCleanup = false },
             onConfirm = { vm.setQueueCleanupDays(it); editCleanup = false },
+        )
+    }
+    if (editSingles) {
+        TextInputDialog(
+            title = "Einzeltitel-Hüllen",
+            initial = singlesPrefixes.joinToString(", "),
+            hint = "Anfänge von Albumtiteln, durch Komma getrennt, z. B. Non-Album Tracks, Singles. Der erste Eintrag ist der Name der Kachel.",
+            onDismiss = { editSingles = false },
+            onConfirm = { vm.setSinglesPrefixes(it); editSingles = false },
         )
     }
     if (editCompilations) {

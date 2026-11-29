@@ -210,13 +210,30 @@ fun NamedItem(name: String, detail: String?, icon: ImageVector? = null, onClick:
 }
 
 @Composable
-fun AlbumTile(title: String, subtitle: String, cover: File?, onClick: () -> Unit) {
+fun AlbumTile(title: String, subtitle: String, cover: File?, placeholder: String? = null, onClick: () -> Unit) {
     Column(
         Modifier
             .clickable(onClick = onClick)
             .padding(8.dp),
     ) {
-        CoverImage(cover, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+        if (cover == null && placeholder != null) {
+            // Ohne Cover: Text (z. B. Jahreszahl) statt des Noten-Symbols
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    placeholder,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(8.dp),
+                )
+            }
+        } else {
+            CoverImage(cover, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+        }
         Spacer(Modifier.height(6.dp))
         Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(

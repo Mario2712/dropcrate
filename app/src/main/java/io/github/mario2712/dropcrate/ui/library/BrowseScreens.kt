@@ -97,17 +97,19 @@ fun chronological(albums: List<AlbumRow>) = sortAlbums(albums, AlbumSort.YEAR)
 fun AlbumsTab(vm: LibraryViewModel, actions: LibraryActions) {
     val albums by vm.albums.collectAsStateWithLifecycle()
     val comp by vm.compilations.collectAsStateWithLifecycle()
+    val singles by vm.singleTracks.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(AlbumSort.TITLE) }
     var kind by rememberSaveable { mutableStateOf(AlbumKind.ALL) }
     Column(Modifier.fillMaxSize()) {
         ChipRow(AlbumKind.entries.map { it to it.label }, kind) { kind = it }
         FilterBar(query, { query = it }, "Alben durchsuchen …", AlbumSort.entries.map { it to it.label }, sort, { sort = it })
-        val shown = remember(albums, query, sort, kind, comp) {
+        val shown = remember(albums, query, sort, kind, comp, singles) {
             val byKind = when (kind) {
                 AlbumKind.ALL -> albums
-                AlbumKind.ALBUMS -> albums.filterNot { comp.isCompilationArtist(it.albumArtistDisplay) }
+                AlbumKind.ALBUMS -> albums.filterNot { comp.isCompilationArtist(it.albumArtistDisplay) || singles.isSinglesAlbum(it.title) }
                 AlbumKind.COMPILATIONS -> albums.filter { comp.isCompilationArtist(it.albumArtistDisplay) }
+                AlbumKind.SINGLES -> albums.filter { singles.isSinglesAlbum(it.title) }
             }
             sortAlbums(byKind.filterBy(query) { it.title + " " + it.albumArtistDisplay }, sort)
         }
@@ -116,7 +118,7 @@ fun AlbumsTab(vm: LibraryViewModel, actions: LibraryActions) {
 }
 
 /** Filter im Alben-Tab: Kompilationen (Album-Künstler z. B. „Various Artists“) getrennt von normalen Alben. */
-enum class AlbumKind(val label: String) { ALL("Alle"), ALBUMS("Alben"), COMPILATIONS("Kompilationen") }
+enum class AlbumKind(val label: String) { ALL("Alle"), ALBUMS("Alben"), COMPILATIONS("Kompilationen"), SINGLES("Einzeltitel") }
 
 /** Alle Kompilationen (Eintrag „Kompilationen“ bei den Album-Künstlern). */
 @Composable
@@ -139,12 +141,14 @@ fun AlbumGrid(vm: LibraryViewModel, albums: List<AlbumRow>, actions: LibraryActi
         return
     }
     val comp by vm.compilations.collectAsStateWithLifecycle()
+    val singles by vm.singleTracks.collectAsStateWithLifecycle()
     LazyVerticalGrid(columns = GridCells.Adaptive(150.dp), modifier = Modifier.fillMaxSize()) {
         items(albums, key = { it.albumId }) { album ->
             AlbumTile(
                 title = album.title,
                 subtitle = listOfNotNull(albumArtistLabel(album.albumArtistDisplay, comp), album.year?.toString()).joinToString(" · "),
                 cover = vm.coverFile(album.coverKey),
+                placeholder = albumPlaceholder(album, singles),
                 onClick = { actions.navigate(LibDest.Album(album.albumId, album.title)) },
             )
         }
@@ -251,3 +255,8 @@ fun albumArtistLabel(albumArtist: String, comp: io.github.mario2712.dropcrate.da
     comp.isCompilationArtist(albumArtist) -> io.github.mario2712.dropcrate.data.library.Compilations.DISPLAY
     else -> albumArtist
 }
+
+/** Platzhalter ohne Cover: bei Einzeltitel-Hüllen die Jahreszahl. */
+fun albumPlaceholder(album: AlbumRow, singles: io.github.mario2712.dropcrate.data.library.SingleTracks): String? =
+    if (singles.isSinglesAlbum(album.title)) io.github.mario2712.dropcrate.data.library.SingleTracks.yearOf(album.title, album.year)?.toString() ?: album.title
+    else null

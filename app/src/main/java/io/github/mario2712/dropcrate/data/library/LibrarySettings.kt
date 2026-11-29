@@ -53,6 +53,17 @@ class LibrarySettings(private val context: Context) {
     }
     private val queueCleanupDaysKey = intPreferencesKey("queue_cleanup_days")
     private val compilationNamesKey = stringPreferencesKey("compilation_names")
+    private val singlesPrefixesKey = stringPreferencesKey("singles_prefixes")
+
+    /** Albumtitel-Präfixe für Einzeltitel-Hüllen (z. B. „Non-Album Tracks“). */
+    val singlesPrefixes: Flow<List<String>> = context.libraryDataStore.data.map { prefs ->
+        prefs[singlesPrefixesKey]?.let(::decode) ?: SingleTracks.DEFAULT_PREFIXES
+    }
+
+    suspend fun setSinglesPrefixes(prefixes: List<String>) {
+        context.libraryDataStore.edit { it[singlesPrefixesKey] = encode(prefixes) }
+    }
+
     private val hideGuestOnlyKey = androidx.datastore.preferences.core.booleanPreferencesKey("hide_guest_only_artists")
     private val guestSplitDoneKey = androidx.datastore.preferences.core.booleanPreferencesKey("guest_split_v2")
 

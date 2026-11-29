@@ -31,4 +31,17 @@ class PersonAlbumsTest {
         assertEquals(listOf(1L, 3L, 4L), g.own.map { it.albumId })
         assertEquals(emptyList<AlbumRow>(), g.guest)
     }
+
+    @Test
+    fun `singles holders are grouped separately`() {
+        val list = listOf(
+            AlbumRow(1, "Nightmare", "Avenged Sevenfold", 2010, 11, null),
+            AlbumRow(2, "Non-Album Tracks 2010", "Avenged Sevenfold", 2010, 1, null),
+            AlbumRow(3, "Non-Album Tracks 2011", "Avenged Sevenfold", 2011, 2, null),
+        )
+        val singles = io.github.mario2712.dropcrate.data.library.SingleTracks(io.github.mario2712.dropcrate.data.library.SingleTracks.DEFAULT_PREFIXES)
+        val g = groupPersonAlbums(list, LibDest.Person(1, "Avenged Sevenfold", PersonRole.ARTIST), comp, singles)
+        assertEquals(listOf(1L), g.own.map { it.albumId })
+        assertEquals(listOf(2L, 3L), g.singles.map { it.albumId })
+    }
 }
