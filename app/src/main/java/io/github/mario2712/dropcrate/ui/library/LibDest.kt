@@ -14,6 +14,7 @@ sealed interface LibDest {
     data class Smart(val kind: SmartList) : LibDest
     data class Playlist(val playlistId: Long, val name: String) : LibDest
     data object Stats : LibDest
+    data object Compilations : LibDest
     data class TagIssueList(val kind: TagIssue) : LibDest
 }
 

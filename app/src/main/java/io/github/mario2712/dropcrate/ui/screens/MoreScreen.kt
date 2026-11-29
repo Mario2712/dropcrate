@@ -123,6 +123,8 @@ fun MoreScreen(vm: LibraryViewModel) {
         MorePage.ABOUT -> "Version ${BuildConfig.VERSION_NAME}"
     }
 
+    val compilationNames by vm.compilationNames.collectAsStateWithLifecycle()
+    var editCompilations by rememberSaveable { mutableStateOf(false) }
     var editRoot by rememberSaveable { mutableStateOf(false) }
     var editSeparators by rememberSaveable { mutableStateOf(false) }
     var newException by rememberSaveable { mutableStateOf("") }
@@ -155,6 +157,15 @@ fun MoreScreen(vm: LibraryViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 InfoRow("Trennzeichen", LibrarySettings.formatForUser(separators), onClick = { editSeparators = true })
+
+                Section("Kompilationen")
+                Text(
+                    "Alben mit einem dieser Album-Künstler gelten als Kompilation (Sampler, Soundtrack …): eigener Filter im Alben-Tab, " +
+                        "„Kompilationen“ bei den Album-Künstlern und „Auf Kompilationen“ auf Interpretenseiten.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                InfoRow("Album-Künstler für Kompilationen", compilationNames.joinToString(", "), onClick = { editCompilations = true })
 
                 Section("Ausnahmen (werden nie getrennt)")
                 if (exceptions.isEmpty()) {
@@ -387,6 +398,15 @@ fun MoreScreen(vm: LibraryViewModel) {
             hint = "Anzahl Tage ohne Wiedergabe (0 = nie). Die aktive Warteschlange bleibt immer erhalten.",
             onDismiss = { editCleanup = false },
             onConfirm = { vm.setQueueCleanupDays(it); editCleanup = false },
+        )
+    }
+    if (editCompilations) {
+        TextInputDialog(
+            title = "Album-Künstler für Kompilationen",
+            initial = compilationNames.joinToString(", "),
+            hint = "Durch Komma getrennt. Der erste Name wird beim „Als Kompilation markieren“ im Tag-Editor eingetragen.",
+            onDismiss = { editCompilations = false },
+            onConfirm = { vm.setCompilationNames(it); editCompilations = false },
         )
     }
     if (editSeparators) {

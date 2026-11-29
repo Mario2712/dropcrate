@@ -128,6 +128,12 @@ fun TagEditorScreen(vm: TagEditorViewModel, onSaved: (SaveResult) -> Unit) {
                         FIELDS.forEach { row ->
                             if (row.size == 1) {
                                 TagInput(row[0], state, vm)
+                                if (row[0] == TagField.ALBUM_ARTIST) {
+                                    val isComp = state.text(TagField.COMPILATION) == "1" && !state.isMixed(TagField.COMPILATION)
+                                    TextButton(onClick = vm::markCompilation, enabled = !isComp) {
+                                        Text(if (isComp) "Als Kompilation markiert" else "Als Kompilation markieren")
+                                    }
+                                }
                             } else {
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     row.forEach { f -> Box(Modifier.weight(1f)) { TagInput(f, state, vm) } }

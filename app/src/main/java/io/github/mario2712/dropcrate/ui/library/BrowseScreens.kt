@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material.icons.filled.LibraryMusic
 import io.github.mario2712.dropcrate.data.db.AlbumRow
 import io.github.mario2712.dropcrate.data.db.PersonRole
 import io.github.mario2712.dropcrate.data.library.FolderTree
@@ -95,12 +96,39 @@ fun chronological(albums: List<AlbumRow>) = sortAlbums(albums, AlbumSort.YEAR)
 @Composable
 fun AlbumsTab(vm: LibraryViewModel, actions: LibraryActions) {
     val albums by vm.albums.collectAsStateWithLifecycle()
+    val comp by vm.compilations.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(AlbumSort.TITLE) }
+    var kind by rememberSaveable { mutableStateOf(AlbumKind.ALL) }
     Column(Modifier.fillMaxSize()) {
+        ChipRow(AlbumKind.entries.map { it to it.label }, kind) { kind = it }
         FilterBar(query, { query = it }, "Alben durchsuchen …", AlbumSort.entries.map { it to it.label }, sort, { sort = it })
-        val shown = remember(albums, query, sort) { sortAlbums(albums.filterBy(query) { it.title + " " + it.albumArtistDisplay }, sort) }
+        val shown = remember(albums, query, sort, kind, comp) {
+            val byKind = when (kind) {
+                AlbumKind.ALL -> albums
+                AlbumKind.ALBUMS -> albums.filterNot { comp.isCompilationArtist(it.albumArtistDisplay) }
+                AlbumKind.COMPILATIONS -> albums.filter { comp.isCompilationArtist(it.albumArtistDisplay) }
+            }
+            sortAlbums(byKind.filterBy(query) { it.title + " " + it.albumArtistDisplay }, sort)
+        }
         AlbumGrid(vm, shown, actions, emptyText = if (albums.isEmpty()) "Noch keine Alben." else "Keine Treffer.")
+    }
+}
+
+/** Filter im Alben-Tab: Kompilationen (Album-Künstler z. B. „Various Artists“) getrennt von normalen Alben. */
+enum class AlbumKind(val label: String) { ALL("Alle"), ALBUMS("Alben"), COMPILATIONS("Kompilationen") }
+
+/** Alle Kompilationen (Eintrag „Kompilationen“ bei den Album-Künstlern). */
+@Composable
+fun CompilationsDetail(vm: LibraryViewModel, actions: LibraryActions) {
+    val albums by vm.albums.collectAsStateWithLifecycle()
+    val comp by vm.compilations.collectAsStateWithLifecycle()
+    val shown = remember(albums, comp) {
+        albums.filter { comp.isCompilationArtist(it.albumArtistDisplay) }.sortedWith(compareBy(NaturalOrderComparator) { it.title })
+    }
+    Column(Modifier.fillMaxSize()) {
+        DetailHeader("Kompilationen", subtitle = if (shown.size == 1) "1 Album" else "${shown.size} Alben", onBack = actions.back)
+        AlbumGrid(vm, shown, actions, emptyText = "Keine Kompilationen.")
     }
 }
 
@@ -110,11 +138,12 @@ fun AlbumGrid(vm: LibraryViewModel, albums: List<AlbumRow>, actions: LibraryActi
         EmptyHint(emptyText)
         return
     }
+    val comp by vm.compilations.collectAsStateWithLifecycle()
     LazyVerticalGrid(columns = GridCells.Adaptive(150.dp), modifier = Modifier.fillMaxSize()) {
         items(albums, key = { it.albumId }) { album ->
             AlbumTile(
                 title = album.title,
-                subtitle = listOfNotNull(album.albumArtistDisplay.ifEmpty { null }, album.year?.toString()).joinToString(" · "),
+                subtitle = listOfNotNull(albumArtistLabel(album.albumArtistDisplay, comp), album.year?.toString()).joinToString(" · "),
                 cover = vm.coverFile(album.coverKey),
                 onClick = { actions.navigate(LibDest.Album(album.albumId, album.title)) },
             )
@@ -137,7 +166,13 @@ fun ArtistsTab(vm: LibraryViewModel, actions: LibraryActions) {
     var role by rememberSaveable { mutableStateOf(PersonRole.ALBUM_ARTIST) }
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(NamedSort.NAME) }
-    val persons by remember(role) { vm.persons(role) }.collectAsStateWithLifecycle(emptyList())
+    val allPersons by remember(role) { vm.persons(role) }.collectAsStateWithLifecycle(emptyList())
+    val comp by vm.compilations.collectAsStateWithLifecycle()
+    // Album-Künstler wie „Various Artists“ erscheinen gesammelt als „Kompilationen“ am Ende der Liste.
+    val compilationSongs = if (role == PersonRole.ALBUM_ARTIST) allPersons.filter { comp.isCompilationArtist(it.name) }.sumOf { it.songCount } else 0
+    val persons = remember(allPersons, comp, role) {
+        if (role == PersonRole.ALBUM_ARTIST) allPersons.filterNot { comp.isCompilationArtist(it.name) } else allPersons
+    }
     Column(Modifier.fillMaxSize()) {
         ChipRow(ROLE_CHIPS, role) { role = it }
         val label = ROLE_CHIPS.first { it.first == role }.second
@@ -146,12 +181,17 @@ fun ArtistsTab(vm: LibraryViewModel, actions: LibraryActions) {
             val f = persons.filterBy(query) { it.name }
             if (sort == NamedSort.COUNT) f.sortedByDescending { it.songCount } else f
         }
-        if (shown.isEmpty()) {
+        if (shown.isEmpty() && compilationSongs == 0) {
             EmptyHint(if (persons.isEmpty()) "Keine Einträge." else "Keine Treffer.")
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(shown, key = { it.id }) { p ->
                     NamedItem(p.name, songCountLabel(p.songCount)) { actions.navigate(LibDest.Person(p.id, p.name, role)) }
+                }
+                if (compilationSongs > 0 && query.isBlank()) {
+                    item(key = "compilations") {
+                        NamedItem("Kompilationen", songCountLabel(compilationSongs), Icons.Filled.LibraryMusic) { actions.navigate(LibDest.Compilations) }
+                    }
                 }
             }
         }
@@ -197,4 +237,11 @@ fun GenresTab(vm: LibraryViewModel, actions: LibraryActions) {
             }
         }
     }
+}
+
+/** Anzeige des Album-Künstlers; Kompilationen als „Verschiedene Interpreten“. */
+fun albumArtistLabel(albumArtist: String, comp: io.github.mario2712.dropcrate.data.library.Compilations): String? = when {
+    albumArtist.isEmpty() -> null
+    comp.isCompilationArtist(albumArtist) -> io.github.mario2712.dropcrate.data.library.Compilations.DISPLAY
+    else -> albumArtist
 }

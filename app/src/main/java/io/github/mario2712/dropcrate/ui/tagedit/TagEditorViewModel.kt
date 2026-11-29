@@ -95,6 +95,15 @@ class TagEditorViewModel @Inject constructor(
 
     fun edit(field: TagField, value: String) = _state.update { it.copy(edited = it.edited + (field to value)) }
 
+    /** Album-Künstler auf den Kompilations-Namen (z. B. „Various Artists“) setzen und das Kompilations-Flag (TCMP). */
+    fun markCompilation() {
+        viewModelScope.launch {
+            val name = io.github.mario2712.dropcrate.data.library.Compilations(settings.compilationNames.first()).preferredName
+            edit(TagField.ALBUM_ARTIST, name)
+            edit(TagField.COMPILATION, "1")
+        }
+    }
+
     fun removeCover() = _state.update { it.copy(coverPreview = null, coverChange = CoverChange.Remove) }
 
     fun setCover(uri: Uri) {

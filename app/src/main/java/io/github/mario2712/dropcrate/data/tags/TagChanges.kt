@@ -17,6 +17,8 @@ enum class TagField(val label: String, val multiValue: Boolean = false) {
     YEAR("Jahr"),
     COMMENT("Kommentar"),
     LYRICS("Songtext"),
+    /** Kompilations-Flag (TCMP, wie iTunes): "1" = Teil einer Kompilation, leer = nein. Nicht als Textfeld im Editor. */
+    COMPILATION("Kompilation"),
 }
 
 sealed interface CoverChange {
@@ -62,6 +64,7 @@ data class TagChanges(
                 TagField.GROUPING -> setText("TIT1", value)
                 TagField.LYRICIST -> setText("TEXT", value)
                 TagField.YEAR -> setText("TDRC", value)
+                TagField.COMPILATION -> setText("TCMP", value.takeIf { it == "1" }.orEmpty())
                 TagField.TRACK, TagField.TRACK_TOTAL, TagField.DISC, TagField.DISC_TOTAL -> Unit // unten zusammengefasst
                 TagField.COMMENT -> {
                     frames.removeAll { it is Id3Frame.LanguageText && it.id == "COMM" && !it.description.startsWith("iTun") }

@@ -52,6 +52,16 @@ class LibrarySettings(private val context: Context) {
         context.libraryDataStore.edit { it[onlineSearchKey] = enabled }
     }
     private val queueCleanupDaysKey = intPreferencesKey("queue_cleanup_days")
+    private val compilationNamesKey = stringPreferencesKey("compilation_names")
+
+    /** Album-Künstler, die eine Kompilation kennzeichnen (z. B. „Various Artists“). */
+    val compilationNames: Flow<List<String>> = context.libraryDataStore.data.map { prefs ->
+        prefs[compilationNamesKey]?.let(::decode) ?: Compilations.DEFAULT_NAMES
+    }
+
+    suspend fun setCompilationNames(names: List<String>) {
+        context.libraryDataStore.edit { it[compilationNamesKey] = encode(names) }
+    }
 
     /** Maximale Anzahl Warteschlangen (QUE-01), 1–10. */
     val maxQueues: Flow<Int> = context.libraryDataStore.data.map { it[maxQueuesKey] ?: DEFAULT_MAX_QUEUES }

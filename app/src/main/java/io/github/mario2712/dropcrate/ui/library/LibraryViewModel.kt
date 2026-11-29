@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -63,6 +64,17 @@ class LibraryViewModel @Inject constructor(
     private val backups: io.github.mario2712.dropcrate.data.backup.BackupRepository,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
+
+    // ---------- Kompilationen ----------
+
+    val compilations: StateFlow<io.github.mario2712.dropcrate.data.library.Compilations> = settings.compilationNames
+        .map { io.github.mario2712.dropcrate.data.library.Compilations(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, io.github.mario2712.dropcrate.data.library.Compilations(io.github.mario2712.dropcrate.data.library.Compilations.DEFAULT_NAMES))
+    val compilationNames: StateFlow<List<String>> =
+        settings.compilationNames.stateIn(viewModelScope, SharingStarted.Eagerly, io.github.mario2712.dropcrate.data.library.Compilations.DEFAULT_NAMES)
+    fun setCompilationNames(input: String) {
+        viewModelScope.launch { settings.setCompilationNames(input.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()) }
+    }
 
     // ---------- Statistiken (Kap. 2.16) ----------
 

@@ -45,7 +45,8 @@ fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActio
                     Spacer(Modifier.width(16.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(dest.title, style = MaterialTheme.typography.titleMedium)
-                        album?.albumArtistDisplay?.takeIf { it.isNotEmpty() }?.let {
+                        val comp by vm.compilations.collectAsStateWithLifecycle()
+                        album?.albumArtistDisplay?.let { albumArtistLabel(it, comp) }?.let {
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text(
@@ -99,7 +100,13 @@ fun PersonDetail(vm: LibraryViewModel, dest: LibDest.Person, actions: LibraryAct
         PersonRole.COMPOSER -> QueueSourceType.COMPOSER
     }
     val source = QueueSource(type, dest.personId.toString(), dest.name)
-    AlbumsAndSongs(vm, dest.name, "$roleLabel · ${songCountLabel(songs.size)}", chronological(albums), songs, source, actions)
+    val comp by vm.compilations.collectAsStateWithLifecycle()
+    // Eigene Alben getrennt von Beiträgen auf Kompilationen (nicht bei Album-Künstlern – dort gehören alle Alben dazu)
+    val (onCompilations, own) = remember(albums, comp, dest.role) {
+        if (dest.role == PersonRole.ALBUM_ARTIST) emptyList<AlbumRow>() to albums
+        else albums.partition { comp.isCompilationArtist(it.albumArtistDisplay) }
+    }
+    AlbumsAndSongs(vm, dest.name, "$roleLabel · ${songCountLabel(songs.size)}", chronological(own), songs, source, actions, chronological(onCompilations))
 }
 
 @Composable
@@ -135,6 +142,7 @@ private fun AlbumsAndSongs(
     songs: List<SongRow>,
     source: QueueSource,
     actions: LibraryActions,
+    compilationAlbums: List<AlbumRow> = emptyList(),
 ) {
     val ids = songs.map { it.songId }
     Column(Modifier.fillMaxSize()) {
@@ -142,20 +150,11 @@ private fun AlbumsAndSongs(
         LazyColumn(Modifier.fillMaxSize()) {
             if (albums.isNotEmpty()) {
                 item { SectionTitle("Alben") }
-                item {
-                    LazyRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                        items(albums, key = { it.albumId }) { album ->
-                            Column(Modifier.width(140.dp)) {
-                                AlbumTile(
-                                    title = album.title,
-                                    subtitle = album.year?.toString() ?: "",
-                                    cover = vm.coverFile(album.coverKey),
-                                    onClick = { actions.navigate(LibDest.Album(album.albumId, album.title)) },
-                                )
-                            }
-                        }
-                    }
-                }
+                item { AlbumStrip(vm, albums, actions) }
+            }
+            if (compilationAlbums.isNotEmpty()) {
+                item { SectionTitle("Auf Kompilationen") }
+                item { AlbumStrip(vm, compilationAlbums, actions) }
             }
             item { SectionTitle("Titel") }
             itemsIndexed(songs, key = { _, s -> s.songId }) { index, song -> SongRowItem(vm, song, actions.songSheet(song.songId)) { actions.onPlay(source, ids, index) } }
@@ -189,4 +188,20 @@ private fun SongRowItem(vm: LibraryViewModel, song: SongRow, onLongClick: () -> 
         onLongClick = onLongClick,
         onClick = onClick,
     )
+}
+
+@Composable
+private fun AlbumStrip(vm: LibraryViewModel, albums: List<AlbumRow>, actions: LibraryActions) {
+    LazyRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        items(albums, key = { it.albumId }) { album ->
+            Column(Modifier.width(140.dp)) {
+                AlbumTile(
+                    title = album.title,
+                    subtitle = album.year?.toString() ?: "",
+                    cover = vm.coverFile(album.coverKey),
+                    onClick = { actions.navigate(LibDest.Album(album.albumId, album.title)) },
+                )
+            }
+        }
+    }
 }

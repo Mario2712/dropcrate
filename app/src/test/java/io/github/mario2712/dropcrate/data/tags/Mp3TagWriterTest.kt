@@ -93,6 +93,17 @@ class Mp3TagWriterTest {
     }
 
     @Test
+    fun `compilation flag is written and removed`() {
+        val f = mp3(v23)
+        Mp3TagWriter.write(f, TagChanges(mapOf(TagField.ALBUM_ARTIST to "Various Artists", TagField.COMPILATION to "1")))
+        val t = analyze(f).tags
+        assertTrue(t.compilation)
+        assertEquals(listOf("Various Artists"), t.albumArtists)
+        Mp3TagWriter.write(f, TagChanges(mapOf(TagField.COMPILATION to "")))
+        assertTrue(!analyze(f).tags.compilation)
+    }
+
+    @Test
     fun `multi value and unicode fields`() {
         val f = mp3(v23)
         Mp3TagWriter.write(

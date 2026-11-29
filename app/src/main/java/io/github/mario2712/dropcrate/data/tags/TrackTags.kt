@@ -25,6 +25,8 @@ data class TrackTags(
     val discTotal: Int? = null,
     val comment: String? = null,
     val lyrics: String? = null,
+    /** TCMP = "1" (Kompilation, z. B. von iTunes gesetzt). */
+    val compilation: Boolean = false,
     /** Eigene stabile ID (TXXX:DROPCRATE_ID). */
     val dropcrateId: String? = null,
     val sortTitle: String? = null,
@@ -75,6 +77,7 @@ data class TrackTags(
                 discNo = discNo,
                 discTotal = discTotal,
                 comment = comment ?: v1?.comment,
+                compilation = first("TCMP")?.trim() == "1",
                 lyrics = lyrics,
                 dropcrateId = v2?.userText(DROPCRATE_ID_DESCRIPTION)?.firstOrNull { it.isNotBlank() }?.trim(),
                 sortTitle = first("TSOT"),

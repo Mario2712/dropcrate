@@ -46,6 +46,7 @@ import io.github.mario2712.dropcrate.ui.library.AlbumDetail
 import io.github.mario2712.dropcrate.ui.library.AlbumsTab
 import io.github.mario2712.dropcrate.ui.library.ArtistsTab
 import io.github.mario2712.dropcrate.ui.library.CollectionDetail
+import io.github.mario2712.dropcrate.ui.library.CompilationsDetail
 import io.github.mario2712.dropcrate.ui.library.FoldersTab
 import io.github.mario2712.dropcrate.ui.library.GenreDetail
 import io.github.mario2712.dropcrate.ui.library.GenresTab
@@ -214,6 +215,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                     is LibDest.Smart -> SmartListDetail(vm, dest, actions)
                     is LibDest.Playlist -> PlaylistDetail(vm, dest, actions)
                     LibDest.Stats -> io.github.mario2712.dropcrate.ui.stats.StatsScreen(vm, actions)
+                    LibDest.Compilations -> CompilationsDetail(vm, actions)
                     is LibDest.TagIssueList -> io.github.mario2712.dropcrate.ui.stats.TagIssueDetail(vm, dest, actions)
                     LibDest.Root -> when (tab) {
                         MainTab.Albums -> AlbumsTab(vm, actions)

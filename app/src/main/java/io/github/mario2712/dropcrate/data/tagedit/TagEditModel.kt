@@ -26,6 +26,7 @@ object TagEditModel {
         TagField.YEAR -> tags.year?.toString().orEmpty()
         TagField.COMMENT -> tags.comment.orEmpty()
         TagField.LYRICS -> tags.lyrics.orEmpty()
+        TagField.COMPILATION -> if (tags.compilation) "1" else ""
     }
 
     /** Fasst die Werte mehrerer Songs zusammen; unterschiedliche Werte ergeben [FieldValue.mixed]. */
