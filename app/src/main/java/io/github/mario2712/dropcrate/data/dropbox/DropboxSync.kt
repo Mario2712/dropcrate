@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 
 sealed interface DropboxSyncState {
@@ -36,7 +37,7 @@ sealed interface DropboxSyncState {
  */
 class DropboxSync(
     private val auth: DropboxAuth,
-    private val links: DropboxLinks,
+    @Suppress("unused") private val links: DropboxLinks,
     private val indexer: LibraryIndexer,
     private val settings: LibrarySettings,
     private val scanner: LibraryScanner,
@@ -100,30 +101,58 @@ class DropboxSync(
     }
 
     /**
-     * Teil-Downloads über einen temporären Link und einen normalen HTTP-Range-Request (wie beim Streaming).
-     * Der Range-Download des SDK lieferte in der Praxis leere Daten.
+     * Teil-Downloads direkt über den offiziellen Download-Endpunkt mit Range-Header (eine Anfrage pro Block,
+     * kein temporärer Link nötig). Der Range-Download des SDK lieferte in der Praxis leere Daten.
      */
     @Suppress("UNUSED_PARAMETER")
     private fun rangeSource(client: DbxClientV2, file: DiscoveredFile): RangeByteSource {
         val id = file.dropboxId ?: error("Dropbox-ID fehlt")
-        val url = links.link(id)
-        return RangeByteSource(file.size) { start, length -> httpRange(url, start, length) }
+        return RangeByteSource(file.size) { start, length -> downloadRange(id, start, length) }
     }
 
-    private fun httpRange(url: String, start: Long, length: Int): ByteArray {
-        val request = Request.Builder().url(url).header("Range", "bytes=$start-${start + length - 1}").build()
-        http.newCall(request).execute().use { response ->
-            return when (response.code) {
-                206 -> response.body.bytes()
-                // Server ignoriert Range → passenden Ausschnitt selbst herausschneiden
-                200 -> response.body.byteStream().use { input ->
-                    input.skipNBytes(start)
-                    input.readNBytes(length)
+    private fun downloadRange(id: String, start: Long, length: Int): ByteArray {
+        var attempt = 0
+        var forceRefresh = false
+        while (true) {
+            attempt++
+            val result = runCatching {
+                val request = Request.Builder()
+                    .url("https://content.dropboxapi.com/2/files/download")
+                    .header("Authorization", "Bearer " + auth.accessToken(forceRefresh))
+                    .header("Dropbox-API-Arg", "{\"path\": \"" + id.replace("\"", "") + "\"}")
+                    .header("Range", "bytes=$start-${start + length - 1}")
+                    .post(ByteArray(0).toRequestBody(null))
+                    .build()
+                http.newCall(request).execute().use { response ->
+                    when (response.code) {
+                        206 -> RangeOutcome.Data(response.body.bytes())
+                        200 -> RangeOutcome.Data(response.body.byteStream().use { it.skipNBytes(start); it.readNBytes(length) })
+                        401 -> RangeOutcome.Retry(0, refresh = true, reason = "HTTP 401")
+                        429, 500, 502, 503, 504 -> RangeOutcome.Retry(
+                            response.header("Retry-After")?.toLongOrNull()?.times(1000) ?: 0, refresh = false, reason = "HTTP ${response.code}",
+                        )
+                        else -> RangeOutcome.Fail("HTTP ${response.code}: ${response.body.string().take(200)}")
+                    }
                 }
-                429 -> { Thread.sleep(2_000); httpRange(url, start, length) }
-                else -> throw java.io.IOException("HTTP ${response.code} beim Lesen von Dropbox")
+            }.getOrElse { e -> RangeOutcome.Retry(0, refresh = false, reason = e.message ?: e.javaClass.simpleName) }
+
+            when (result) {
+                is RangeOutcome.Data -> return result.bytes
+                is RangeOutcome.Fail -> throw java.io.IOException(result.reason)
+                is RangeOutcome.Retry -> {
+                    if (attempt >= MAX_ATTEMPTS) throw java.io.IOException("${result.reason} (nach $attempt Versuchen)")
+                    forceRefresh = result.refresh
+                    val backoff = maxOf(result.waitMs, 1_000L shl (attempt - 1)).coerceAtMost(60_000)
+                    Thread.sleep(backoff)
+                }
             }
         }
+    }
+
+    private sealed interface RangeOutcome {
+        class Data(val bytes: ByteArray) : RangeOutcome
+        class Retry(val waitMs: Long, val refresh: Boolean, val reason: String) : RangeOutcome
+        class Fail(val reason: String) : RangeOutcome
     }
 
     private val http = OkHttpClient.Builder()
@@ -132,7 +161,8 @@ class DropboxSync(
         .build()
 
     companion object {
-        const val PARALLELISM = 6
+        const val PARALLELISM = 4
+        const val MAX_ATTEMPTS = 6
 
         /** Wiederholt bei Rate-Limit (HTTP 429) nach der von Dropbox genannten Wartezeit (DBX-08). */
         fun <T> withRetry(attempts: Int = 5, block: () -> T): T {

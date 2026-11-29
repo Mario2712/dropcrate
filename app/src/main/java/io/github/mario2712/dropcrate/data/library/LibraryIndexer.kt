@@ -46,6 +46,8 @@ data class IndexResult(
     val missing: Int = 0,
     val moved: Int = 0,
     val failed: Int = 0,
+    /** Die ersten Fehlermeldungen („Pfad: Grund“) für die Anzeige. */
+    val errors: List<String> = emptyList(),
 ) {
     val total: Int get() = added + updated + unchanged + failed
 }
@@ -82,6 +84,13 @@ class LibraryIndexer(
         var added = 0
         var updated = 0
         var failed = 0
+        val errors = mutableListOf<String>()
+        fun analyze(file: DiscoveredFile): Mp3Analysis? = try {
+            open(file).use { Mp3Analyzer.analyze(it) }
+        } catch (e: Exception) {
+            synchronized(errors) { if (errors.size < 5) errors += "${file.relativePath}: ${e.message ?: e.javaClass.simpleName}" }
+            null
+        }
 
         var done = 0
         // Ohne Audio-Fingerabdruck war die letzte Analyse unvollständig → erneut analysieren.
@@ -110,12 +119,12 @@ class LibraryIndexer(
         val chunkSize = maxOf(1, parallelism * 4)
         for (chunk in toAnalyze.chunked(chunkSize)) {
             val analyses: List<Mp3Analysis?> = if (parallelism <= 1) {
-                chunk.map { file -> runCatching { open(file).use { Mp3Analyzer.analyze(it) } }.getOrNull() }
+                chunk.map { file -> analyze(file) }
             } else {
                 val gate = Semaphore(parallelism)
                 coroutineScope {
                     chunk.map { file ->
-                        async(Dispatchers.IO) { gate.withPermit { runCatching { open(file).use { Mp3Analyzer.analyze(it) } }.getOrNull() } }
+                        async(Dispatchers.IO) { gate.withPermit { analyze(file) } }
                     }.awaitAll()
                 }
             }
@@ -187,7 +196,7 @@ class LibraryIndexer(
             toMissing.chunked(500).forEach { dao.setStatus(it, FileStatus.MISSING) }
             cleanupOrphans()
         }
-        return IndexResult(added, updated, unchangedIds.size, missing, moved, failed)
+        return IndexResult(added, updated, unchangedIds.size, missing, moved, failed, errors.toList())
     }
 
     /** Teilt alle Songs nach geänderten Trennzeichen/Ausnahmen neu auf, ohne Dateien zu lesen. */

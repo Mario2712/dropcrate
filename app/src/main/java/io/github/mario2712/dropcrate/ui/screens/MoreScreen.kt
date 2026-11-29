@@ -271,6 +271,7 @@ fun dropboxStateText(state: io.github.mario2712.dropcrate.data.dropbox.DropboxSy
             if (r.updated > 0) append(", ${r.updated} geändert")
             if (r.missing > 0) append(", ${r.missing} fehlen")
             if (r.failed > 0) append(", ${r.failed} nicht lesbar")
+            r.errors.firstOrNull()?.let { append("\nErster Fehler: ").append(it) }
         }
     }
     is io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Failed -> "Fehler: ${state.message}"

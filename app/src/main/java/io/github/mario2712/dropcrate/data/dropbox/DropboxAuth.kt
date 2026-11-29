@@ -56,6 +56,22 @@ class DropboxAuth(private val context: Context) {
         Thread { runCatching { client?.auth()?.tokenRevoke() } }.start()
     }
 
+    /**
+     * Gültiges Access-Token für direkte HTTP-Aufrufe (erneuert es bei Bedarf über das Refresh-Token).
+     * [forceRefresh] nach einer 401-Antwort.
+     */
+    @Synchronized
+    fun accessToken(forceRefresh: Boolean = false): String {
+        val credential = loadCredential() ?: throw IllegalStateException("Dropbox nicht verbunden")
+        val expiresAt = credential.expiresAt
+        if (forceRefresh || (expiresAt != null && expiresAt < System.currentTimeMillis() + 5 * 60_000)) {
+            credential.refresh(config)
+            prefs.edit().putString(KEY_CREDENTIAL, SecretBox.encrypt(DbxCredential.Writer.writeToString(credential))).apply()
+            cachedClient = null
+        }
+        return credential.accessToken
+    }
+
     /** Client für API-Aufrufe, oder null, wenn nicht verbunden. */
     fun client(): DbxClientV2? {
         cachedClient?.let { return it }
