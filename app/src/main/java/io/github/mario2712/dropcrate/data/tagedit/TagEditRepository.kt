@@ -12,6 +12,9 @@ import io.github.mario2712.dropcrate.data.tags.TagChanges
 import io.github.mario2712.dropcrate.data.tags.TagField
 import io.github.mario2712.dropcrate.data.tags.TrackTags
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -58,8 +61,16 @@ class TagEditRepository(
         val localTags = files.values.map { f -> FileByteSource(f).use { Mp3Analyzer.analyze(it).tags } }
         // Reine Dropbox-Titel: Tags per Range lesen (begrenzt), noch nicht hochgeladene Änderungen darüberlegen.
         val remoteRows = ids.mapNotNull { allRows[it] }.filter { it.source == FileSource.DROPBOX && it.dropboxId != null && it.songId !in files }
-        val remoteTags = remoteRows.take(MAX_REMOTE_PREVIEW).mapNotNull { r ->
-            runCatching { dropbox.openRemote(r.dropboxId!!, r.size).use { Mp3Analyzer.analyze(it).tags } }.getOrNull()
+        // Parallel lesen (je Titel zwei kleine Range-Anfragen), sonst dauert das Öffnen bei Alben lange.
+        val gate = kotlinx.coroutines.sync.Semaphore(REMOTE_PARALLELISM)
+        val remoteTags = kotlinx.coroutines.coroutineScope {
+            remoteRows.take(MAX_REMOTE_PREVIEW).map { r ->
+                async {
+                    gate.withPermit {
+                        runCatching { dropbox.openRemote(r.dropboxId!!, r.size).use { Mp3Analyzer.analyze(it).tags } }.getOrNull()
+                    }
+                }
+            }.awaitAll().filterNotNull()
         }
         val tags = localTags + remoteTags
         val covers = tags.map { it.cover?.data }
@@ -155,6 +166,7 @@ class TagEditRepository(
 
     companion object {
         /** Höchstens so viele reine Dropbox-Titel werden für die Anzeige gelesen (Mehrfachauswahl). */
-        const val MAX_REMOTE_PREVIEW = 20
+        const val MAX_REMOTE_PREVIEW = 30
+        const val REMOTE_PARALLELISM = 8
     }
 }

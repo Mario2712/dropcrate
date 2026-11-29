@@ -96,14 +96,14 @@ fun TagEditorScreen(vm: TagEditorViewModel, onSaved: (SaveResult) -> Unit) {
                 Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = ::requestClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück") }
                     Text(
-                        if (state.session?.isBatch == true) "Tag-Editor (${state.session?.files?.size} Titel)" else "Tag-Editor",
+                        if (state.session?.isBatch == true) "Tag-Editor (${state.session?.songIds?.size} Titel)" else "Tag-Editor",
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f),
                     )
                     if (state.saving) {
                         CircularProgressIndicator(Modifier.size(24.dp).padding(end = 8.dp))
                     } else {
-                        IconButton(onClick = { vm.save(onSaved) }, enabled = state.session?.files?.isNotEmpty() == true) {
+                        IconButton(onClick = { vm.save(onSaved) }, enabled = state.session?.songIds?.isNotEmpty() == true) {
                             Icon(Icons.Filled.Check, contentDescription = "Speichern", tint = MaterialTheme.colorScheme.primary)
                         }
                     }

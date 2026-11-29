@@ -116,7 +116,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
         back = { if (stackOf(tab).size > 1) stacks[tab] = stackOf(tab).dropLast(1) },
         onPlay = { source, ids, index ->
             playerVm.play(source, ids, index)
-            if (vm.jumpToNowPlaying.value) scope.launch { pagerState.animateScrollToPage(MainTab.NowPlaying.ordinal) }
+            if (vm.jumpToNowPlaying.value) scope.launch { pagerState.switchTo(MainTab.NowPlaying.ordinal) }
         },
         onAddToQueue = { ids, next, label ->
             playerVm.addSongs(ids, next, label)
@@ -162,7 +162,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
             if (playerState.hasMedia && currentTab != MainTab.NowPlaying) {
                 MiniPlayer(
                     state = playerState,
-                    onOpen = { scope.launch { pagerState.animateScrollToPage(MainTab.NowPlaying.ordinal) } },
+                    onOpen = { scope.launch { pagerState.switchTo(MainTab.NowPlaying.ordinal) } },
                     onPlayPause = playerVm::togglePlayPause,
                     onNext = playerVm::next,
                 )
@@ -175,7 +175,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                     if (index == pagerState.currentPage) {
                         stacks.remove(tab) // erneutes Antippen: zurück zur Tab-Wurzel
                     } else {
-                        scope.launch { pagerState.animateScrollToPage(index) }
+                        scope.launch { pagerState.switchTo(index) }
                     }
                 },
             )
@@ -189,7 +189,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                 .statusBarsPadding(),
         ) {
             if (currentTab in LIBRARY_TABS) {
-                StatusBanner(scanState, hasPermission, onOpenSettings = { scope.launch { pagerState.animateScrollToPage(MainTab.More.ordinal) } })
+                StatusBanner(scanState, hasPermission, onOpenSettings = { scope.launch { pagerState.switchTo(MainTab.More.ordinal) } })
             }
             HorizontalPager(
                 state = pagerState,
@@ -214,7 +214,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                         MainTab.Search -> SearchTab(vm, actions)
                         MainTab.More -> MoreScreen(vm)
                         MainTab.NowPlaying -> NowPlayingScreen(playerVm, onAddToPlaylist = { addToPlaylist = listOf(it) }, onMore = { songSheet = it to emptyList() }) {
-                            scope.launch { pagerState.animateScrollToPage(MainTab.Queues.ordinal) }
+                            scope.launch { pagerState.switchTo(MainTab.Queues.ordinal) }
                         }
                         MainTab.Queues -> QueueScreen(playerVm, onSaveAsPlaylist = { name, ids -> saveQueue = name to ids }) { message, undo ->
                             scope.launch {
@@ -239,7 +239,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
     // Wechselt in einen Tab und öffnet dort ein Ziel (Navigation aus dem Aktionsblatt).
     fun goTo(tab: MainTab, dest: LibDest) {
         stacks[tab] = listOf(if (tab == MainTab.Folders) LibDest.Folder("") else LibDest.Root) + dest
-        scope.launch { pagerState.animateScrollToPage(tab.ordinal) }
+        scope.launch { pagerState.switchTo(tab.ordinal) }
     }
     songSheet?.let { (id, extras) ->
         SongActionSheet(
@@ -254,7 +254,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                 toggleFavorite = { sid -> playerVm.toggleFavorite(sid) },
                 goToAlbum = { albumId, title -> goTo(MainTab.Albums, LibDest.Album(albumId, title)) },
                 goToArtist = { personId, name -> goTo(MainTab.Artists, LibDest.Person(personId, name, io.github.mario2712.dropcrate.data.db.PersonRole.ARTIST)) },
-                goToFolder = { path -> if (path.isEmpty()) { stacks.remove(MainTab.Folders); scope.launch { pagerState.animateScrollToPage(MainTab.Folders.ordinal) } } else goTo(MainTab.Folders, LibDest.Folder(path)) },
+                goToFolder = { path -> if (path.isEmpty()) { stacks.remove(MainTab.Folders); scope.launch { pagerState.switchTo(MainTab.Folders.ordinal) } } else goTo(MainTab.Folders, LibDest.Folder(path)) },
                 editTags = { sid -> tagVm.open(listOf(sid)) },
             ),
             onDismiss = { songSheet = null },
@@ -365,4 +365,12 @@ private fun BottomTabBar(
             }
         }
     }
+}
+
+/**
+ * Wechselt den Tab: zu Nachbar-Tabs animiert, sonst sofort. Eine Animation über mehrere Tabs würde jeden
+ * dazwischenliegenden Tab samt Liste aufbauen und ruckeln.
+ */
+suspend fun androidx.compose.foundation.pager.PagerState.switchTo(page: Int) {
+    if (kotlin.math.abs(page - currentPage) <= 1) animateScrollToPage(page) else scrollToPage(page)
 }
