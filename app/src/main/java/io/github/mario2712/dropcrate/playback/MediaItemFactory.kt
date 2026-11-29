@@ -38,6 +38,12 @@ class MediaItemFactory(
         return File(settings.currentLocalRoot(), row.relativePath).takeIf { it.isFile }
     }
 
+    /** Dropbox-Datei eines Songs (ID, Größe), falls keine lokale Datei existiert. */
+    suspend fun dropboxFile(songId: String): Pair<String, Long>? {
+        val row = browse.playable(listOf(songId)).firstOrNull()?.takeIf { it.source == FileSource.DROPBOX } ?: return null
+        return (row.dropboxId ?: return null) to row.size
+    }
+
     private fun toMediaItem(id: QueueItemId, row: PlayableRow, root: File): MediaItem {
         val uri = if (row.source == FileSource.DROPBOX && row.dropboxId != null) {
             DropboxUris.create(row.dropboxId, row.rev)

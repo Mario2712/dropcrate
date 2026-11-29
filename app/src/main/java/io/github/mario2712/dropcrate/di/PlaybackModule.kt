@@ -37,5 +37,7 @@ object PlaybackModule {
         items: MediaItemFactory,
         userState: UserStateDao,
         settings: LibrarySettings,
-    ) = PlayerController(context, queues, items, userState, settings)
+        dropbox: io.github.mario2712.dropcrate.data.dropbox.DropboxSync,
+        network: io.github.mario2712.dropcrate.data.network.NetworkMonitor,
+    ) = PlayerController(context, queues, items, userState, settings, dropbox, network)
 }

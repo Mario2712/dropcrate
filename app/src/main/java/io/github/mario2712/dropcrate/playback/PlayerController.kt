@@ -75,6 +75,8 @@ class PlayerController(
     private val items: MediaItemFactory,
     private val userState: UserStateDao,
     private val settings: LibrarySettings,
+    private val dropbox: io.github.mario2712.dropcrate.data.dropbox.DropboxSync,
+    private val network: io.github.mario2712.dropcrate.data.network.NetworkMonitor,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) {
     private val _state = MutableStateFlow(PlayerState())
@@ -302,10 +304,18 @@ class PlayerController(
         }
     }
 
-    /** Liest die eingebetteten Lyrics (USLT) direkt aus der Datei. */
+    /**
+     * Liest die eingebetteten Lyrics (USLT) aus der Datei – lokal direkt, bei Nur-Dropbox-Titeln per Range-Anfrage
+     * (nur der Tag-Bereich, sofern das Netz Streamen oder Sync erlaubt).
+     */
     suspend fun lyrics(songId: String): String? = withContext(Dispatchers.IO) {
-        val file = items.localFile(songId) ?: return@withContext null
-        runCatching { FileByteSource(file).use { Mp3Analyzer.analyze(it).tags.lyrics } }.getOrNull()
+        items.localFile(songId)?.let { file ->
+            return@withContext runCatching { FileByteSource(file).use { Mp3Analyzer.analyze(it).tags.lyrics } }.getOrNull()
+        }
+        val (id, size) = items.dropboxFile(songId) ?: return@withContext null
+        val p = network.permissions.value
+        if (!p.canStream && !p.canSync) return@withContext null
+        runCatching { dropbox.openRemote(id, size).use { Mp3Analyzer.analyze(it).tags.lyrics } }.getOrNull()
     }
 
     // ---------- intern ----------
