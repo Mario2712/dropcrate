@@ -128,6 +128,10 @@ class DropboxSync(
      * kein temporärer Link nötig). Der Range-Download des SDK lieferte in der Praxis leere Daten.
      */
     @Suppress("UNUSED_PARAMETER")
+    /** Lesezugriff auf eine Dropbox-Datei per Range (z. B. Tags im Tag-Editor anzeigen). Blockierend. */
+    fun openRemote(dropboxId: String, size: Long): RangeByteSource =
+        RangeByteSource(size) { start, length -> downloadRange(dropboxId, start, length) }
+
     private fun rangeSource(client: DbxClientV2, file: DiscoveredFile): RangeByteSource {
         val id = file.dropboxId ?: error("Dropbox-ID fehlt")
         return RangeByteSource(file.size) { start, length -> downloadRange(id, start, length) }
@@ -190,7 +194,7 @@ class DropboxSync(
         .build()
 
     companion object {
-        const val PARALLELISM = 4
+        const val PARALLELISM = 8
         const val MAX_ATTEMPTS = 6
 
         /** Wiederholt bei Rate-Limit (HTTP 429) nach der von Dropbox genannten Wartezeit (DBX-08). */

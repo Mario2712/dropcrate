@@ -42,7 +42,8 @@ object LibraryModule {
         browse: io.github.mario2712.dropcrate.data.db.BrowseDao,
         settings: LibrarySettings,
         scanner: LibraryScanner,
-    ) = io.github.mario2712.dropcrate.data.tagedit.TagEditRepository(browse, settings, scanner)
+        dropbox: io.github.mario2712.dropcrate.data.dropbox.DropboxSync,
+    ) = io.github.mario2712.dropcrate.data.tagedit.TagEditRepository(browse, settings, scanner, dropbox)
 
     @Provides
     @Singleton

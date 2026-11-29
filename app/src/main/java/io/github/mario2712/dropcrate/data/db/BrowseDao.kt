@@ -63,6 +63,7 @@ data class PlayableRow(
     val source: FileSource,
     val dropboxId: String?,
     val rev: String?,
+    val size: Long,
 )
 
 /** Alle Infos für das Song-Aktionsblatt (Kopf, Navigation, Details). */
@@ -294,7 +295,7 @@ interface BrowseDao {
     @Query(
         """
         SELECT s.songId, s.title, s.artistDisplay, al.title AS albumTitle, s.coverKey, s.durationMs,
-               f.relativePath, f.source, f.dropboxId, f.rev
+               f.relativePath, f.source, f.dropboxId, f.rev, f.size
         FROM song s
         LEFT JOIN album al ON al.albumId = s.albumId
         JOIN song_file f ON f.fileId = (

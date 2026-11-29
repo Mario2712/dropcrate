@@ -69,7 +69,9 @@ class TagEditorViewModel @Inject constructor(
                             session = s,
                             coverPreview = s.cover,
                             error = when {
-                                s.files.isEmpty() -> "Keine bearbeitbare lokale Datei gefunden (Dropbox-Bearbeitung folgt)."
+                                s.files.isEmpty() && s.remoteOnly > 0 ->
+                                    "Nur in der Dropbox: Die Tags werden angezeigt. Speichern in die Dropbox folgt mit dem nächsten Update (M7)."
+                                s.files.isEmpty() -> "Keine bearbeitbare Datei gefunden."
                                 s.notEditable > 0 -> "${s.notEditable} Titel ohne lokale Datei werden übersprungen."
                                 else -> null
                             },

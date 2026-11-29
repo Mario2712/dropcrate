@@ -23,8 +23,10 @@ data class EditSession(
     /** Cover des ersten Songs (Vorschau); bei Mehrfachauswahl nur, wenn alle dasselbe Cover haben. */
     val cover: ByteArray?,
     val coverMixed: Boolean,
-    /** Songs ohne lokale Datei (z. B. nur in der Dropbox) – in M5 noch nicht bearbeitbar. */
+    /** Songs ohne lokale Datei (z. B. nur in der Dropbox) – noch nicht bearbeitbar. */
     val notEditable: Int,
+    /** Davon nur in der Dropbox (Tags werden angezeigt, Bearbeiten folgt in M7). */
+    val remoteOnly: Int = 0,
 ) {
     val isBatch: Boolean get() = files.size > 1
 }
@@ -36,14 +38,22 @@ class TagEditRepository(
     private val browse: BrowseDao,
     private val settings: LibrarySettings,
     private val scanner: LibraryScanner,
+    private val dropbox: io.github.mario2712.dropcrate.data.dropbox.DropboxSync,
 ) {
     suspend fun load(songIds: List<String>): EditSession = withContext(Dispatchers.IO) {
         val root = File(settings.currentLocalRoot())
-        val rows = songIds.distinct().chunked(500).flatMap { browse.playable(it) }.filter { it.source == FileSource.LOCAL }.associateBy { it.songId }
+        val allRows = songIds.distinct().chunked(500).flatMap { browse.playable(it) }.associateBy { it.songId }
+        val rows = allRows.filterValues { it.source == FileSource.LOCAL }
         val files = songIds.distinct().mapNotNull { id ->
             rows[id]?.let { File(root, it.relativePath) }?.takeIf { it.isFile }?.let { id to it }
         }.toMap()
-        val tags = files.values.map { f -> FileByteSource(f).use { Mp3Analyzer.analyze(it).tags } }
+        val localTags = files.values.map { f -> FileByteSource(f).use { Mp3Analyzer.analyze(it).tags } }
+        // Reine Dropbox-Titel: Tags per Range lesen und anzeigen (Bearbeiten folgt mit M7)
+        val remoteRows = allRows.values.filter { it.source == FileSource.DROPBOX && it.dropboxId != null && it.songId !in files }
+        val remoteTags = remoteRows.take(MAX_REMOTE_PREVIEW).mapNotNull { r ->
+            runCatching { dropbox.openRemote(r.dropboxId!!, r.size).use { Mp3Analyzer.analyze(it).tags } }.getOrNull()
+        }
+        val tags = localTags.ifEmpty { remoteTags }
         val covers = tags.map { it.cover?.data }
         val first = covers.firstOrNull()
         val sameCover = covers.all { it?.contentEquals(first) ?: (first == null) }
@@ -54,6 +64,7 @@ class TagEditRepository(
             cover = if (sameCover) first else null,
             coverMixed = !sameCover,
             notEditable = songIds.distinct().size - files.size,
+            remoteOnly = remoteRows.size,
         )
     }
 
@@ -98,5 +109,10 @@ class TagEditRepository(
         }
         scanner.scanLocal()?.join()
         SaveResult(saved.size, failed, saved)
+    }
+
+    companion object {
+        /** Höchstens so viele reine Dropbox-Titel werden für die Anzeige gelesen. */
+        const val MAX_REMOTE_PREVIEW = 20
     }
 }
