@@ -12,8 +12,9 @@ Alles geht auch am Handy im Browser (bei Bedarf im Browser-Menü „Desktopwebsi
 2. **„Create app“** antippen.
 3. **Choose an API:** „Scoped access“.
 4. **Choose the type of access:** **„Full Dropbox“** (die Musik liegt unter `/Medien/…`, nicht in einem App-Ordner).
-5. **Name your app:** z. B. `Dropcrate Dev` – der Name muss bei Dropbox weltweit eindeutig sein; ist er vergeben,
-   einfach etwas anhängen (z. B. `Dropcrate Dev MS`). Der Name ist nur für dich sichtbar.
+5. **Name your app:** z. B. `Crate Player Dev`. **Wichtig:** Dropbox lehnt Namen mit „drop“ ab (Branding-Richtlinien),
+   daher nicht „Dropcrate“. Der Name muss weltweit eindeutig sein; ist er vergeben, etwas anhängen (z. B. `Crate Player Dev MS`).
+   Er erscheint nur in der Konsole und einmalig im Login-Dialog – die App heißt weiterhin Dropcrate.
 6. **„Create app“**.
 7. Reiter **„Permissions“**: diese vier Häkchen setzen und unten **„Submit“** tippen:
    - `account_info.read`
@@ -28,7 +29,7 @@ Alles geht auch am Handy im Browser (bei Bedarf im Browser-Menü „Desktopwebsi
 
 ## 2. Registrierung für die Release-App
 
-Dieselben Schritte noch einmal, Name z. B. `Dropcrate` (bzw. mit Zusatz), ebenfalls „Full Dropbox“ und dieselben
+Dieselben Schritte noch einmal, Name z. B. `Crate Player` (bzw. mit Zusatz), ebenfalls „Full Dropbox“ und dieselben
 vier Berechtigungen. App key kopieren.
 
 > Warum zwei? Der Login springt über `db-<App key>://` in die App zurück. Hätten Debug- und Release-App denselben
@@ -40,8 +41,8 @@ Repository → **Settings** → **Secrets and variables** → **Actions** → **
 
 | Name | Wert |
 |---|---|
-| `DROPBOX_APP_KEY_DEBUG` | App key von „Dropcrate Dev“ |
-| `DROPBOX_APP_KEY_RELEASE` | App key von „Dropcrate“ |
+| `DROPBOX_APP_KEY_DEBUG` | App key der Debug-Registrierung (z. B. „Crate Player Dev“) |
+| `DROPBOX_APP_KEY_RELEASE` | App key der Release-Registrierung (z. B. „Crate Player“) |
 
 Danach muss die App neu gebaut werden (der Key wird beim Build eingebaut): entweder Claude Bescheid geben oder
 unter **Actions → CI → „Run workflow“** einen neuen Build starten.
