@@ -1,12 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Einfarbige Variante für „Designs mit Farben“ (Android 13+): Kiste + Tropfen als Silhouette. -->
+<!-- Einfarbige Variante für „Designs mit Farben“ (Android 13+). Kleine Lücken trennen Hüllen und Kiste. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:fillColor="#FFFFFFFF"
-        android:pathData="M54,25 C50,31 42,39 42,47 A12,12 0 0,0 66,47 C66,39 58,31 54,25 Z" />
+    <group android:rotation="-6" android:pivotX="34" android:pivotY="62">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M31,38 L39,38 Q40,38 40,39 L40,57 L30,57 L30,39 Q30,38 31,38 Z" />
+    </group>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M41,34 L48,34 Q49,34 49,35 L49,57 L40,57 L40,35 Q40,34 41,34 Z" />
     <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
-        android:pathData="M27,57 L81,57 L79,82 Q78.8,84 76.8,84 L31.2,84 Q29.2,84 29,82 Z M47,60 L61,60 A2,2 0 0,1 61,64 L47,64 A2,2 0 0,1 47,60 Z" />
+        android:pathData="M47,30 a10,10 0 1,0 20,0 a10,10 0 1,0 -20,0 Z M55,30 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M51,32 L63,32 Q64,32 64,33 L64,57 L50,57 L50,33 Q50,32 51,32 Z" />
+    <group android:rotation="5" android:pivotX="69" android:pivotY="62">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M66,40 L73,40 Q74,40 74,41 L74,57 L65,57 L65,41 Q65,40 66,40 Z" />
+    </group>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M26,58 L82,58 L80,82 Q79.8,84 77.8,84 L30.2,84 Q28.2,84 28,82 Z M47,61 L61,61 A2,2 0 0,1 61,65 L47,65 A2,2 0 0,1 47,61 Z" />
 </vector>

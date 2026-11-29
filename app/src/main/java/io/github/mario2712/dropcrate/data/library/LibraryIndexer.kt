@@ -307,9 +307,11 @@ class LibraryIndexer(
         albumTitle: String?,
         insertSongFirst: Boolean = false,
     ): Pair<Long?, String?> {
-        val artists = splitter.split(raw.artists)
+        // Interpreten mit Gastmusikern (Namen nach „feat.“/„ft.“)
+        val artistSplit = splitter.splitArtists(raw.artists)
+        val artists = artistSplit.main
         val albumArtistsTagged = splitter.split(raw.albumArtists)
-        val albumArtists = albumArtistsTagged.ifEmpty { artists.take(1) }
+        val albumArtists = albumArtistsTagged.ifEmpty { artists.ifEmpty { artistSplit.guests }.take(1) }
         val composers = splitter.split(raw.composers)
         val lyricists = splitter.split(raw.lyricists)
         val genres = splitter.split(raw.genres)
@@ -329,10 +331,11 @@ class LibraryIndexer(
         dao.clearGenres(songId)
         dao.clearCollections(songId)
         val persons = mutableListOf<SongPersonCrossRef>()
-        suspend fun addPersons(names: List<String>, role: PersonRole, inferred: Boolean = false) {
-            names.forEachIndexed { i, name -> persons += SongPersonCrossRef(songId, personId(name), role, i, inferred) }
+        suspend fun addPersons(names: List<String>, role: PersonRole, inferred: Boolean = false, guest: Boolean = false, offset: Int = 0) {
+            names.forEachIndexed { i, name -> persons += SongPersonCrossRef(songId, personId(name), role, offset + i, inferred, guest) }
         }
         addPersons(artists, PersonRole.ARTIST)
+        addPersons(artistSplit.guests, PersonRole.ARTIST, guest = true, offset = artists.size)
         addPersons(albumArtists, PersonRole.ALBUM_ARTIST, inferred = albumArtistsTagged.isEmpty())
         addPersons(composers, PersonRole.COMPOSER)
         addPersons(lyricists, PersonRole.LYRICIST)
@@ -340,7 +343,7 @@ class LibraryIndexer(
         dao.insertSongGenres(genres.map { SongGenreCrossRef(songId, genreId(it)) })
         dao.insertSongCollections(groupings.map { SongCollectionCrossRef(songId, collectionId(it)) })
 
-        return albumId to artists.joinToString(MultiValueSplitter.WRITE_SEPARATOR).ifEmpty { null }
+        return albumId to MultiValueSplitter.displayArtists(artistSplit)
     }
 
     private suspend fun personId(name: String): Long =

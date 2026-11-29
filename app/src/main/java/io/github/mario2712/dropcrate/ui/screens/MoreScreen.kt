@@ -124,6 +124,7 @@ fun MoreScreen(vm: LibraryViewModel) {
     }
 
     val compilationNames by vm.compilationNames.collectAsStateWithLifecycle()
+    val hideGuestOnly by vm.hideGuestOnlyArtists.collectAsStateWithLifecycle()
     var editCompilations by rememberSaveable { mutableStateOf(false) }
     var editRoot by rememberSaveable { mutableStateOf(false) }
     var editSeparators by rememberSaveable { mutableStateOf(false) }
@@ -166,6 +167,21 @@ fun MoreScreen(vm: LibraryViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 InfoRow("Album-Künstler für Kompilationen", compilationNames.joinToString(", "), onClick = { editCompilations = true })
+
+                Section("Gastmusiker")
+                Text(
+                    "Namen nach „feat.“ bzw. „ft.“ im Interpreten-Tag gelten als Gastmusiker: Anzeige „A feat. B“ und auf ihrer Seite " +
+                        "der Abschnitt „Gastauftritte“.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Reine Gastmusiker in der Interpretenliste ausblenden", style = MaterialTheme.typography.bodyLarge)
+                        Text("Über die Suche und den Titel bleiben sie erreichbar.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    androidx.compose.material3.Switch(checked = hideGuestOnly, onCheckedChange = vm::setHideGuestOnlyArtists)
+                }
 
                 Section("Ausnahmen (werden nie getrennt)")
                 if (exceptions.isEmpty()) {

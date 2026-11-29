@@ -25,7 +25,7 @@ import androidx.room.RoomDatabase
         TransferJobEntity::class,
         TagOutboxEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class DropcrateDatabase : RoomDatabase() {
@@ -70,6 +70,17 @@ abstract class DropcrateDatabase : RoomDatabase() {
                 MIGRATION_4_5_SQL.forEach(db::execSQL)
             }
         }
+
+        /** v5 → v6: Gastmusiker-Kennzeichen (feat./ft.). Wird beim nächsten Start durch Neu-Aufteilen befüllt. */
+        val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                MIGRATION_5_6_SQL.forEach(db::execSQL)
+            }
+        }
+
+        val MIGRATION_5_6_SQL = listOf(
+            "ALTER TABLE `song_person` ADD COLUMN `guest` INTEGER NOT NULL DEFAULT 0",
+        )
 
         val MIGRATION_4_5_SQL = listOf(
             "CREATE INDEX IF NOT EXISTS `index_song_file_songId_status_source` ON `song_file` (`songId`, `status`, `source`)",

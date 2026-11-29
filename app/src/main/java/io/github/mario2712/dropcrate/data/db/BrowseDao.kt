@@ -33,6 +33,14 @@ data class AlbumRow(
     val coverKey: String?,
 )
 
+/** Eintrag der Interpretenliste; [guestOnly] = kommt nur als Gastmusiker (feat.) vor. */
+data class PersonListRow(
+    val id: Long,
+    val name: String,
+    val songCount: Int,
+    val guestOnly: Boolean,
+)
+
 data class NamedCountRow(
     val id: Long,
     val name: String,
@@ -148,7 +156,7 @@ interface BrowseDao {
 
     @Query(
         """
-        SELECT p.personId AS id, p.name AS name, COUNT(DISTINCT sp.songId) AS songCount
+        SELECT p.personId AS id, p.name AS name, COUNT(DISTINCT sp.songId) AS songCount, MIN(sp.guest) AS guestOnly
         FROM person p JOIN song_person sp ON sp.personId = p.personId
         WHERE sp.role = :role
           AND EXISTS (SELECT 1 FROM song_file f WHERE f.songId = sp.songId AND f.status = 'OK')
@@ -156,7 +164,7 @@ interface BrowseDao {
         ORDER BY p.name COLLATE NOCASE
         """,
     )
-    fun observePersons(role: PersonRole): Flow<List<NamedCountRow>>
+    fun observePersons(role: PersonRole): Flow<List<PersonListRow>>
 
     @Query(
         """

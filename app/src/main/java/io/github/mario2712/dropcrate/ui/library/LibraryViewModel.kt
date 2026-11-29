@@ -316,7 +316,10 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch { _exceptions.value = scanner.exceptions() }
     }
 
-    fun persons(role: PersonRole): Flow<List<NamedCountRow>> = browse.observePersons(role)
+    fun persons(role: PersonRole): Flow<List<io.github.mario2712.dropcrate.data.db.PersonListRow>> = browse.observePersons(role)
+
+    val hideGuestOnlyArtists: StateFlow<Boolean> = settings.hideGuestOnlyArtists.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setHideGuestOnlyArtists(hide: Boolean) { viewModelScope.launch { settings.setHideGuestOnlyArtists(hide) } }
     fun songsOfAlbum(albumId: Long): Flow<List<SongRow>> = browse.observeSongsOfAlbum(albumId)
     fun songsOfPerson(personId: Long, role: PersonRole): Flow<List<SongRow>> = browse.observeSongsOfPerson(personId, role)
     fun albumsOfPerson(personId: Long, role: PersonRole): Flow<List<AlbumRow>> = browse.observeAlbumsOfPerson(personId, role)

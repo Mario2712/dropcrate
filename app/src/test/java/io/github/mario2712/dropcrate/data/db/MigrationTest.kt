@@ -81,4 +81,27 @@ class MigrationTest {
         assertEquals(1, expected.size)
         assertEquals(expected, DropcrateDatabase.MIGRATION_4_5_SQL.map(::normalize))
     }
+
+    @Test
+    fun `migration 5 to 6 adds the guest column exactly like room expects`() {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), DropcrateDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val w = db.openHelper.writableDatabase
+        fun column(table: String): List<String> = w.query("PRAGMA table_info(`$table`)").use { c ->
+            val out = mutableListOf<String>()
+            while (c.moveToNext()) {
+                if (c.getString(c.getColumnIndexOrThrow("name")) == "guest") {
+                    out += listOf(c.getString(c.getColumnIndexOrThrow("type")), c.getInt(c.getColumnIndexOrThrow("notnull")).toString(),
+                        c.getString(c.getColumnIndexOrThrow("dflt_value")))
+                }
+            }
+            out
+        }
+        val expected = column("song_person")
+        w.execSQL("CREATE TABLE `old_song_person` (`songId` TEXT NOT NULL)")
+        DropcrateDatabase.MIGRATION_5_6_SQL.forEach { w.execSQL(it.replace("`song_person`", "`old_song_person`")) }
+        assertEquals(listOf("INTEGER", "1", "0"), expected)
+        assertEquals(expected, column("old_song_person"))
+        db.close()
+    }
 }

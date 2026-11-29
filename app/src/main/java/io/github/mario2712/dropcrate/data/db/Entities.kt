@@ -1,5 +1,6 @@
 package io.github.mario2712.dropcrate.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -133,6 +134,8 @@ data class SongPersonCrossRef(
     val position: Int,
     /** true = nicht aus dem Tag, sondern abgeleitet (Album-Künstler fehlt → Interpret). Wird nie in Dateien geschrieben. */
     val inferred: Boolean = false,
+    /** true = Gastmusiker (im Tag nach „feat.“/„ft.“). */
+    @ColumnInfo(defaultValue = "0") val guest: Boolean = false,
 )
 
 @Entity(tableName = "genre", indices = [Index(value = ["name"], unique = true)])

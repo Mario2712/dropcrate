@@ -101,12 +101,12 @@ fun PersonDetail(vm: LibraryViewModel, dest: LibDest.Person, actions: LibraryAct
     }
     val source = QueueSource(type, dest.personId.toString(), dest.name)
     val comp by vm.compilations.collectAsStateWithLifecycle()
-    // Eigene Alben getrennt von Beiträgen auf Kompilationen (nicht bei Album-Künstlern – dort gehören alle Alben dazu)
-    val (onCompilations, own) = remember(albums, comp, dest.role) {
-        if (dest.role == PersonRole.ALBUM_ARTIST) emptyList<AlbumRow>() to albums
-        else albums.partition { comp.isCompilationArtist(it.albumArtistDisplay) }
-    }
-    AlbumsAndSongs(vm, dest.name, "$roleLabel · ${songCountLabel(songs.size)}", chronological(own), songs, source, actions, chronological(onCompilations))
+    // Eigene Alben getrennt von Beiträgen auf Kompilationen und Gastauftritten (nicht bei Album-Künstlern)
+    val groups = remember(albums, comp, dest) { groupPersonAlbums(albums, dest, comp) }
+    AlbumsAndSongs(
+        vm, dest.name, "$roleLabel · ${songCountLabel(songs.size)}", chronological(groups.own), songs, source, actions,
+        compilationAlbums = chronological(groups.compilations), guestAlbums = chronological(groups.guest),
+    )
 }
 
 @Composable
@@ -143,6 +143,7 @@ private fun AlbumsAndSongs(
     source: QueueSource,
     actions: LibraryActions,
     compilationAlbums: List<AlbumRow> = emptyList(),
+    guestAlbums: List<AlbumRow> = emptyList(),
 ) {
     val ids = songs.map { it.songId }
     Column(Modifier.fillMaxSize()) {
@@ -151,6 +152,10 @@ private fun AlbumsAndSongs(
             if (albums.isNotEmpty()) {
                 item { SectionTitle("Alben") }
                 item { AlbumStrip(vm, albums, actions) }
+            }
+            if (guestAlbums.isNotEmpty()) {
+                item { SectionTitle("Gastauftritte") }
+                item { AlbumStrip(vm, guestAlbums, actions) }
             }
             if (compilationAlbums.isNotEmpty()) {
                 item { SectionTitle("Auf Kompilationen") }
@@ -204,4 +209,22 @@ private fun AlbumStrip(vm: LibraryViewModel, albums: List<AlbumRow>, actions: Li
             }
         }
     }
+}
+
+data class PersonAlbums(val own: List<AlbumRow>, val guest: List<AlbumRow>, val compilations: List<AlbumRow>)
+
+/**
+ * Teilt die Alben eines Interpreten auf: eigene (er ist Album-Künstler), Kompilationen und Gastauftritte
+ * (Alben anderer Album-Künstler, z. B. Marianne Faithfull auf Metallicas „Reload“). Bei Album-Künstlern zählen alle als eigene.
+ */
+fun groupPersonAlbums(albums: List<AlbumRow>, dest: LibDest.Person, comp: io.github.mario2712.dropcrate.data.library.Compilations): PersonAlbums {
+    if (dest.role == PersonRole.ALBUM_ARTIST) return PersonAlbums(albums, emptyList(), emptyList())
+    val (compilations, rest) = albums.partition { comp.isCompilationArtist(it.albumArtistDisplay) }
+    if (dest.role != PersonRole.ARTIST) return PersonAlbums(rest, emptyList(), compilations)
+    val name = dest.name.trim().lowercase()
+    val (own, guest) = rest.partition { a ->
+        a.albumArtistDisplay.isBlank() ||
+            a.albumArtistDisplay.split(io.github.mario2712.dropcrate.data.tags.MultiValueSplitter.WRITE_SEPARATOR).any { it.trim().lowercase() == name }
+    }
+    return PersonAlbums(own, guest, compilations)
 }

@@ -53,6 +53,16 @@ class LibrarySettings(private val context: Context) {
     }
     private val queueCleanupDaysKey = intPreferencesKey("queue_cleanup_days")
     private val compilationNamesKey = stringPreferencesKey("compilation_names")
+    private val hideGuestOnlyKey = androidx.datastore.preferences.core.booleanPreferencesKey("hide_guest_only_artists")
+    private val guestSplitDoneKey = androidx.datastore.preferences.core.booleanPreferencesKey("guest_split_done")
+
+    /** Interpreten, die nur als Gast (feat.) vorkommen, in der Interpretenliste ausblenden. Standard: aus. */
+    val hideGuestOnlyArtists: Flow<Boolean> = context.libraryDataStore.data.map { it[hideGuestOnlyKey] ?: false }
+    suspend fun setHideGuestOnlyArtists(hide: Boolean) { context.libraryDataStore.edit { it[hideGuestOnlyKey] = hide } }
+
+    /** Einmaliges Neu-Aufteilen nach Einführung der Gastmusiker-Erkennung erledigt? */
+    val guestSplitDone: Flow<Boolean> = context.libraryDataStore.data.map { it[guestSplitDoneKey] ?: false }
+    suspend fun setGuestSplitDone() { context.libraryDataStore.edit { it[guestSplitDoneKey] = true } }
 
     /** Album-Künstler, die eine Kompilation kennzeichnen (z. B. „Various Artists“). */
     val compilationNames: Flow<List<String>> = context.libraryDataStore.data.map { prefs ->

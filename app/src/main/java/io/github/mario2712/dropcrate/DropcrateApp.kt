@@ -29,6 +29,8 @@ class DropcrateApp : Application() {
     @Inject lateinit var cacheState: CacheStateUpdater
     @Inject lateinit var outbox: io.github.mario2712.dropcrate.data.tagedit.TagOutbox
     @Inject lateinit var backups: io.github.mario2712.dropcrate.data.backup.BackupRepository
+    @Inject lateinit var scanner: io.github.mario2712.dropcrate.data.library.LibraryScanner
+    @Inject lateinit var librarySettings: io.github.mario2712.dropcrate.data.library.LibrarySettings
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -44,6 +46,12 @@ class DropcrateApp : Application() {
         outbox.dropboxSyncTrigger = { dropboxSync.sync() }
 
         appScope.launch { runCatching { cacheState.refresh() } }
+        // Einmalig nach dem Update: Interpreten neu aufteilen, damit Gastmusiker (feat./ft.) erkannt werden
+        appScope.launch {
+            if (!librarySettings.guestSplitDone.first()) {
+                runCatching { scanner.resplit().join() }.onSuccess { librarySettings.setGuestSplitDone() }
+            }
+        }
         appScope.launch { io.github.mario2712.dropcrate.work.BackupWorker.schedule(this@DropcrateApp, backups.autoBackupEnabled.first()) }
         // Beim Start offene Aufträge und Tag-Änderungen fortsetzen
         appScope.launch {

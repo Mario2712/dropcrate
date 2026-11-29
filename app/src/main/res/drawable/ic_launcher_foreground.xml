@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Dropcrate-Logo: Plattenkiste (Crate) mit zwei Schallplatten und einem Tropfen (Drop) mit Musiknote.
+  Dropcrate-Logo „Crate-Digging“: Plattenkiste mit Plattenhüllen, eine Schallplatte wird herausgezogen.
   Sichere Zone des adaptiven Icons: Kreis mit 66dp Durchmesser in der Mitte (x/y 21…87).
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -8,26 +8,24 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Schallplatten links und rechts -->
-    <path android:fillColor="@color/ic_launcher_record" android:strokeColor="@color/ic_launcher_record_rim" android:strokeWidth="1.5"
-        android:pathData="M23,51 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 Z" />
-    <path android:fillColor="@color/ic_launcher_accent" android:pathData="M32.5,51 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 Z" />
-    <path android:fillColor="@color/ic_launcher_record" android:strokeColor="@color/ic_launcher_record_rim" android:strokeWidth="1.5"
-        android:pathData="M59,51 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 Z" />
-    <path android:fillColor="@color/ic_launcher_accent" android:pathData="M68.5,51 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 Z" />
-    <!-- Tropfen in der Mitte -->
-    <path android:fillColor="@color/ic_launcher_light"
-        android:pathData="M54,25 C50,31 42,39 42,47 A12,12 0 0,0 66,47 C66,39 58,31 54,25 Z" />
-    <!-- Achtelnote im Tropfen -->
-    <path android:fillColor="@color/ic_launcher_background"
-        android:pathData="M49.5,51 a3.4,2.7 -20 1,0 6.8,0 a3.4,2.7 -20 1,0 -6.8,0 Z" />
-    <path android:fillColor="@color/ic_launcher_background" android:pathData="M54.6,37 L56.4,37 L56.4,51 L54.6,51 Z" />
-    <path android:fillColor="@color/ic_launcher_background" android:pathData="M56.4,37 C58.5,38.5 61,39.5 61,43 C60,41 58.5,40.6 56.4,40.6 Z" />
+    <!-- Plattenhüllen (leicht gefächert) -->
+    <group android:rotation="-6" android:pivotX="34" android:pivotY="62">
+        <path android:fillColor="@color/ic_launcher_light" android:pathData="M31,38 L39,38 Q40,38 40,39 L40,62 L30,62 L30,39 Q30,38 31,38 Z" />
+    </group>
+    <path android:fillColor="@color/ic_launcher_accent_dark" android:pathData="M41,34 L48,34 Q49,34 49,35 L49,62 L40,62 L40,35 Q40,34 41,34 Z" />
+    <!-- herausgezogene Schallplatte -->
+    <path android:fillColor="@color/ic_launcher_record" android:strokeColor="@color/ic_launcher_record_rim" android:strokeWidth="1.2"
+        android:pathData="M47,30 a10,10 0 1,0 20,0 a10,10 0 1,0 -20,0 Z" />
+    <path android:fillColor="@color/ic_launcher_accent" android:pathData="M53.8,30 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0 Z" />
+    <path android:fillColor="@color/ic_launcher_light" android:pathData="M51,30 L63,30 Q64,30 64,31 L64,62 L50,62 L50,31 Q50,30 51,30 Z" />
+    <group android:rotation="5" android:pivotX="69" android:pivotY="62">
+        <path android:fillColor="@color/ic_launcher_accent_dark" android:pathData="M66,40 L73,40 Q74,40 74,41 L74,62 L65,62 L65,41 Q65,40 66,40 Z" />
+    </group>
     <!-- Kiste: Vorderwand mit Latten-Fugen und Griffloch -->
     <path android:fillColor="@color/ic_launcher_accent"
-        android:pathData="M27,57 L81,57 L79,82 Q78.8,84 76.8,84 L31.2,84 Q29.2,84 29,82 Z" />
-    <path android:fillColor="@color/ic_launcher_accent_dark" android:pathData="M28.3,66 L79.7,66 L79.6,67.6 L28.4,67.6 Z" />
-    <path android:fillColor="@color/ic_launcher_accent_dark" android:pathData="M29,75 L79,75 L78.9,76.6 L29.1,76.6 Z" />
+        android:pathData="M26,58 L82,58 L80,82 Q79.8,84 77.8,84 L30.2,84 Q28.2,84 28,82 Z" />
+    <path android:fillColor="@color/ic_launcher_accent_dark" android:pathData="M27.5,67 L80.5,67 L80.4,68.7 L27.6,68.7 Z" />
+    <path android:fillColor="@color/ic_launcher_accent_dark" android:pathData="M28.3,75.5 L79.7,75.5 L79.6,77.2 L28.4,77.2 Z" />
     <path android:fillColor="@color/ic_launcher_background"
-        android:pathData="M47,60 L61,60 A2,2 0 0,1 61,64 L47,64 A2,2 0 0,1 47,60 Z" />
+        android:pathData="M47,61 L61,61 A2,2 0 0,1 61,65 L47,65 A2,2 0 0,1 47,61 Z" />
 </vector>

@@ -170,8 +170,14 @@ fun ArtistsTab(vm: LibraryViewModel, actions: LibraryActions) {
     val comp by vm.compilations.collectAsStateWithLifecycle()
     // Album-Künstler wie „Various Artists“ erscheinen gesammelt als „Kompilationen“ am Ende der Liste.
     val compilationSongs = if (role == PersonRole.ALBUM_ARTIST) allPersons.filter { comp.isCompilationArtist(it.name) }.sumOf { it.songCount } else 0
-    val persons = remember(allPersons, comp, role) {
-        if (role == PersonRole.ALBUM_ARTIST) allPersons.filterNot { comp.isCompilationArtist(it.name) } else allPersons
+    val hideGuests by vm.hideGuestOnlyArtists.collectAsStateWithLifecycle()
+    val persons = remember(allPersons, comp, role, hideGuests) {
+        when (role) {
+            PersonRole.ALBUM_ARTIST -> allPersons.filterNot { comp.isCompilationArtist(it.name) }
+            // Optional: Interpreten ausblenden, die nur als Gast (feat.) vorkommen
+            PersonRole.ARTIST -> if (hideGuests) allPersons.filterNot { it.guestOnly } else allPersons
+            else -> allPersons
+        }
     }
     Column(Modifier.fillMaxSize()) {
         ChipRow(ROLE_CHIPS, role) { role = it }

@@ -33,6 +33,16 @@ class MultiValueSplitter(
         .takeIf { it.isNotEmpty() }
         ?.let { Regex(it.joinToString("|"), RegexOption.IGNORE_CASE) }
 
+    /** Konfigurierte Trennwörter, die einen Gast einleiten (z. B. „ft.“, „feat.“). */
+    private val guestRegex: Regex? = separators
+        .map { it.trim() }
+        .filter { it.lowercase(Locale.ROOT) in GUEST_MARKERS }
+        .distinct()
+        .sortedByDescending { it.length }
+        .map { """(?<=^|\s|\(|\[)${Regex.escape(it)}(?=\s|$)""" }
+        .takeIf { it.isNotEmpty() }
+        ?.let { Regex(it.joinToString("|"), RegexOption.IGNORE_CASE) }
+
     /** Teilt alle Rohwerte auf und liefert die bereinigte, eindeutige Werteliste in Originalreihenfolge. */
     fun split(rawValues: List<String>): List<String> {
         val result = LinkedHashMap<String, String>()
@@ -45,6 +55,46 @@ class MultiValueSplitter(
     }
 
     fun split(raw: String): List<String> = split(listOf(raw))
+
+    /**
+     * Interpreten mit Gästen: Namen nach „feat.“/„ft.“ (bzw. den konfigurierten Gast-Trennwörtern) sind Gastmusiker,
+     * z. B. „Metallica feat. Marianne Faithfull“ → Haupt: Metallica, Gast: Marianne Faithfull. Klammern wie in
+     * „Titel (feat. X)“ werden entfernt. Wer auch als Hauptinterpret vorkommt, zählt nicht als Gast.
+     */
+    fun splitArtists(rawValues: List<String>): ArtistSplit {
+        val main = LinkedHashMap<String, String>()
+        val guests = LinkedHashMap<String, String>()
+        for (raw in rawValues) {
+            val (mainPart, guestPart) = cutAtGuestMarker(raw)
+            splitOne(mainPart).forEach { main.putIfAbsent(it.lowercase(Locale.ROOT), it) }
+            guestPart?.let { g -> splitOne(g).forEach { guests.putIfAbsent(it.lowercase(Locale.ROOT), it) } }
+        }
+        main.keys.forEach { guests.remove(it) }
+        return ArtistSplit(main.values.toList(), guests.values.toList())
+    }
+
+    private fun cutAtGuestMarker(raw: String): Pair<String, String?> {
+        val regex = guestRegex ?: return raw to null
+        // Gast-Trennwörter innerhalb geschützter Namen (Ausnahmen) ignorieren
+        val m = regex.find(maskExceptions(raw)) ?: return raw to null
+        val main = raw.substring(0, m.range.first).trim().removeSuffix("(").removeSuffix("[").trim()
+        val guest = raw.substring(m.range.last + 1).trim().removeSuffix(")").removeSuffix("]").trim()
+        if (main.isEmpty()) return raw to null
+        return main to guest.ifEmpty { null }
+    }
+
+    /** Ersetzt Ausnahmen durch gleich lange Platzhalter (Positionen bleiben erhalten). */
+    private fun maskExceptions(raw: String): String {
+        var text = raw
+        for (exception in exceptions) {
+            var index = text.indexOf(exception, ignoreCase = true)
+            while (index >= 0) {
+                text = text.substring(0, index) + "\u0000".repeat(exception.length) + text.substring(index + exception.length)
+                index = text.indexOf(exception, startIndex = index + exception.length, ignoreCase = true)
+            }
+        }
+        return text
+    }
 
     private fun splitOne(raw: String): List<String> {
         if (raw.isBlank()) return emptyList()
@@ -82,7 +132,22 @@ class MultiValueSplitter(
         /** Standard laut Spezifikation (entspricht der Musicolet-Konfiguration des Benutzers). */
         val DEFAULT_SEPARATORS = listOf(",", ";", "/", "|", "&", "ft.", "feat.")
 
+        /** Trennwörter, die einen Gastmusiker einleiten (wenn sie als Trennzeichen konfiguriert sind). */
+        val GUEST_MARKERS = setOf("ft.", "ft", "feat.", "feat", "featuring")
+
+        /** Anzeige von Interpreten mit Gästen, z. B. „A; B feat. C“. */
+        fun displayArtists(split: ArtistSplit): String? {
+            val main = split.main.joinToString(WRITE_SEPARATOR)
+            if (split.guests.isEmpty()) return main.ifEmpty { null }
+            return (if (main.isEmpty()) "" else "$main feat. ") + split.guests.joinToString(WRITE_SEPARATOR)
+        }
+
         /** Werte, die beim Schreiben als Trennzeichen verwendet werden (TAG-04). */
         const val WRITE_SEPARATOR = "; "
     }
+}
+
+/** Ergebnis von [MultiValueSplitter.splitArtists]: Hauptinterpreten und Gastmusiker. */
+data class ArtistSplit(val main: List<String>, val guests: List<String>) {
+    val all: List<String> get() = main + guests
 }
