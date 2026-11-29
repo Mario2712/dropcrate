@@ -288,3 +288,27 @@ data class TransferJobEntity(
     val error: String? = null,
     val createdAt: Long,
 )
+
+enum class OutboxState { PENDING, CONFLICT, FAILED }
+
+/**
+ * Ausgang für Tag-Änderungen an Dropbox-Dateien (EDT-05/06/07): ein Eintrag je Song, weitere Änderungen werden
+ * zusammengeführt. [fromLocal] = die (bereits geänderte) lokale Kopie wird hochgeladen; sonst werden [fieldsJson]
+ * und Cover auf die heruntergeladene Dropbox-Datei angewendet. [baseRev] = Revision zum Zeitpunkt der Änderung
+ * (Konflikterkennung), [overwrite] = Benutzer hat „meine Änderung übernehmen“ gewählt.
+ */
+@Entity(tableName = "tag_outbox")
+data class TagOutboxEntity(
+    @PrimaryKey val songId: String,
+    val dropboxId: String,
+    val relativePath: String,
+    val baseRev: String?,
+    val fromLocal: Boolean,
+    val fieldsJson: String,
+    /** null = unverändert, "REMOVE" oder "SET" (Bild liegt in der Outbox-Ablage). */
+    val cover: String?,
+    val overwrite: Boolean,
+    val state: OutboxState,
+    val error: String?,
+    val updatedAt: Long,
+)

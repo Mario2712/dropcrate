@@ -50,6 +50,53 @@ class DropboxFiles(private val auth: DropboxAuth) {
     }
 
     /**
+     * Lädt die aktuelle Version vollständig nach [target] (wird überschrieben) und liefert deren Metadaten
+     * (Revision, Prüfsumme). Die Prüfsumme der Datei wird verifiziert.
+     */
+    fun downloadLatest(dropboxId: String, target: File): UploadedFile {
+        target.parentFile?.mkdirs()
+        val request = Request.Builder()
+            .url("https://content.dropboxapi.com/2/files/download")
+            .header("Authorization", "Bearer " + auth.accessToken())
+            .header("Dropbox-API-Arg", DropboxApiArg.of("path" to dropboxId))
+            .post(ByteArray(0).toRequestBody(null))
+            .build()
+        val meta = http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code} beim Herunterladen")
+            val result = response.header("Dropbox-API-Result") ?: throw IOException("Antwort ohne Metadaten")
+            target.outputStream().use { out -> response.body.byteStream().copyTo(out); out.fd.sync() }
+            UploadedFile.parse(result)
+        }
+        if (meta.contentHash != null && DropboxContentHash.of(target) != meta.contentHash) throw IOException("Prüfsumme des Downloads stimmt nicht")
+        return meta
+    }
+
+    /**
+     * Ersetzt eine bestehende Dropbox-Datei (EDT-05). Mit [rev] nur, wenn die Datei seither nicht verändert wurde –
+     * sonst [ConflictException]. Ohne [rev] wird überschrieben.
+     */
+    fun uploadReplace(file: File, dropboxPath: String, root: String, rev: String?): UploadedFile {
+        if (!DropboxPaths.isWriteAllowed(dropboxPath, root)) throw IOException("Ziel außerhalb des Dropbox-Musikordners: $dropboxPath")
+        if (file.length() > 150L * 1024 * 1024) throw IOException("Datei größer als 150 MB")
+        val mode = if (rev != null) DropboxApiArg.Raw("{\".tag\":\"update\",\"update\":\"" + DropboxApiArg.escape(rev) + "\"}") else "overwrite"
+        val request = Request.Builder()
+            .url("https://content.dropboxapi.com/2/files/upload")
+            .header("Authorization", "Bearer " + auth.accessToken())
+            .header(
+                "Dropbox-API-Arg",
+                DropboxApiArg.of("path" to dropboxPath, "mode" to mode, "autorename" to false, "mute" to true, "strict_conflict" to true),
+            )
+            .post(file.asRequestBody("application/octet-stream".toMediaType()))
+            .build()
+        http.newCall(request).execute().use { response ->
+            val body = response.body.string()
+            if (response.code == 409) throw ConflictException("Die Dropbox-Datei wurde inzwischen verändert")
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code} beim Hochladen: ${body.take(200)}")
+            return UploadedFile.parse(body)
+        }
+    }
+
+    /**
      * Lädt eine lokale Datei nach [dropboxPath] hoch (nur neu anlegen, nie überschreiben). [root] begrenzt den
      * erlaubten Zielbereich (Schreibschutz DBX-09).
      */
@@ -70,11 +117,18 @@ class DropboxFiles(private val auth: DropboxAuth) {
     }
 }
 
+/** Die Dropbox-Datei wurde seit der bekannten Revision verändert (Konflikt, EDT-07). */
+class ConflictException(message: String) : IOException(message)
+
 /** JSON für den Header „Dropbox-API-Arg“: Nicht-ASCII-Zeichen müssen als \u-Escapes kodiert werden. */
 object DropboxApiArg {
+    /** Bereits fertiges (ASCII-)JSON, z. B. ein verschachteltes Objekt. */
+    class Raw(val json: String)
+
     fun of(vararg pairs: Pair<String, Any>): String = pairs.joinToString(",", "{", "}") { (k, v) ->
         "\"" + escape(k) + "\":" + when (v) {
             is Boolean, is Number -> v.toString()
+            is Raw -> v.json
             else -> "\"" + escape(v.toString()) + "\""
         }
     }

@@ -129,6 +129,9 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
         openSongSheet = { id, extras -> songSheet = id to extras },
     )
 
+    // Einmal pro Tab erzeugen: neue Instanzen bei jeder Neuzusammensetzung würden alle Tab-Seiten neu aufbauen (Ruckeln).
+    val tabActions = remember { tabs.associateWith { actionsFor(it) } }
+
     val netPermissions by vm.permissions.collectAsStateWithLifecycle()
     val hideUnavailable by vm.hideUnavailable.collectAsStateWithLifecycle()
     val confirmStream by playerVm.streamConfirmationRequested.collectAsStateWithLifecycle()
@@ -194,7 +197,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                 beyondViewportPageCount = 1,
             ) { page ->
                 val tab = tabs[page]
-                val actions = actionsFor(tab)
+                val actions = tabActions.getValue(tab)
                 when (val dest = stackOf(tab).last()) {
                     is LibDest.Folder -> FoldersTab(vm, dest.path, actions)
                     is LibDest.Album -> AlbumDetail(vm, dest, actions)
@@ -263,7 +266,11 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
     TagEditorScreen(tagVm) { result ->
         scope.launch {
             snackbar.showSnackbar(
-                if (result.failed.isEmpty()) "Tags gespeichert (${result.saved} Titel)" else "${result.failed.size} Titel konnten nicht gespeichert werden",
+                if (result.failed.isEmpty()) {
+                    "Tags gespeichert (${result.saved} Titel)" + if (result.queued > 0) " · ${result.queued} Dropbox-Upload(s) folgen" else ""
+                } else {
+                    "${result.failed.size} Titel konnten nicht gespeichert werden"
+                },
             )
         }
     }
@@ -277,7 +284,10 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                     genreToCollection = null
                     tagVm.genreToCollection(id, name) { r ->
                         scope.launch {
-                            snackbar.showSnackbar(if (r.failed.isEmpty()) "${r.saved} Titel umgestellt" else "${r.saved} umgestellt, ${r.failed.size} fehlgeschlagen")
+                            snackbar.showSnackbar(
+                                (if (r.failed.isEmpty()) "${r.saved} Titel umgestellt" else "${r.saved} umgestellt, ${r.failed.size} fehlgeschlagen") +
+                                    if (r.queued > 0) " · ${r.queued} Dropbox-Upload(s) folgen" else "",
+                            )
                         }
                     }
                 }) { Text("Umwandeln") }

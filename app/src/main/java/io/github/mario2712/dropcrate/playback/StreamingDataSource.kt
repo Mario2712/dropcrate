@@ -45,7 +45,7 @@ class StreamingCache(context: Context, maxBytes: Long, private val links: Dropbo
     private val resolvingFactory = ResolvingDataSource.Factory(httpFactory) { spec ->
         val id = DropboxUris.idOf(spec.uri) ?: return@Factory spec
         if (!networkAllowed()) throw java.io.IOException("Streamen im aktuellen Netz nicht erlaubt")
-        spec.withUri(Uri.parse(links.link(id)))
+        spec.withUri(Uri.parse(links.link(id, spec.uri.getQueryParameter("rev"))))
     }
 
     val dropboxFactory: CacheDataSource.Factory = CacheDataSource.Factory()

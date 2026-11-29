@@ -310,7 +310,12 @@ class PlaybackService : MediaSessionService() {
             scope.launch {
                 runCatching {
                     val ids = mediaItems.mapNotNull { QueueItemId.decode(it.mediaId) }
-                    items.build(ids).toMutableList()
+                    val current = player.currentMediaItem
+                    // Ersetzen des laufenden Titels (Metadaten nach Tag-Änderung): Adresse beibehalten, damit nichts neu lädt.
+                    items.build(ids).map { item ->
+                        val uri = current?.localConfiguration?.uri
+                        if (current != null && uri != null && item.mediaId == current.mediaId) item.buildUpon().setUri(uri).build() else item
+                    }.toMutableList()
                 }.onSuccess(future::set).onFailure(future::setException)
             }
             return future

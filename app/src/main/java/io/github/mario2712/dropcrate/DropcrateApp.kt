@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -26,6 +27,7 @@ class DropcrateApp : Application() {
     @Inject lateinit var network: NetworkMonitor
     @Inject lateinit var streaming: StreamingCache
     @Inject lateinit var cacheState: CacheStateUpdater
+    @Inject lateinit var outbox: io.github.mario2712.dropcrate.data.tagedit.TagOutbox
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -37,8 +39,15 @@ class DropcrateApp : Application() {
         transfers.starter = { TransferWorker.enqueue(this) }
         transfers.dropboxSyncTrigger = { dropboxSync.sync() }
         streaming.networkAllowed = { network.permissions.value.canStream }
+        outbox.starter = { TransferWorker.enqueue(this) }
+        outbox.dropboxSyncTrigger = { dropboxSync.sync() }
 
         appScope.launch { runCatching { cacheState.refresh() } }
+        // Beim Start offene Aufträge und Tag-Änderungen fortsetzen
+        appScope.launch {
+            val open = outbox.observeCounts().first().pending + transfers.observeCounts().first().pending
+            if (open > 0) TransferWorker.enqueue(this@DropcrateApp)
+        }
         // Offene Transfers fortsetzen, sobald ein Netz sie erlaubt.
         appScope.launch {
             network.permissions.map { it.canDownload || it.canUpload }.distinctUntilChanged().drop(1).collect { ok ->

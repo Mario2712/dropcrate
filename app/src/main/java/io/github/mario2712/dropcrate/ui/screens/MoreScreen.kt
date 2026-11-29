@@ -72,6 +72,8 @@ fun MoreScreen(vm: LibraryViewModel) {
     val hideUnavailable by vm.hideUnavailable.collectAsStateWithLifecycle()
     val transferCounts by vm.transferCounts.collectAsStateWithLifecycle()
     val transferError by vm.transferError.collectAsStateWithLifecycle()
+    val outboxCounts by vm.outboxCounts.collectAsStateWithLifecycle()
+    var showOutbox by rememberSaveable { mutableStateOf(false) }
     var editSourceMode by rememberSaveable { mutableStateOf(false) }
     var editRules by rememberSaveable { mutableStateOf(false) }
     var editMaxQueues by rememberSaveable { mutableStateOf(false) }
@@ -146,6 +148,11 @@ fun MoreScreen(vm: LibraryViewModel) {
             } + (if (transferCounts.failed > 0) "\n${transferCounts.failed} fehlgeschlagen" + (transferError?.let { ": $it" } ?: "") else ""),
         )
         if (transferCounts.failed > 0) TextButton(onClick = vm::clearFinishedTransfers) { Text("Fehlerliste leeren") }
+        InfoRow(
+            "Tag-Änderungen für die Dropbox",
+            outboxSummary(outboxCounts, perms.canUpload),
+            onClick = if (outboxCounts.pending + outboxCounts.conflicts + outboxCounts.failed > 0) ({ showOutbox = true }) else null,
+        )
 
         Section("Trennzeichen für Mehrfachwerte")
         Text(
@@ -217,6 +224,10 @@ fun MoreScreen(vm: LibraryViewModel) {
         InfoRow("Dropbox-App-Key", if (BuildConfig.DROPBOX_APP_KEY.isBlank()) "nicht konfiguriert" else "konfiguriert")
     }
 
+    if (showOutbox) {
+        val rows by vm.outboxRows.collectAsStateWithLifecycle()
+        OutboxDialog(rows, onResolve = vm::resolveOutbox, onRetry = vm::retryOutbox, onDismiss = { showOutbox = false })
+    }
     if (editSourceMode) {
         SourceModeDialog(perms.sourceMode, onSelect = { vm.setSourceMode(it); editSourceMode = false }, onDismiss = { editSourceMode = false })
     }

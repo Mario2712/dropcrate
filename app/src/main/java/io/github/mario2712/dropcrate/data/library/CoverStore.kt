@@ -26,7 +26,11 @@ class FileCoverStore(private val directory: File) : CoverStore {
         key
     }.getOrNull()
 
-    override fun fileFor(key: String): File? = File(directory, "$key.img").takeIf { it.exists() }
+    /** Bekannte Cover im Speicher, damit Listen beim Scrollen nicht für jede Zeile das Dateisystem abfragen. */
+    private val known = java.util.concurrent.ConcurrentHashMap<String, File>()
+
+    override fun fileFor(key: String): File? =
+        known[key] ?: File(directory, "$key.img").takeIf { it.exists() }?.also { known[key] = it }
 
     companion object {
         fun sha1(data: ByteArray): String =

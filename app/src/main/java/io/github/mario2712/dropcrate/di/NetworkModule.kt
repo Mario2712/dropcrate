@@ -46,5 +46,15 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    fun provideTagOutbox(
+        @ApplicationContext context: Context,
+        db: DropcrateDatabase,
+        files: DropboxFiles,
+        settings: LibrarySettings,
+        network: NetworkMonitor,
+    ) = io.github.mario2712.dropcrate.data.tagedit.TagOutbox(db, files, settings, network, java.io.File(context.filesDir, "outbox"))
+
+    @Provides
+    @Singleton
     fun provideCacheStateUpdater(db: DropcrateDatabase, streaming: StreamingCache) = CacheStateUpdater(db, streaming)
 }

@@ -58,15 +58,26 @@ class LibraryViewModel @Inject constructor(
     private val networkSettings: NetworkSettings,
     private val network: NetworkMonitor,
     private val transfers: TransferRepository,
+    private val outbox: io.github.mario2712.dropcrate.data.tagedit.TagOutbox,
 ) : ViewModel() {
+
+    // ---------- Tag-Ausgang (EDT-07) ----------
+
+    val outboxCounts: StateFlow<io.github.mario2712.dropcrate.data.db.OutboxCounts> =
+        outbox.observeCounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), io.github.mario2712.dropcrate.data.db.OutboxCounts(0, 0, 0))
+    val outboxRows: StateFlow<List<io.github.mario2712.dropcrate.data.db.OutboxRow>> =
+        outbox.observeRows().stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), emptyList())
+    fun resolveOutbox(songId: String, keepMine: Boolean) { viewModelScope.launch { outbox.resolve(songId, keepMine) } }
+    fun retryOutbox(songId: String) { viewModelScope.launch { outbox.retry(songId) } }
+
 
     // ---------- Netzwerk, Quellen, Transfers (M6b) ----------
 
     val permissions: StateFlow<NetPermissions> = network.permissions
     val policy: StateFlow<NetworkPolicy> = networkSettings.policy.stateIn(viewModelScope, SharingStarted.Eagerly, NetworkPolicy.DEFAULT)
     val hideUnavailable: StateFlow<Boolean> = networkSettings.hideUnavailable.stateIn(viewModelScope, SharingStarted.Eagerly, false)
-    val transferCounts: StateFlow<TransferCounts> = transfers.observeCounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TransferCounts(0, 0))
-    val transferError: StateFlow<String?> = transfers.observeLastError().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val transferCounts: StateFlow<TransferCounts> = transfers.observeCounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), TransferCounts(0, 0))
+    val transferError: StateFlow<String?> = transfers.observeLastError().stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), null)
 
     fun setSourceMode(mode: SourceMode) { viewModelScope.launch { networkSettings.setSourceMode(mode) } }
     fun setHideUnavailable(hide: Boolean) { viewModelScope.launch { networkSettings.setHideUnavailable(hide) } }
@@ -117,7 +128,7 @@ class LibraryViewModel @Inject constructor(
     // ---------- Playlists & automatische Listen ----------
 
     val playlistRows: StateFlow<List<PlaylistRow>> =
-        playlists.observePlaylists().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        playlists.observePlaylists().stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), emptyList())
 
     fun smartList(kind: SmartList): Flow<List<SongRow>> = when (kind) {
         SmartList.ALL -> browse.observeAllSongs()
@@ -159,13 +170,13 @@ class LibraryViewModel @Inject constructor(
 
     val scanState: StateFlow<ScanState> = scanner.state
 
-    val songCount: StateFlow<Int> = browse.observeAvailableSongCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val songCount: StateFlow<Int> = browse.observeAvailableSongCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), 0)
     val folderSongs: StateFlow<List<FolderSongRow>> =
-        browse.observeFolderSongs().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val albums: StateFlow<List<AlbumRow>> = browse.observeAlbums().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val genres: StateFlow<List<NamedCountRow>> = browse.observeGenres().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        browse.observeFolderSongs().stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), emptyList())
+    val albums: StateFlow<List<AlbumRow>> = browse.observeAlbums().stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), emptyList())
+    val genres: StateFlow<List<NamedCountRow>> = browse.observeGenres().stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), emptyList())
     val collections: StateFlow<List<NamedCountRow>> =
-        browse.observeCollections().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        browse.observeCollections().stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), emptyList())
 
     val localRoot: StateFlow<String> = settings.localRoot.stateIn(viewModelScope, SharingStarted.Eagerly, "")
     val separators: StateFlow<List<String>> = settings.separators.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())

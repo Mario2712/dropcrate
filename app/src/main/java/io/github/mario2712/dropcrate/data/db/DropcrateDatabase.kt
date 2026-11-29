@@ -23,8 +23,9 @@ import androidx.room.RoomDatabase
         SplitExceptionEntity::class,
         PlayEventEntity::class,
         TransferJobEntity::class,
+        TagOutboxEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class DropcrateDatabase : RoomDatabase() {
@@ -35,6 +36,7 @@ abstract class DropcrateDatabase : RoomDatabase() {
     abstract fun playlistDao(): PlaylistDao
     abstract fun playEventDao(): PlayEventDao
     abstract fun transferDao(): TransferDao
+    abstract fun outboxDao(): OutboxDao
 
     companion object {
         const val NAME = "dropcrate.db"
@@ -52,6 +54,19 @@ abstract class DropcrateDatabase : RoomDatabase() {
                 MIGRATION_2_3_SQL.forEach(db::execSQL)
             }
         }
+
+        /** v3 → v4: Ausgang für Tag-Änderungen an Dropbox-Dateien. */
+        val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                MIGRATION_3_4_SQL.forEach(db::execSQL)
+            }
+        }
+
+        val MIGRATION_3_4_SQL = listOf(
+            "CREATE TABLE IF NOT EXISTS `tag_outbox` (`songId` TEXT NOT NULL, `dropboxId` TEXT NOT NULL, `relativePath` TEXT NOT NULL, " +
+                "`baseRev` TEXT, `fromLocal` INTEGER NOT NULL, `fieldsJson` TEXT NOT NULL, `cover` TEXT, `overwrite` INTEGER NOT NULL, " +
+                "`state` TEXT NOT NULL, `error` TEXT, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`songId`))",
+        )
 
         val MIGRATION_2_3_SQL = listOf(
             "CREATE TABLE IF NOT EXISTS `transfer_job` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `type` TEXT NOT NULL, " +

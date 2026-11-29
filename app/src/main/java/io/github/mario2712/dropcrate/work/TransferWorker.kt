@@ -20,18 +20,24 @@ import dagger.hilt.components.SingletonComponent
 import io.github.mario2712.dropcrate.R
 import io.github.mario2712.dropcrate.data.dropbox.TransferRepository
 
-/** Verarbeitet Transfer-Aufträge im Hintergrund (mit Benachrichtigung), nicht im Roaming. */
+/** Verarbeitet Transfer-Aufträge und den Tag-Ausgang im Hintergrund (mit Benachrichtigung), nicht im Roaming. */
 class TransferWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     @EntryPoint
     @InstallIn(SingletonComponent::class)
-    interface Deps { fun transfers(): TransferRepository }
+    interface Deps {
+        fun transfers(): TransferRepository
+        fun outbox(): io.github.mario2712.dropcrate.data.tagedit.TagOutbox
+    }
 
-    private val transfers = EntryPointAccessors.fromApplication(context.applicationContext, Deps::class.java).transfers()
+    private val deps = EntryPointAccessors.fromApplication(context.applicationContext, Deps::class.java)
+    private val transfers = deps.transfers()
+    private val outbox = deps.outbox()
 
     override suspend fun doWork(): Result {
         setForeground(info("Übertragung läuft …"))
         transfers.processAll { text -> runCatching { setForegroundAsync(info(text)) } }
+        outbox.processAll { text -> runCatching { setForegroundAsync(info(text)) } }
         return Result.success()
     }
 

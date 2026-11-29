@@ -17,73 +17,99 @@ import java.io.File
 
 /** Geladene Songs für den Tag-Editor. */
 data class EditSession(
+    /** Alle bearbeitbaren Songs (lokal und/oder Dropbox). */
     val songIds: List<String>,
+    /** Songs mit lokaler Datei – werden sofort geschrieben (Dropbox-Kopie folgt über den Ausgang). */
     val files: Map<String, File>,
     val values: Map<TagField, FieldValue>,
     /** Cover des ersten Songs (Vorschau); bei Mehrfachauswahl nur, wenn alle dasselbe Cover haben. */
     val cover: ByteArray?,
     val coverMixed: Boolean,
-    /** Songs ohne lokale Datei (z. B. nur in der Dropbox) – noch nicht bearbeitbar. */
+    /** Songs ganz ohne verfügbare Datei. */
     val notEditable: Int,
-    /** Davon nur in der Dropbox (Tags werden angezeigt, Bearbeiten folgt in M7). */
-    val remoteOnly: Int = 0,
+    /** Songs nur in der Dropbox – werden über den Ausgang geändert (EDT-05). */
+    val remoteOnly: List<String> = emptyList(),
+    /** Von den reinen Dropbox-Titeln konnten keine Tags gelesen werden (offline / Netz gesperrt). */
+    val remoteUnread: Int = 0,
 ) {
-    val isBatch: Boolean get() = files.size > 1
+    val isBatch: Boolean get() = songIds.size > 1
 }
 
-/** [songIds] = erfolgreich geschriebene Songs (z. B. um laufende Wiedergabe-Metadaten zu aktualisieren). */
-data class SaveResult(val saved: Int, val failed: List<String>, val songIds: List<String> = emptyList())
+/**
+ * [songIds] = erfolgreich geschriebene Songs (z. B. um laufende Wiedergabe-Metadaten zu aktualisieren),
+ * [queued] = Dropbox-Kopien, deren Änderung im Ausgang auf den Upload wartet.
+ */
+data class SaveResult(val saved: Int, val failed: List<String>, val songIds: List<String> = emptyList(), val queued: Int = 0)
 
 class TagEditRepository(
     private val browse: BrowseDao,
     private val settings: LibrarySettings,
     private val scanner: LibraryScanner,
     private val dropbox: io.github.mario2712.dropcrate.data.dropbox.DropboxSync,
+    private val outbox: TagOutbox,
 ) {
     suspend fun load(songIds: List<String>): EditSession = withContext(Dispatchers.IO) {
         val root = File(settings.currentLocalRoot())
-        val allRows = songIds.distinct().chunked(500).flatMap { browse.playable(it) }.associateBy { it.songId }
-        val rows = allRows.filterValues { it.source == FileSource.LOCAL }
-        val files = songIds.distinct().mapNotNull { id ->
-            rows[id]?.let { File(root, it.relativePath) }?.takeIf { it.isFile }?.let { id to it }
+        val ids = songIds.distinct()
+        val allRows = ids.chunked(500).flatMap { browse.playable(it) }.associateBy { it.songId }
+        val files = ids.mapNotNull { id ->
+            allRows[id]?.takeIf { it.source == FileSource.LOCAL }?.let { File(root, it.relativePath) }?.takeIf { it.isFile }?.let { id to it }
         }.toMap()
         val localTags = files.values.map { f -> FileByteSource(f).use { Mp3Analyzer.analyze(it).tags } }
-        // Reine Dropbox-Titel: Tags per Range lesen und anzeigen (Bearbeiten folgt mit M7)
-        val remoteRows = allRows.values.filter { it.source == FileSource.DROPBOX && it.dropboxId != null && it.songId !in files }
+        // Reine Dropbox-Titel: Tags per Range lesen (begrenzt), noch nicht hochgeladene Änderungen darüberlegen.
+        val remoteRows = ids.mapNotNull { allRows[it] }.filter { it.source == FileSource.DROPBOX && it.dropboxId != null && it.songId !in files }
         val remoteTags = remoteRows.take(MAX_REMOTE_PREVIEW).mapNotNull { r ->
             runCatching { dropbox.openRemote(r.dropboxId!!, r.size).use { Mp3Analyzer.analyze(it).tags } }.getOrNull()
         }
-        val tags = localTags.ifEmpty { remoteTags }
+        val tags = localTags + remoteTags
         val covers = tags.map { it.cover?.data }
         val first = covers.firstOrNull()
         val sameCover = covers.all { it?.contentEquals(first) ?: (first == null) }
+        var values = TagEditModel.combine(tags)
+        if (files.isEmpty() && remoteRows.size == 1) {
+            val pending = outbox.pendingFields(remoteRows[0].songId)
+            values = values + pending.mapValues { (_, v) -> FieldValue(v) }
+        }
+        val editable = ids.filter { it in files || remoteRows.any { r -> r.songId == it } }
         EditSession(
-            songIds = files.keys.toList(),
+            songIds = editable,
             files = files,
-            values = TagEditModel.combine(tags),
+            values = values,
             cover = if (sameCover) first else null,
             coverMixed = !sameCover,
-            notEditable = songIds.distinct().size - files.size,
-            remoteOnly = remoteRows.size,
+            notEditable = ids.size - editable.size,
+            remoteOnly = remoteRows.map { it.songId },
+            remoteUnread = remoteRows.take(MAX_REMOTE_PREVIEW).size - remoteTags.size,
         )
     }
 
-    /** Schreibt die Änderungen in alle Dateien der Sitzung und startet anschließend einen Scan. */
+    /**
+     * Schreibt die Änderungen: lokale Dateien sofort (danach Scan), Dropbox-Kopien über den Ausgang (EDT-06/07).
+     */
     suspend fun save(session: EditSession, edited: Map<TagField, String>, cover: CoverChange?): SaveResult =
         withContext(Dispatchers.IO) {
             val splitter = scanner.splitter()
             val fields = TagEditModel.changes(session.values, edited, splitter)
             val saved = mutableListOf<String>()
             val failed = mutableListOf<String>()
+            var queued = 0
             for ((songId, file) in session.files) {
                 val changes = TagChanges(fields, cover, dropcrateId = songId)
                 runCatching { Mp3TagWriter.write(file, changes) }
-                    .onSuccess { saved += songId }
+                    .onSuccess {
+                        saved += songId
+                        if (outbox.enqueue(songId, fromLocal = true, fields = emptyMap(), cover = null)) queued++
+                    }
                     .onFailure { failed += "${file.name}: ${it.message}" }
             }
+            var remoteQueued = 0
+            for (songId in session.remoteOnly) {
+                if (outbox.enqueue(songId, fromLocal = false, fields = fields, cover = cover)) { queued++; remoteQueued++ }
+                else failed += "$songId: keine Dropbox-Datei"
+            }
             // Auf den Scan warten, damit die Datenbank die neuen Tags kennt, bevor die Wiedergabe aktualisiert wird.
-            scanner.scanLocal()?.join()
-            SaveResult(saved.size, failed, saved)
+            if (session.files.isNotEmpty()) scanner.scanLocal()?.join()
+            SaveResult(saved.size + remoteQueued, failed, saved, queued)
         }
 
     /** Verschiebt ein Genre bei allen betroffenen Songs in die Sammlungen (COL-03). */
@@ -91,28 +117,44 @@ class TagEditRepository(
         val root = File(settings.currentLocalRoot())
         val splitter = scanner.splitter()
         val songIds = browse.songIdsOfGenre(genreId)
-        val rows = songIds.chunked(500).flatMap { browse.playable(it) }.filter { it.source == FileSource.LOCAL }.associateBy { it.songId }
+        val rows = songIds.chunked(500).flatMap { browse.playable(it) }.associateBy { it.songId }
         val saved = mutableListOf<String>()
         val failed = mutableListOf<String>()
+        var queued = 0
+        var localChanged = false
         for (songId in songIds) {
             val row = rows[songId]
-            val file = row?.let { File(root, it.relativePath) }?.takeIf { it.isFile }
-            if (file == null) { failed += "$songId: keine lokale Datei"; continue }
-            val tags: TrackTags = FileByteSource(file).use { Mp3Analyzer.analyze(it).tags }
-            val (genres, collections) = TagEditModel.moveGenreToCollection(
-                splitter.split(tags.genres), splitter.split(tags.groupings), genreName,
-            )
-            val changes = TagChanges(mapOf(TagField.GENRE to genres, TagField.GROUPING to collections), dropcrateId = songId)
-            runCatching { Mp3TagWriter.write(file, changes) }
-                .onSuccess { saved += songId }
-                .onFailure { failed += "${file.name}: ${it.message}" }
+            val file = row?.takeIf { it.source == FileSource.LOCAL }?.let { File(root, it.relativePath) }?.takeIf { it.isFile }
+            val result = runCatching {
+                val tags: TrackTags = when {
+                    file != null -> FileByteSource(file).use { Mp3Analyzer.analyze(it).tags }
+                    row?.source == FileSource.DROPBOX && row.dropboxId != null ->
+                        dropbox.openRemote(row.dropboxId, row.size).use { Mp3Analyzer.analyze(it).tags }
+                    else -> throw java.io.IOException("keine Datei")
+                }
+                val pending = if (file == null) outbox.pendingFields(songId) else emptyMap()
+                val (genres, collections) = TagEditModel.moveGenreToCollection(
+                    pending[TagField.GENRE]?.let(splitter::split) ?: splitter.split(tags.genres),
+                    pending[TagField.GROUPING]?.let(splitter::split) ?: splitter.split(tags.groupings),
+                    genreName,
+                )
+                val fields = mapOf(TagField.GENRE to genres, TagField.GROUPING to collections)
+                if (file != null) {
+                    Mp3TagWriter.write(file, TagChanges(fields, dropcrateId = songId))
+                    localChanged = true
+                    if (outbox.enqueue(songId, fromLocal = true, fields = emptyMap(), cover = null)) queued++
+                } else if (outbox.enqueue(songId, fromLocal = false, fields = fields, cover = null)) {
+                    queued++
+                }
+            }
+            result.onSuccess { saved += songId }.onFailure { failed += "${file?.name ?: row?.relativePath ?: songId}: ${it.message}" }
         }
-        scanner.scanLocal()?.join()
-        SaveResult(saved.size, failed, saved)
+        if (localChanged) scanner.scanLocal()?.join()
+        SaveResult(saved.size, failed, saved, queued)
     }
 
     companion object {
-        /** Höchstens so viele reine Dropbox-Titel werden für die Anzeige gelesen. */
+        /** Höchstens so viele reine Dropbox-Titel werden für die Anzeige gelesen (Mehrfachauswahl). */
         const val MAX_REMOTE_PREVIEW = 20
     }
 }

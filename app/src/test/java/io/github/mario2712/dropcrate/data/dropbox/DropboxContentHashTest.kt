@@ -43,5 +43,9 @@ class DropboxContentHashTest {
             DropboxApiArg.of("path" to "/Musik/Björk \"x\".mp3", "mode" to "add", "autorename" to false),
         )
         assertEquals("a\\\\b\\u000a", DropboxApiArg.escape("a\\b\n"))
+        assertEquals(
+            "{\"mode\":{\".tag\":\"update\",\"update\":\"015f\"},\"strict_conflict\":true}",
+            DropboxApiArg.of("mode" to DropboxApiArg.Raw("{\".tag\":\"update\",\"update\":\"015f\"}"), "strict_conflict" to true),
+        )
     }
 }

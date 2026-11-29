@@ -16,6 +16,7 @@ sealed interface LibDest {
 }
 
 /** Aktionen, die Bibliotheks-Screens auslösen können. */
+@androidx.compose.runtime.Stable
 class LibraryActions(
     val navigate: (LibDest) -> Unit,
     val back: () -> Unit,

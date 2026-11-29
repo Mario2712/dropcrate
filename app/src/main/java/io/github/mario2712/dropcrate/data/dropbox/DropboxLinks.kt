@@ -9,12 +9,16 @@ class DropboxLinks(private val auth: DropboxAuth, private val clock: () -> Long 
 
     private val cache = ConcurrentHashMap<String, Entry>()
 
-    /** Liefert einen gültigen Link für die Datei-ID (blockierend; nur im Hintergrund aufrufen). */
-    fun link(dropboxId: String): String {
-        cache[dropboxId]?.takeIf { it.expiresAt > clock() }?.let { return it.url }
+    /**
+     * Liefert einen gültigen Link für die Datei-ID (blockierend; nur im Hintergrund aufrufen). Zwischengespeichert je
+     * Revision: Nach dem Ersetzen einer Datei (Tag-Upload) darf ein alter Link nicht unter dem neuen Cache-Schlüssel landen.
+     */
+    fun link(dropboxId: String, rev: String? = null): String {
+        val key = dropboxId + ":" + rev.orEmpty()
+        cache[key]?.takeIf { it.expiresAt > clock() }?.let { return it.url }
         val client = auth.client() ?: throw IllegalStateException("Dropbox nicht verbunden")
         val url = DropboxSync.withRetry { client.files().getTemporaryLink(dropboxId).link }
-        cache[dropboxId] = Entry(url, clock() + VALIDITY_MS)
+        cache[key] = Entry(url, clock() + VALIDITY_MS)
         return url
     }
 

@@ -87,6 +87,14 @@ class PlayerController(
     private var ticker: Job? = null
 
     init {
+        // Nach einem Dropbox-Sync (z. B. nach Tag-Upload) die Anzeige des laufenden Titels auffrischen.
+        scope.launch {
+            dropbox.state.collect { s ->
+                if (s is io.github.mario2712.dropcrate.data.dropbox.DropboxSyncState.Finished && (s.result.updated > 0 || s.result.added > 0)) {
+                    _state.value.songId?.let { refreshMetadata(listOf(it)) }
+                }
+            }
+        }
         scope.launch {
             queues.observeActiveQueue().collectLatest { q ->
                 _state.update { it.copy(shuffle = q?.shuffle ?: false, queueName = q?.name) }

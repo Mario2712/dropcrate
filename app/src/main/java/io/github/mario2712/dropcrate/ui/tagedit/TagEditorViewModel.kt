@@ -78,10 +78,10 @@ class TagEditorViewModel @Inject constructor(
                             session = s,
                             coverPreview = s.cover,
                             error = when {
-                                s.files.isEmpty() && s.remoteOnly > 0 ->
-                                    "Nur in der Dropbox: Die Tags werden angezeigt. Speichern in die Dropbox folgt mit dem nächsten Update (M7)."
-                                s.files.isEmpty() -> "Keine bearbeitbare Datei gefunden."
-                                s.notEditable > 0 -> "${s.notEditable} Titel ohne lokale Datei werden übersprungen."
+                                s.songIds.isEmpty() -> "Keine bearbeitbare Datei gefunden."
+                                s.remoteUnread > 0 && s.files.isEmpty() ->
+                                    "Dropbox-Tags konnten nicht gelesen werden (offline oder Netz gesperrt). Geänderte Felder werden trotzdem übernommen."
+                                s.notEditable > 0 -> "${s.notEditable} Titel ohne verfügbare Datei werden übersprungen."
                                 else -> null
                             },
                         )
