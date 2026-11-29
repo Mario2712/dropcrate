@@ -5,6 +5,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -49,7 +53,7 @@ class DropboxFiles(private val auth: DropboxAuth) {
      * Lädt eine lokale Datei nach [dropboxPath] hoch (nur neu anlegen, nie überschreiben). [root] begrenzt den
      * erlaubten Zielbereich (Schreibschutz DBX-09).
      */
-    fun uploadNew(file: File, dropboxPath: String, root: String) {
+    fun uploadNew(file: File, dropboxPath: String, root: String): UploadedFile {
         if (!DropboxPaths.isWriteAllowed(dropboxPath, root)) throw IOException("Ziel außerhalb des Dropbox-Musikordners: $dropboxPath")
         if (file.length() > 150L * 1024 * 1024) throw IOException("Datei größer als 150 MB")
         val request = Request.Builder()
@@ -61,6 +65,7 @@ class DropboxFiles(private val auth: DropboxAuth) {
         http.newCall(request).execute().use { response ->
             if (response.code == 409) throw IOException("In der Dropbox existiert bereits eine Datei an diesem Ort")
             if (!response.isSuccessful) throw IOException("HTTP ${response.code} beim Hochladen: ${response.body.string().take(200)}")
+            return UploadedFile.parse(response.body.string())
         }
     }
 }
@@ -82,6 +87,34 @@ object DropboxApiArg {
                 c.code < 0x20 || c.code > 0x7E -> append("\\u%04x".format(c.code))
                 else -> append(c)
             }
+        }
+    }
+}
+
+/** Metadaten der hochgeladenen Datei aus der Antwort von /2/files/upload. */
+data class UploadedFile(
+    val id: String,
+    val rev: String,
+    val contentHash: String?,
+    val size: Long,
+    val pathLower: String,
+    val pathDisplay: String,
+    val serverModified: Long,
+) {
+    companion object {
+        fun parse(body: String): UploadedFile {
+            val o = Json.parseToJsonElement(body).jsonObject
+            fun str(k: String) = o[k]?.jsonPrimitive?.contentOrNull
+            return UploadedFile(
+                id = str("id") ?: throw IOException("Antwort ohne Datei-ID"),
+                rev = str("rev") ?: throw IOException("Antwort ohne Revision"),
+                contentHash = str("content_hash"),
+                size = str("size")?.toLongOrNull() ?: 0L,
+                pathLower = str("path_lower") ?: "",
+                pathDisplay = str("path_display") ?: "",
+                serverModified = str("server_modified")?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+                    ?: System.currentTimeMillis(),
+            )
         }
     }
 }

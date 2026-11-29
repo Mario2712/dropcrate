@@ -3,6 +3,8 @@ package io.github.mario2712.dropcrate.data.dropbox
 import io.github.mario2712.dropcrate.data.db.CacheState
 import io.github.mario2712.dropcrate.data.db.DropcrateDatabase
 import io.github.mario2712.dropcrate.data.db.FileSource
+import io.github.mario2712.dropcrate.data.db.FileStatus
+import io.github.mario2712.dropcrate.data.db.SongFileEntity
 import io.github.mario2712.dropcrate.data.db.TransferJobEntity
 import io.github.mario2712.dropcrate.data.db.TransferState
 import io.github.mario2712.dropcrate.data.db.TransferType
@@ -91,7 +93,11 @@ class TransferRepository(
                 val local = index.okFile(job.songId, FileSource.LOCAL) ?: throw IOException("Keine lokale Datei")
                 if (index.okFile(job.songId, FileSource.DROPBOX) != null) return // schon in der Dropbox
                 val root = settings.currentDropboxRoot()
-                files.uploadNew(File(localRoot, local.relativePath), DropboxPaths.absolutePath(root, local.relativePath), root)
+                val file = File(localRoot, local.relativePath)
+                val localHash = DropboxContentHash.of(file)
+                val up = files.uploadNew(file, DropboxPaths.absolutePath(root, local.relativePath), root)
+                if (up.contentHash != null && up.contentHash != localHash) throw IOException("Prüfsumme nach dem Hochladen stimmt nicht")
+                registerUpload(local, up, root)
             }
             TransferType.REMOVE_LOCAL -> {
                 val local = index.okFile(job.songId, FileSource.LOCAL) ?: return
@@ -103,8 +109,32 @@ class TransferRepository(
                     throw IOException("Lokale Datei unterscheidet sich von der Dropbox-Kopie – nicht gelöscht")
                 }
                 if (!file.delete()) throw IOException("Lokale Datei konnte nicht gelöscht werden")
+                deleteEmptyParents(file.parentFile, localRoot)
             }
         }
+    }
+
+    /**
+     * Trägt die hochgeladene Datei sofort als Dropbox-Kopie desselben Songs ein, damit z. B. „Nur in Dropbox behalten“
+     * direkt möglich ist. Der nachfolgende Sync erkennt sie an der Revision als unverändert.
+     */
+    private suspend fun registerUpload(local: SongFileEntity, up: UploadedFile, root: String) {
+        val rel = DropboxPaths.relativePath(DropboxPaths.normalizeRoot(root), up.pathLower, up.pathDisplay) ?: local.relativePath
+        val existing = index.filesBySource(FileSource.DROPBOX).firstOrNull { it.relativePath == rel }
+        val entry = local.copy(
+            fileId = existing?.fileId ?: 0,
+            source = FileSource.DROPBOX,
+            relativePath = rel,
+            dropboxId = up.id,
+            rev = up.rev,
+            contentHash = up.contentHash,
+            size = up.size,
+            mtime = up.serverModified,
+            status = FileStatus.OK,
+            lastSeen = clock(),
+            cacheState = CacheState.NONE,
+        )
+        if (existing != null) index.updateFile(entry) else index.insertFile(entry)
     }
 
     private fun label(type: TransferType) = when (type) {
@@ -128,5 +158,18 @@ class CacheStateUpdater(private val db: DropcrateDatabase, private val streaming
         }
         complete.chunked(500).forEach { dao.setCacheState(it, CacheState.COMPLETE) }
         none.chunked(500).forEach { dao.setCacheState(it, CacheState.NONE) }
+    }
+}
+
+/**
+ * Entfernt nach dem Löschen einer Datei leer gewordene Ordner bis hinauf zum Musikordner (dieser bleibt immer).
+ * `File.delete()` löscht Ordner nur, wenn sie wirklich leer sind – andere Dateien (Bilder, Playlists …) bleiben unangetastet.
+ */
+fun deleteEmptyParents(start: File?, root: File) {
+    val rootPath = root.canonicalFile
+    var dir = start?.canonicalFile
+    while (dir != null && dir != rootPath && dir.path.startsWith(rootPath.path + File.separator)) {
+        if (dir.list()?.isEmpty() != true || !dir.delete()) break
+        dir = dir.parentFile
     }
 }
