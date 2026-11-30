@@ -82,7 +82,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEditorViewModel) {
     val tabs = MainTab.entries
-    // Start im Wiedergabe-Tab (aktueller Titel); gibt es keine Wiedergabe, geht es zu den Ordnern.
+    // Start im Wiedergabe-Tab (aktueller Titel); gibt es keine Wiedergabe, geht es zu den Album-Künstlern.
     val pagerState = rememberPagerState(initialPage = MainTab.NowPlaying.ordinal) { tabs.size }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -91,11 +91,11 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
     var startChecked by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         if (startChecked) return@LaunchedEffect
-        // Die zuletzt aktive Warteschlange wird beim Start im Hintergrund wiederhergestellt – kurz darauf warten.
-        val hasMedia = kotlinx.coroutines.withTimeoutOrNull(2_500) {
-            androidx.compose.runtime.snapshotFlow { playerVm.state.value.hasMedia }.first { it }
-        } ?: false
-        if (!hasMedia && pagerState.currentPage == MainTab.NowPlaying.ordinal) pagerState.scrollToPage(MainTab.Folders.ordinal)
+        // Die zuletzt aktive Warteschlange wird beim Start im Hintergrund wiederhergestellt – darauf warten.
+        // (Direkt auf den StateFlow warten: snapshotFlow würde Änderungen eines StateFlow nicht bemerken.)
+        val hasMedia = kotlinx.coroutines.withTimeoutOrNull(4_000) { playerVm.state.first { it.hasMedia } } != null
+        // Ohne Wiedergabe: Interpreten-Tab (zeigt standardmäßig die Album-Künstler)
+        if (!hasMedia && pagerState.currentPage == MainTab.NowPlaying.ordinal) pagerState.scrollToPage(MainTab.Artists.ordinal)
         startChecked = true
     }
     var addToPlaylist by remember { mutableStateOf<List<String>?>(null) }
