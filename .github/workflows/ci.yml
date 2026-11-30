@@ -26,7 +26,7 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           # Cache auch auf Feature-Branches speichern (weniger Downloads, keine 429-Fehler von Maven Central)
           cache-read-only: false
