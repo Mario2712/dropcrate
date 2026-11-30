@@ -51,7 +51,7 @@ class MediaItemFactory(
             Uri.fromFile(File(root, row.relativePath))
         }
         val metadata = MediaMetadata.Builder()
-            .setTitle(row.title ?: FolderTree.fileName(row.relativePath))
+            .setTitle(FolderTree.displayTitle(row.title, row.relativePath))
             .setArtist(row.artistDisplay)
             .setAlbumTitle(row.albumTitle)
             .setArtworkUri(row.coverKey?.let { coverStore.fileFor(it) }?.let { Uri.fromFile(it) })

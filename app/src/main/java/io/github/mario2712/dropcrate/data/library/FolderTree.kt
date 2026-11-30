@@ -42,6 +42,17 @@ object FolderTree {
 
     fun fileName(relativePath: String): String = relativePath.substringAfterLast('/')
 
+    /** Dateiname ohne Endung („01 - Arrival.mp3“ → „01 - Arrival“) – Ersatz, wenn ein Titel-Tag fehlt (TAG-05). */
+    fun titleFromFile(relativePath: String): String {
+        val name = fileName(relativePath)
+        val dot = name.lastIndexOf('.')
+        return if (dot > 0 && name.length - dot in 2..6) name.substring(0, dot) else name
+    }
+
+    /** Titel zur Anzeige: Tag, sonst Dateiname ohne Endung. */
+    fun displayTitle(title: String?, relativePath: String?): String? =
+        title?.takeIf { it.isNotBlank() } ?: relativePath?.let(::titleFromFile)
+
     fun displayName(path: String): String = path.trim('/').substringAfterLast('/').ifEmpty { "Musik" }
 
     fun parent(path: String): String = path.trim('/').substringBeforeLast('/', "")

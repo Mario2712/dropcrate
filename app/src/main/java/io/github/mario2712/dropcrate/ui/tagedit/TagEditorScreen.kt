@@ -279,12 +279,34 @@ private fun TagInput(field: TagField, state: TagEditorState, vm: TagEditorViewMo
         TextField(
             value = value,
             onValueChange = { value = it; vm.edit(field, it.text) },
-            placeholder = { Text(if (mixed) "<mehrere Werte>" else field.label, fontStyle = if (mixed) FontStyle.Italic else FontStyle.Normal) },
+            placeholder = {
+                // Ohne Titel-Tag: Dateiname (ohne Endung) als Anhaltspunkt
+                val fileTitle = state.session?.fileTitle?.takeIf { field == TagField.TITLE && !mixed }
+                Text(
+                    when {
+                        mixed -> "<mehrere Werte>"
+                        fileTitle != null -> fileTitle
+                        else -> field.label
+                    },
+                    fontStyle = if (mixed || fileTitle != null) FontStyle.Italic else FontStyle.Normal,
+                )
+            },
             singleLine = field != TagField.COMMENT,
             keyboardOptions = if (field in NUMBER_FIELDS) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
             colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
             modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
         )
+        val fileTitle = state.session?.fileTitle
+        if (field == TagField.TITLE && text.isBlank() && !mixed && fileTitle != null) {
+            androidx.compose.material3.SuggestionChip(
+                onClick = {
+                    value = androidx.compose.ui.text.input.TextFieldValue(fileTitle, androidx.compose.ui.text.TextRange(fileTitle.length))
+                    vm.edit(field, fileTitle)
+                },
+                label = { Text("Dateiname als Titel übernehmen", maxLines = 1) },
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         if (suggestions.isNotEmpty()) {
             // Vorschläge aus vorhandenen Werten; bei Mehrfachfeldern für den gerade getippten Eintrag (nach „;“)
             Row(

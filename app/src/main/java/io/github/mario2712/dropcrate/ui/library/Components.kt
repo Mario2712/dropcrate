@@ -150,11 +150,11 @@ fun SongItem(
             )
         }
         Column(Modifier.weight(1f)) {
-            if (title != null) {
+            if (!title.isNullOrBlank()) {
                 Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else {
                 Text(
-                    relativePath?.let(FolderTree::fileName) ?: "Unbekannt",
+                    relativePath?.let(FolderTree::titleFromFile) ?: "Unbekannt",
                     style = MaterialTheme.typography.bodyLarge,
                     fontStyle = FontStyle.Italic,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

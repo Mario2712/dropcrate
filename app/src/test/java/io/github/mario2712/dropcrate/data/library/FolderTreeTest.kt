@@ -74,4 +74,14 @@ class FolderTreeTest {
         assertEquals("", FolderTree.parent("Avenged Sevenfold"))
         assertEquals("01.mp3", FolderTree.fileName("a/b/01.mp3"))
     }
+
+    @Test
+    fun `title from file name without extension`() {
+        assertEquals("01 - Arrival", FolderTree.titleFromFile("2012_The Avengers/01 - Arrival.mp3"))
+        assertEquals("Mr. Brightside", FolderTree.titleFromFile("Mr. Brightside.MP3"))
+        assertEquals("Ohne Endung", FolderTree.titleFromFile("A/Ohne Endung"))
+        assertEquals("Titel", FolderTree.displayTitle("Titel", "a.mp3"))
+        assertEquals("a", FolderTree.displayTitle("  ", "x/a.mp3"))
+        assertEquals(null, FolderTree.displayTitle(null, null))
+    }
 }

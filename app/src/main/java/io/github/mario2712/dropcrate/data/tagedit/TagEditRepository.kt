@@ -34,6 +34,8 @@ data class EditSession(
     val remoteOnly: List<String> = emptyList(),
     /** Von den reinen Dropbox-Titeln konnten keine Tags gelesen werden (offline / Netz gesperrt). */
     val remoteUnread: Int = 0,
+    /** Dateiname ohne Endung (nur bei einem einzelnen Titel) – Anhaltspunkt, wenn kein Titel-Tag vorhanden ist. */
+    val fileTitle: String? = null,
 ) {
     val isBatch: Boolean get() = songIds.size > 1
 }
@@ -101,6 +103,7 @@ class TagEditRepository(
             notEditable = ids.size - editable.size,
             remoteOnly = remoteRows.map { it.songId },
             remoteUnread = remoteRows.take(MAX_REMOTE_PREVIEW).size - remoteTags.size,
+            fileTitle = editable.singleOrNull()?.let { allRows[it]?.relativePath }?.let(io.github.mario2712.dropcrate.data.library.FolderTree::titleFromFile),
         )
     }
 

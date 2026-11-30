@@ -39,7 +39,7 @@ fun OutboxDialog(rows: List<OutboxRow>, onResolve: (String, Boolean) -> Unit, on
             LazyColumn(Modifier.heightIn(max = 480.dp)) {
                 items(rows, key = { it.songId }) { r ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                        Text(r.title ?: FolderTree.fileName(r.relativePath), style = MaterialTheme.typography.bodyLarge)
+                        Text(FolderTree.displayTitle(r.title, r.relativePath) ?: "", style = MaterialTheme.typography.bodyLarge)
                         Text(
                             when (r.state) {
                                 OutboxState.PENDING -> "Wartet auf Upload"

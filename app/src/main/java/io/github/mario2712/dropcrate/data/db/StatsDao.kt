@@ -15,6 +15,7 @@ data class StatSongRow(
     val hasLyrics: Boolean,
     val available: Boolean,
     val playCount: Int,
+    val relativePath: String? = null,
 )
 
 data class StatRefRow(val songId: String, val id: Long, val name: String)
@@ -30,7 +31,8 @@ interface StatsDao {
     @Query(
         """SELECT s.songId, s.title, s.artistDisplay, s.albumId, al.title AS albumTitle, s.durationMs, s.year, s.coverKey, s.hasLyrics,
                   EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK') AS available,
-                  COALESCE((SELECT u.playCount FROM user_song_state u WHERE u.songId = s.songId), 0) AS playCount
+                  COALESCE((SELECT u.playCount FROM user_song_state u WHERE u.songId = s.songId), 0) AS playCount,
+                  (SELECT f.relativePath FROM song_file f WHERE f.songId = s.songId ORDER BY f.status = 'OK' DESC, f.source LIMIT 1) AS relativePath
            FROM song s LEFT JOIN album al ON al.albumId = s.albumId""",
     )
     suspend fun songs(): List<StatSongRow>

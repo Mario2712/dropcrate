@@ -120,7 +120,7 @@ fun SongActionSheet(
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        d?.title ?: d?.relativePath?.let(FolderTree::fileName) ?: "",
+                        FolderTree.displayTitle(d?.title, d?.relativePath) ?: "",
                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
