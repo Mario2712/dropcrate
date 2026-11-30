@@ -57,3 +57,5 @@ jobs:
         with:
           files: dist/*
           generate_release_notes: true
+          # Tags mit Bindestrich (z. B. v1.0.0-rc.1) als Vorabversion markieren
+          prerelease: ${{ contains(github.ref_name, '-') }}
