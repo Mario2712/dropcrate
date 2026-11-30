@@ -1,9 +1,9 @@
-# Dropcrate – Spezifikation (v0.3)
+# Dropcrate – Spezifikation (v1.0)
 
 > Schlanker, werbefreier Offline-First-Musikplayer für Android (Google Pixel, Android 17),
 > orientiert an Musicolet, mit lokaler Bibliothek **und** Dropbox als zweiter Quelle.
 >
-> **Stand v0.3:** Alle Rückfragen sind beantwortet und eingearbeitet. Die Spezifikation ist bereit für die Umsetzung (Start mit M0).
+> **Stand v1.0:** Umgesetzt bis einschließlich M9; Release-Kandidat in Vorbereitung. Weitere Ideen: [IDEAS.md](IDEAS.md).
 > Prioritäten: **MUST** = MVP · **SHOULD** = v1.0 · **COULD** = später/optional · **WONT** = bewusst nicht in v1.
 
 ---
@@ -228,7 +228,7 @@ Queues entstehen automatisch beim Abspielen und werden nicht bewusst verwaltet.
 | DBX-04 | Rolling **LRU-Cache, Default 1 GB** (einstellbar 0,5–5 GB), stabile Cache-Keys (`file_id:rev`). | MUST |
 | DBX-05 | Vorausladen der nächsten **2** Songs der aktiven Queue (einstellbar 0–5), gemäß Netzwerk-Matrix. | SHOULD |
 | DBX-06 | Netzwerk-Matrix – siehe **2.13**. | MUST |
-| DBX-07 | Delta-Sync über Cursor; beim App-Start, periodisch (WorkManager, z. B. 6 h) und manuell (Pull-to-Refresh). | MUST |
+| DBX-07 | Sync beim App-Start und manuell („Jetzt synchronisieren“). Periodischer Hintergrund-Sync entfällt (Entscheidung v1.0: es ändert sich selten etwas). | MUST |
 | DBX-08 | Fehlerbehandlung: 429 + `Retry-After`, Token-Refresh, Offline. | MUST |
 | DBX-09 | **Wurzel-Schutz:** Jede schreibende Dropbox-Operation (Upload) wird zentral geprüft und abgelehnt, wenn der Zielpfad nicht unterhalb des konfigurierten Wurzelordners (bzw. des Backup-Ordners, BAK-01) liegt. Ersetzt den technischen Schutz eines „App Folder“, da beide Registrierungen „Full Dropbox“ nutzen. Unit-getestet. | MUST |
 
@@ -620,8 +620,12 @@ Reihenfolge: **M0–M5 ergeben einen vollwertigen lokalen Player**, mit dem Musi
 
 ---
 
+**Stand:** M0–M9 umgesetzt, dazu Kompilationen, Gastmusiker (feat.), Einzeltitel-Hüllen („Non-Album Tracks“),
+Start im Wiedergabe-Tab und Tab-Wechsel nur per Antippen. Nächster Schritt: Release-Kandidat **v1.0.0-rc.1**, danach **v1.0.0**.
+Ideen für spätere Versionen: [`IDEAS.md`](IDEAS.md).
+
+---
+
 ## 9. Offene Fragen
 
-Keine. Nächster Schritt: **M0** (Projektgerüst, Debug/Release, GitHub Actions, Theme, Room-Grundschema).
-Voraussetzung dafür von deiner Seite: GitHub Secrets gemäß [`SIGNING.md`](SIGNING.md) (ohne sie baut CI trotzdem,
-aber mit wechselndem Debug-Schlüssel).
+Keine.

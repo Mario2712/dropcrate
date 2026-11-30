@@ -44,6 +44,7 @@ jobs:
             echo "Kein DEBUG_KEYSTORE_BASE64 gesetzt – verwende app/debug.keystore aus dem Repository."
           fi
 
+      # assembleRelease (unsigniert, mit R8) fängt Probleme der Release-Variante frühzeitig ab
       - name: Build
         env:
           VERSION_CODE: ${{ github.run_number }}
@@ -52,7 +53,7 @@ jobs:
           DROPBOX_APP_KEY_DEBUG: ${{ secrets.DROPBOX_APP_KEY_DEBUG }}
         run: |
           set -o pipefail
-          ./gradlew testDebugUnitTest lintDebug assembleDebug 2>&1 | tee build.log
+          ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease 2>&1 | tee build.log
 
       # Fehler kompakt als Annotationen ausgeben (über die Checks-API lesbar)
       - name: Fehler zusammenfassen
