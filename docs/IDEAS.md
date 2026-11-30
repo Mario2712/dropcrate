@@ -21,7 +21,6 @@ IDs mit Präfix **IDEA-** (bei Übernahme in die [Spezifikation](SPEC.md) bekomm
 | IDEA-11 | **Dateien nach Muster umbenennen** (z. B. `%track% - %title%`), lokal und in der Dropbox. | Spezifikation EDT-09 (COULD). |
 | IDEA-12 | **Kompilations-Flag (TCMP) zur Erkennung nutzen**, nicht nur am Album-Künstler. | Erfordert Speichern des Flags je Song (DB-Spalte) und einmaliges Neu-Einlesen. |
 | IDEA-13 | **Album-Künstler-Anzeige frei wählbar** (z. B. „&“, „und“, „;“). | Aktuell fest „A & B“ bzw. „A, B & C“. |
-| IDEA-14 | **Vorschläge beim Tippen im Tag-Editor**: In Interpret, Album-Künstler, Komponist, Songtexter, Genre und Sammlung erscheinen schon nach wenigen Buchstaben passende vorhandene Werte (z. B. „Tyler“ → „Brian Tyler“, „Tyler Bates“), Treffer auch mitten im Namen. Funktioniert für jeden Wert eines Mehrfachfelds, also auch nach „; “ beim zweiten, dritten … Eintrag; Antippen ersetzt nur das gerade getippte Wort-Stück. | Entspricht der in EDT-01 vorgesehenen „Autovervollständigung aus vorhandenen Werten“, die in v1.0 noch fehlt. Quelle: Personen-, Genre- und Sammlungstabellen der Datenbank. |
 
 ## Dropbox & Sicherung
 

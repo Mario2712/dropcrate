@@ -112,12 +112,17 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
     // Berechtigung bei jedem Zurückkehren in die App prüfen; sobald erteilt, scannen.
     var hasPermission by remember { mutableStateOf(Environment.isExternalStorageManager()) }
     val latestScanState by rememberUpdatedState(scanState)
+    // Tastatur nur in Eingabefeldern: beim Verlassen der App und beim Tab-Wechsel den Fokus abgeben,
+    // sonst bekäme ein zuletzt benutztes Suchfeld beim Zurückkehren wieder den Fokus samt Tastatur.
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    androidx.compose.runtime.LaunchedEffect(pagerState.currentPage) { focusManager.clearFocus(force = true) }
+
     LifecycleResumeEffect(Unit) {
         val granted = Environment.isExternalStorageManager()
         val state = latestScanState
         if (granted && (!hasPermission || state is ScanState.Idle || state is ScanState.PermissionMissing)) vm.scan()
         hasPermission = granted
-        onPauseOrDispose { }
+        onPauseOrDispose { focusManager.clearFocus(force = true) }
     }
 
     BackHandler(enabled = stackOf(currentTab).size > 1) {

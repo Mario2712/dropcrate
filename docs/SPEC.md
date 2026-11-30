@@ -208,7 +208,7 @@ Queues entstehen automatisch beim Abspielen und werden nicht bewusst verwaltet.
 
 | ID | Req | Prio |
 |---|---|---|
-| EDT-01 | Felder: **Cover**, **Songtext**, Titel, Album, Interpret(en), Album-Künstler, Komponist(en), Genre(s), **Sammlung(en)**, Songtexter, Titel-Nr. (/Gesamt), CD-Nr. (/Gesamt), Jahr, Kommentar. Mehrwertfelder als Textfeld mit `;`, Autovervollständigung aus vorhandenen Werten. | MUST |
+| EDT-01 | Felder: **Cover**, **Songtext**, Titel, Album, Interpret(en), Album-Künstler, Komponist(en), Genre(s), **Sammlung(en)**, Songtexter, Titel-Nr. (/Gesamt), CD-Nr. (/Gesamt), Jahr, Kommentar. Mehrwertfelder als Textfeld mit `;`, Autovervollständigung aus vorhandenen Werten (ab 2 Zeichen, Treffer auch mitten im Namen, für jeden Eintrag nach „;“). | MUST |
 | EDT-03 | Batch-Bearbeitung mehrerer Songs („<mehrere Werte>“-Platzhalter, nur geänderte Felder schreiben). | MUST |
 | EDT-04 | Lokale Datei: atomar schreiben (Kopie → schreiben → prüfen → ersetzen). | MUST |
 | EDT-05 | Dropbox-Datei: (falls nötig) laden → lokal schreiben → Upload mit `mode=update(rev)` → Index/Cache aktualisieren. | MUST |

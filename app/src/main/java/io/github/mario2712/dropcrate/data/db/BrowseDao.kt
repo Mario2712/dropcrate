@@ -118,11 +118,28 @@ data class SongDetails(
     val favoritedAt: Long? = null,
 )
 
+data class PersonRoleNameRow(val name: String, val role: PersonRole)
+
 data class FileSourceRow(val songId: String, val source: FileSource)
 
 /** Lesende Abfragen für die Bibliotheks-Tabs. Es werden nur Songs mit vorhandener Datei gezeigt. */
 @Dao
 interface BrowseDao {
+
+    // ---------- Vorschläge im Tag-Editor (EDT-01) ----------
+
+    @Query("SELECT DISTINCT p.name AS name, sp.role AS role FROM person p JOIN song_person sp ON sp.personId = p.personId")
+    suspend fun personNamesWithRole(): List<PersonRoleNameRow>
+
+    @Query("SELECT name FROM genre")
+    suspend fun genreNames(): List<String>
+
+    @Query("SELECT name FROM collection")
+    suspend fun collectionNames(): List<String>
+
+    @Query("SELECT DISTINCT title FROM album")
+    suspend fun albumTitles(): List<String>
+
 
     /** Vorhandene Dateiquellen je Song (für Transfer-Aktionen). */
     @Query("SELECT DISTINCT songId, source FROM song_file WHERE status = 'OK' AND songId IN (:songIds)")

@@ -1,5 +1,7 @@
 package io.github.mario2712.dropcrate.ui.tagedit
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.focus.onFocusChanged
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -258,17 +260,49 @@ private val NUMBER_FIELDS = setOf(TagField.TRACK, TagField.TRACK_TOTAL, TagField
 @Composable
 private fun TagInput(field: TagField, state: TagEditorState, vm: TagEditorViewModel) {
     val mixed = state.isMixed(field)
+    val text = state.text(field)
+    // Eigener TextFieldValue, damit der Cursor nach dem Übernehmen eines Vorschlags ans Ende springt
+    var value by remember(field) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))) }
+    // Änderungen von außen (z. B. „Als Kompilation markieren“) übernehmen
+    androidx.compose.runtime.LaunchedEffect(text) {
+        if (value.text != text) value = androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))
+    }
+    var focused by remember(field) { mutableStateOf(false) }
+    val multi = field.multiValue
+    val suggestions = remember(text, focused, state.suggestions) {
+        val candidates = state.suggestions[field]
+        if (!focused || candidates == null || field !in io.github.mario2712.dropcrate.data.tagedit.TagSuggest.FIELDS) emptyList()
+        else io.github.mario2712.dropcrate.data.tagedit.TagSuggest.suggest(text, candidates, multi)
+    }
     Column(Modifier.padding(top = 12.dp)) {
         Text(field.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         TextField(
-            value = state.text(field),
-            onValueChange = { vm.edit(field, it) },
+            value = value,
+            onValueChange = { value = it; vm.edit(field, it.text) },
             placeholder = { Text(if (mixed) "<mehrere Werte>" else field.label, fontStyle = if (mixed) FontStyle.Italic else FontStyle.Normal) },
             singleLine = field != TagField.COMMENT,
             keyboardOptions = if (field in NUMBER_FIELDS) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
             colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
         )
+        if (suggestions.isNotEmpty()) {
+            // Vorschläge aus vorhandenen Werten; bei Mehrfachfeldern für den gerade getippten Eintrag (nach „;“)
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                suggestions.forEach { s ->
+                    androidx.compose.material3.SuggestionChip(
+                        onClick = {
+                            val newText = io.github.mario2712.dropcrate.data.tagedit.TagSuggest.apply(text, s, multi)
+                            value = androidx.compose.ui.text.input.TextFieldValue(newText, androidx.compose.ui.text.TextRange(newText.length))
+                            vm.edit(field, newText)
+                        },
+                        label = { Text(s, maxLines = 1) },
+                    )
+                }
+            }
+        }
     }
 }
 

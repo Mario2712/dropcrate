@@ -51,6 +51,16 @@ class TagEditRepository(
     private val dropbox: io.github.mario2712.dropcrate.data.dropbox.DropboxSync,
     private val outbox: TagOutbox,
 ) {
+    /** Vorhandene Werte für die Vorschläge beim Tippen (EDT-01). */
+    suspend fun suggestionCandidates(): Map<TagField, List<String>> = withContext(Dispatchers.IO) {
+        TagSuggest.candidates(
+            personsByRole = browse.personNamesWithRole().groupBy({ it.role.name }, { it.name }),
+            genres = browse.genreNames(),
+            collections = browse.collectionNames(),
+            albums = browse.albumTitles(),
+        )
+    }
+
     suspend fun load(songIds: List<String>): EditSession = withContext(Dispatchers.IO) {
         val root = File(settings.currentLocalRoot())
         val ids = songIds.distinct()

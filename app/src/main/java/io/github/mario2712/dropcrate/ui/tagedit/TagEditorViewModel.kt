@@ -39,6 +39,8 @@ data class TagEditorState(
     val coverResults: List<CoverCandidate>? = null,
     val lyricsResults: List<LyricsCandidate>? = null,
     val searching: Boolean = false,
+    /** Vorhandene Werte je Feld für die Vorschläge beim Tippen. */
+    val suggestions: Map<TagField, List<String>> = emptyMap(),
 ) {
     fun text(field: TagField): String = edited[field] ?: session?.values?.get(field)?.value.orEmpty()
     fun isMixed(field: TagField): Boolean = field !in edited && session?.values?.get(field)?.mixed == true
@@ -70,6 +72,7 @@ class TagEditorViewModel @Inject constructor(
         _state.value = TagEditorState(open = true, loading = true)
         viewModelScope.launch {
             _state.update { it.copy(onlineEnabled = settings.onlineSearchEnabled.first()) }
+            launch { runCatching { repo.suggestionCandidates() }.onSuccess { c -> _state.update { it.copy(suggestions = c) } } }
             runCatching { repo.load(songIds) }
                 .onSuccess { s ->
                     _state.update {
