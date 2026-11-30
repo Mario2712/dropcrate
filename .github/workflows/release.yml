@@ -3,6 +3,12 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # Erneut ausführen für einen bestehenden Tag (z. B. nach einem Fehler im Ablauf)
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Bestehender Tag, z. B. v1.0.0"
+        required: true
 
 permissions:
   contents: write
@@ -12,8 +18,12 @@ jobs:
     name: Signierte Release-APK
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: actions/setup-java@v4
         with:
@@ -35,7 +45,7 @@ jobs:
           fi
           echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "RELEASE_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-          echo "VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
 
       - name: Build
         env:
@@ -44,7 +54,8 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
           DROPBOX_APP_KEY_RELEASE: ${{ secrets.DROPBOX_APP_KEY_RELEASE }}
-        run: ./gradlew testReleaseUnitTest assembleRelease
+        # Unit-Tests gibt es (AGP 9) nur für die Debug-Variante; der Code ist derselbe.
+        run: ./gradlew testDebugUnitTest assembleRelease
 
       - name: APK benennen und Prüfsumme erzeugen
         run: |
@@ -55,7 +66,8 @@ jobs:
       - name: GitHub Release erstellen
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.RELEASE_TAG }}
           files: dist/*
           generate_release_notes: true
           # Tags mit Bindestrich (z. B. v1.0.0-rc.1) als Vorabversion markieren
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(env.RELEASE_TAG, '-') }}
