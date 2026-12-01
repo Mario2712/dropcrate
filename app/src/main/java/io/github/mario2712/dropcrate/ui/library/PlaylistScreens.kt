@@ -108,6 +108,7 @@ fun SmartListDetail(vm: LibraryViewModel, dest: LibDest.Smart, actions: LibraryA
     val songs by remember(dest.kind) { vm.smartList(dest.kind) }.collectAsStateWithLifecycle(emptyList())
     val source = QueueSource(QueueSourceType.SMART_LIST, dest.kind.name, dest.kind.label)
     val ids = songs.map { it.songId }
+    RegisterSelectable(ids)
     Column(Modifier.fillMaxSize()) {
         DetailHeader(dest.kind.label, subtitle = songCountLabel(songs.size), onBack = actions.back)
         if (songs.isEmpty()) {
@@ -133,6 +134,7 @@ fun SmartListDetail(vm: LibraryViewModel, dest: LibDest.Smart, actions: LibraryA
                         showCover = true,
                         remote = song.onlyDropbox,
                         cached = song.cached,
+                        songId = song.songId,
                         onLongClick = actions.songSheet(song.songId),
                         onClick = { actions.onPlay(source, ids, index) },
                     )
@@ -158,6 +160,7 @@ fun PlaylistDetail(vm: LibraryViewModel, dest: LibDest.Playlist, actions: Librar
         vm.movePlaylistEntry(dest.playlistId, from.index, to.index)
     }
     val source = QueueSource(QueueSourceType.PLAYLIST, dest.playlistId.toString(), name)
+    RegisterSelectable(local.map { it.songId }.distinct())
 
     Column(Modifier.fillMaxSize()) {
         Box {
@@ -171,7 +174,7 @@ fun PlaylistDetail(vm: LibraryViewModel, dest: LibDest.Playlist, actions: Librar
             }
         }
         if (local.isEmpty()) {
-            EmptyHint("Noch leer. Füge Titel per langem Drücken → „Zu Playlist hinzufügen“ hinzu.")
+            EmptyHint("Noch leer. Füge Titel über „⋯“ → „Playlist“ hinzu oder markiere mehrere (lang drücken).")
         } else {
             LazyColumn(Modifier.fillMaxSize(), state = listState) {
                 itemsIndexed(local, key = { _, e -> "${e.position}:${e.songId}" }) { index, e ->
@@ -186,6 +189,7 @@ fun PlaylistDetail(vm: LibraryViewModel, dest: LibDest.Playlist, actions: Librar
                                     durationMs = e.durationMs,
                                     cover = vm.coverFile(e.coverKey),
                                     showCover = true,
+                                    songId = e.songId,
                                     onLongClick = actions.songSheet(
                                         e.songId,
                                         listOf(SheetAction("Aus Playlist entfernen", Icons.Filled.RemoveCircleOutline) { vm.removeFromPlaylist(dest.playlistId, index) }),

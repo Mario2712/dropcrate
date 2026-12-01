@@ -45,6 +45,7 @@ fun FoldersTab(vm: LibraryViewModel, path: String, actions: LibraryActions) {
         FilterBar<Unit>(query, { query = it }, placeholder = "Ordner durchsuchen …")
         val folders = listing.folders.filterBy(query) { it.name }
         val songs = listing.songs.filterBy(query) { (FolderTree.displayTitle(it.title, it.relativePath) ?: "") + " " + it.artistDisplay.orEmpty() }
+        RegisterSelectable(songs.map { it.songId })
         if (folders.isEmpty() && songs.isEmpty()) {
             EmptyHint(if (all.isEmpty()) "Noch keine Musik gefunden." else "Keine Treffer.")
         } else {
@@ -63,6 +64,7 @@ fun FoldersTab(vm: LibraryViewModel, path: String, actions: LibraryActions) {
                         leading = song.trackNo?.toString(),
                         remote = song.onlyDropbox,
                         cached = song.cached,
+                        songId = song.songId,
                         onLongClick = actions.songSheet(song.songId),
                         onClick = {
                             actions.onPlay(

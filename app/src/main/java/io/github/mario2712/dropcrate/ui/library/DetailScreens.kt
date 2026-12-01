@@ -33,6 +33,7 @@ fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActio
     val totalMs = songs.sumOf { it.durationMs }
     // Fehlende CD-Nummer zählt als CD 1
     val multiDisc = songs.map { it.discNo ?: 1 }.distinct().size > 1
+    RegisterSelectable(songs.map { it.songId })
     Column(Modifier.fillMaxSize()) {
         DetailHeader(
             dest.title, onBack = actions.back,
@@ -75,6 +76,7 @@ fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActio
                         leading = song.trackNo?.toString(),
                         remote = song.onlyDropbox,
                         cached = song.cached,
+                        songId = song.songId,
                         onLongClick = actions.songSheet(song.songId),
                         onClick = { actions.onPlay(source, ids, index) },
                     )
@@ -158,6 +160,7 @@ private fun AlbumsAndSongs(
     singlesTile: SinglesTile? = null,
 ) {
     val ids = songs.map { it.songId }
+    RegisterSelectable(ids)
     Column(Modifier.fillMaxSize()) {
         DetailHeader(title, subtitle = subtitle, onBack = actions.back, menu = listOf("Alle Titel bearbeiten" to { actions.onEditTags(ids) }))
         LazyColumn(Modifier.fillMaxSize()) {
@@ -182,6 +185,7 @@ private fun AlbumsAndSongs(
 @Composable
 fun SongList(vm: LibraryViewModel, songs: List<SongRow>, source: QueueSource, actions: LibraryActions) {
     val ids = songs.map { it.songId }
+    RegisterSelectable(ids)
     if (songs.isEmpty()) {
         EmptyHint("Keine Titel.")
         return
@@ -203,6 +207,7 @@ private fun SongRowItem(vm: LibraryViewModel, song: SongRow, onLongClick: () -> 
         remote = song.onlyDropbox,
         cached = song.cached,
         onLongClick = onLongClick,
+        songId = song.songId,
         onClick = onClick,
     )
 }
@@ -257,6 +262,7 @@ fun ArtistSinglesDetail(vm: LibraryViewModel, dest: LibDest.ArtistSingles, actio
     }
     val ordered = byYear.values.flatten()
     val ids = ordered.map { it.songId }
+    RegisterSelectable(ids)
     val source = QueueSource(QueueSourceType.ARTIST, "singles-${dest.personId}", "${dest.name} – ${singles.label}")
     Column(Modifier.fillMaxSize()) {
         DetailHeader(

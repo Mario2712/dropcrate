@@ -129,6 +129,11 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
         stacks[currentTab] = stackOf(currentTab).dropLast(1)
     }
 
+    // Mehrfachauswahl in Song-Listen (lang drücken). Zurück beendet sie; beim Wechsel der Ansicht wird sie verworfen.
+    val selection = remember { io.github.mario2712.dropcrate.ui.library.SongSelection() }
+    BackHandler(enabled = selection.active) { selection.clear() }
+    androidx.compose.runtime.LaunchedEffect(pagerState.currentPage, stackOf(currentTab).last()) { selection.clear() }
+
     fun actionsFor(tab: MainTab) = LibraryActions(
         navigate = { dest -> stacks[tab] = stackOf(tab) + dest },
         back = { if (stackOf(tab).size > 1) stacks[tab] = stackOf(tab).dropLast(1) },
@@ -172,13 +177,35 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
 
     androidx.compose.runtime.CompositionLocalProvider(
         io.github.mario2712.dropcrate.ui.library.LocalAvailability provides io.github.mario2712.dropcrate.ui.library.Availability(netPermissions, hideUnavailable),
+        io.github.mario2712.dropcrate.ui.library.LocalSongSelection provides selection,
     ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
           Column {
-            if (playerState.hasMedia && currentTab != MainTab.NowPlaying) {
+            if (selection.active) {
+                val ids = selection.orderedIds()
+                fun label() = if (ids.size == 1) "1 Titel" else "${ids.size} Titel"
+                io.github.mario2712.dropcrate.ui.library.SelectionActionBar(
+                    vm = vm,
+                    songIds = ids,
+                    onEditTags = { tagVm.open(ids); selection.clear() },
+                    onPlayNext = {
+                        playerVm.addSongs(ids, true, label()); selection.clear()
+                        scope.launch { snackbar.showSnackbar("${label()} werden als nächstes gespielt") }
+                    },
+                    onAddToQueue = {
+                        playerVm.addSongs(ids, false, label()); selection.clear()
+                        scope.launch { snackbar.showSnackbar("${label()} zur Warteschlange hinzugefügt") }
+                    },
+                    onAddToPlaylist = { addToPlaylist = ids; selection.clear() },
+                    onFavorite = { fav ->
+                        playerVm.setFavorite(ids, fav); selection.clear()
+                        scope.launch { snackbar.showSnackbar(if (fav) "${label()} zu Favoriten" else "${label()} aus Favoriten entfernt") }
+                    },
+                )
+            } else if (playerState.hasMedia && currentTab != MainTab.NowPlaying) {
                 MiniPlayer(
                     state = playerState,
                     onOpen = { scope.launch { pagerState.switchTo(MainTab.NowPlaying.ordinal) } },
@@ -207,6 +234,9 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                 .padding(innerPadding)
                 .statusBarsPadding(),
         ) {
+            if (selection.active) {
+                io.github.mario2712.dropcrate.ui.library.SelectionTopBar(selection.count, onSelectAll = selection::selectAll, onClear = selection::clear)
+            }
             if (currentTab in LIBRARY_TABS) {
                 StatusBanner(scanState, hasPermission, onOpenSettings = { scope.launch { pagerState.switchTo(MainTab.More.ordinal) } })
             }

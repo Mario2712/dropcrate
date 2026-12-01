@@ -33,6 +33,7 @@ fun SearchTab(vm: LibraryViewModel, actions: LibraryActions) {
     }
     Column(Modifier.fillMaxSize()) {
         FilterBar<Unit>(query, { query = it }, placeholder = "Titel, Interpret, Album, Genre …")
+        RegisterSelectable(results.songs.map { it.songId })
         when {
             query.trim().length < 2 -> EmptyHint("Mindestens 2 Zeichen eingeben.")
             results.isEmpty -> EmptyHint("Keine Treffer.")
@@ -51,6 +52,7 @@ fun SearchTab(vm: LibraryViewModel, actions: LibraryActions) {
                             showCover = true,
                             remote = song.onlyDropbox,
                             cached = song.cached,
+                            songId = song.songId,
                             onLongClick = actions.songSheet(song.songId),
                             onClick = { actions.onPlay(source, ids, index) },
                         )

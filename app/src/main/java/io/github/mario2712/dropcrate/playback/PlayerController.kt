@@ -305,6 +305,18 @@ class PlayerController(
 
     fun observeUserState(songId: String): Flow<UserSongStateEntity?> = userState.observe(songId)
 
+    /** Favorit für mehrere Songs setzen bzw. entfernen (Mehrfachauswahl). */
+    fun setFavorite(songIds: Collection<String>, favorite: Boolean) {
+        scope.launch {
+            val now = System.currentTimeMillis()
+            for (id in songIds) {
+                val old = userState.get(id) ?: UserSongStateEntity(id)
+                if (old.favorite == favorite) continue
+                userState.upsert(old.copy(favorite = favorite, favoritedAt = if (favorite) now else null))
+            }
+        }
+    }
+
     fun toggleFavorite(songId: String) {
         scope.launch {
             val old = userState.get(songId) ?: UserSongStateEntity(songId)

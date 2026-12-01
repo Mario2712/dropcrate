@@ -23,6 +23,8 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.mario2712.dropcrate.data.network.NetPermissions
@@ -115,29 +117,46 @@ fun SongItem(
     remote: Boolean = false,
     /** Dropbox-Datei vollständig im Cache (offline abspielbar). */
     cached: Boolean = false,
+    /**
+     * Mit Song-ID: lang drücken startet die Mehrfachauswahl, Antippen markiert dann; das Song-Menü ([onLongClick])
+     * öffnet sich über „⋯“ am Zeilenende.
+     */
+    songId: String? = null,
     onClick: () -> Unit,
 ) {
     val availability = LocalAvailability.current
     val unavailable = remote && !availability.permissions.canPlay(hasLocal = false, hasDropbox = true, cached = cached)
     if (unavailable && availability.hideUnavailable) return
     val context = androidx.compose.ui.platform.LocalContext.current
+    val selection = LocalSongSelection.current
+    val selecting = songId != null && selection.active
+    val selected = songId != null && selection.isSelected(songId)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent)
             .combinedClickable(
                 onClick = {
-                    if (unavailable) {
-                        android.widget.Toast.makeText(context, unavailableReason(availability.permissions), android.widget.Toast.LENGTH_SHORT).show()
-                    } else {
-                        onClick()
+                    when {
+                        selecting -> selection.toggle(songId!!)
+                        unavailable -> android.widget.Toast.makeText(context, unavailableReason(availability.permissions), android.widget.Toast.LENGTH_SHORT).show()
+                        else -> onClick()
                     }
                 },
-                onLongClick = onLongClick,
+                onLongClick = if (songId != null) ({ selection.toggle(songId) }) else onLongClick,
             )
-            .alpha(if (unavailable) 0.38f else 1f)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(start = 16.dp, end = if (songId != null && onLongClick != null) 4.dp else 16.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (selecting) {
+            Icon(
+                if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                contentDescription = if (selected) "Ausgewählt" else "Nicht ausgewählt",
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 12.dp).size(24.dp),
+            )
+        }
+        Row(Modifier.weight(1f).alpha(if (unavailable) 0.38f else 1f), verticalAlignment = Alignment.CenterVertically) {
         if (showCover) {
             CoverImage(cover, size = 44.dp, fallback = Icons.Filled.MusicNote)
             Spacer(Modifier.width(12.dp))
@@ -185,7 +204,24 @@ fun SongItem(
             Spacer(Modifier.width(8.dp))
             Text(formatDuration(durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        }
+        if (songId != null && onLongClick != null) {
+            if (selecting) {
+                Spacer(Modifier.width(12.dp))
+            } else {
+                IconButton(onClick = onLongClick, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "Song-Menü", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
     }
+}
+
+/** Meldet die Song-IDs der sichtbaren Liste an die Mehrfachauswahl (für „Alle auswählen“ und die Reihenfolge). */
+@Composable
+fun RegisterSelectable(ids: List<String>) {
+    val selection = LocalSongSelection.current
+    androidx.compose.runtime.SideEffect { selection.visibleIds = ids }
 }
 
 /** Einfache Listenzeile mit Name und Anzahl (Interpreten, Genres, Sammlungen, Ordner). */
