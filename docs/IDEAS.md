@@ -21,6 +21,7 @@ IDs mit Präfix **IDEA-** (bei Übernahme in die [Spezifikation](SPEC.md) bekomm
 | IDEA-11 | **Dateien nach Muster umbenennen** (z. B. `%track% - %title%`), lokal und in der Dropbox. | Spezifikation EDT-09 (COULD). |
 | IDEA-12 | **Kompilations-Flag (TCMP) zur Erkennung nutzen**, nicht nur am Album-Künstler. | Erfordert Speichern des Flags je Song (DB-Spalte) und einmaliges Neu-Einlesen. |
 | IDEA-13 | **Album-Künstler-Anzeige frei wählbar** (z. B. „&“, „und“, „;“). | Aktuell fest „A & B“ bzw. „A, B & C“. |
+| IDEA-15 | **Ziehen zum Markieren**: In der Mehrfachauswahl lang drücken und über mehrere Songs ziehen, um alle am Stück zu markieren. | Ergänzung zur Mehrfachauswahl (v1.2). |
 
 ## Dropbox & Sicherung
 
