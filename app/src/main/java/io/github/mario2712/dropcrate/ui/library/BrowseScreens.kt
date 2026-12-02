@@ -39,6 +39,18 @@ fun FoldersTab(vm: LibraryViewModel, path: String, actions: LibraryActions) {
             DetailHeader(
                 FolderTree.displayName(path), subtitle = path, onBack = actions.back,
                 menu = listOf("Alle Titel im Ordner bearbeiten" to { actions.onEditTags(listing.songs.map { it.songId }) }) +
+                    (
+                        if (listing.folders.isEmpty()) emptyList()
+                        else {
+                            // Ordner samt Unterordnern, z. B. ein Interpreten-Ordner mit allen Alben
+                            val src = QueueSource(QueueSourceType.FOLDER, "$path/**", FolderTree.displayName(path) + " (inkl. Unterordner)")
+                            fun allIds() = FolderTree.songsRecursive(all, path).map { it.songId }
+                            listOf(
+                                "Inkl. Unterordner abspielen" to { actions.onPlayAll(src, allIds(), false) },
+                                "Inkl. Unterordner zufällig" to { actions.onPlayAll(src, allIds(), true) },
+                            )
+                        }
+                    ) +
                     rememberTransferMenu(vm, listing.songs.map { it.songId }),
             )
         }
@@ -46,12 +58,20 @@ fun FoldersTab(vm: LibraryViewModel, path: String, actions: LibraryActions) {
         val folders = listing.folders.filterBy(query) { it.name }
         val songs = listing.songs.filterBy(query) { (FolderTree.displayTitle(it.title, it.relativePath) ?: "") + " " + it.artistDisplay.orEmpty() }
         RegisterSelectable(songs.map { it.songId })
+        RegisterSelectableGroups(folders.map { GroupKeys.folder(it.path) to it.name })
         if (folders.isEmpty() && songs.isEmpty()) {
             EmptyHint(if (all.isEmpty()) "Noch keine Musik gefunden." else "Keine Treffer.")
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
+                if (songs.isNotEmpty()) {
+                    item(key = "play-all") {
+                        val src = QueueSource(QueueSourceType.FOLDER, path, FolderTree.displayName(path))
+                        val ids = songs.map { it.songId }
+                        PlayAllBar(ids.size, { actions.onPlayAll(src, ids, false) }, { actions.onPlayAll(src, ids, true) })
+                    }
+                }
                 items(folders, key = { "f:" + it.path }) { folder ->
-                    NamedItem(folder.name, songCountLabel(folder.songCount), Icons.Filled.Folder) {
+                    NamedItem(folder.name, songCountLabel(folder.songCount), Icons.Filled.Folder, selectKey = GroupKeys.folder(folder.path)) {
                         actions.navigate(LibDest.Folder(folder.path))
                     }
                 }
@@ -105,7 +125,7 @@ fun AlbumsTab(vm: LibraryViewModel, actions: LibraryActions) {
     var kind by rememberSaveable { mutableStateOf(AlbumKind.ALL) }
     Column(Modifier.fillMaxSize()) {
         ChipRow(AlbumKind.entries.map { it to it.label }, kind) { kind = it }
-        FilterBar(query, { query = it }, "Alben durchsuchen …", AlbumSort.entries.map { it to it.label }, sort, { sort = it })
+        FilterBar(query, { query = it }, "Alben durchsuchen …", AlbumSort.entries.map { it to it.label }, sort, { sort = it }, onShuffleAll = actions.onShuffleAll)
         val shown = remember(albums, query, sort, kind, comp, singles) {
             val byKind = when (kind) {
                 AlbumKind.ALL -> albums
@@ -144,6 +164,7 @@ fun AlbumGrid(vm: LibraryViewModel, albums: List<AlbumRow>, actions: LibraryActi
     }
     val comp by vm.compilations.collectAsStateWithLifecycle()
     val singles by vm.singleTracks.collectAsStateWithLifecycle()
+    RegisterSelectableGroups(albums.map { GroupKeys.album(it.albumId) to it.title })
     LazyVerticalGrid(columns = GridCells.Adaptive(150.dp), modifier = Modifier.fillMaxSize()) {
         items(albums, key = { it.albumId }) { album ->
             AlbumTile(
@@ -151,6 +172,7 @@ fun AlbumGrid(vm: LibraryViewModel, albums: List<AlbumRow>, actions: LibraryActi
                 subtitle = listOfNotNull(albumArtistLabel(album.albumArtistDisplay, comp), album.year?.toString()).joinToString(" · "),
                 cover = vm.coverFile(album.coverKey),
                 placeholder = albumPlaceholder(album, singles),
+                selectKey = GroupKeys.album(album.albumId),
                 onClick = { actions.navigate(LibDest.Album(album.albumId, album.title)) },
             )
         }
@@ -188,17 +210,18 @@ fun ArtistsTab(vm: LibraryViewModel, actions: LibraryActions) {
     Column(Modifier.fillMaxSize()) {
         ChipRow(ROLE_CHIPS, role) { role = it }
         val label = ROLE_CHIPS.first { it.first == role }.second
-        FilterBar(query, { query = it }, "$label durchsuchen …", NamedSort.entries.map { it to it.label }, sort, { sort = it })
+        FilterBar(query, { query = it }, "$label durchsuchen …", NamedSort.entries.map { it to it.label }, sort, { sort = it }, onShuffleAll = actions.onShuffleAll)
         val shown = remember(persons, query, sort) {
             val f = persons.filterBy(query) { it.name }
             if (sort == NamedSort.COUNT) f.sortedByDescending { it.songCount } else f
         }
+        RegisterSelectableGroups(shown.map { GroupKeys.person(role, it.id) to it.name })
         if (shown.isEmpty() && compilationSongs == 0) {
             EmptyHint(if (persons.isEmpty()) "Keine Einträge." else "Keine Treffer.")
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(shown, key = { it.id }) { p ->
-                    NamedItem(p.name, songCountLabel(p.songCount)) { actions.navigate(LibDest.Person(p.id, p.name, role)) }
+                    NamedItem(p.name, songCountLabel(p.songCount), selectKey = GroupKeys.person(role, p.id)) { actions.navigate(LibDest.Person(p.id, p.name, role)) }
                 }
                 if (compilationSongs > 0 && query.isBlank()) {
                     item(key = "compilations") {
@@ -224,11 +247,12 @@ fun GenresTab(vm: LibraryViewModel, actions: LibraryActions) {
     val source = if (mode == GenreMode.GENRES) genres else collections
     Column(Modifier.fillMaxSize()) {
         ChipRow(GenreMode.entries.map { it to it.label }, mode) { mode = it }
-        FilterBar(query, { query = it }, "${mode.label} durchsuchen …", NamedSort.entries.map { it to it.label }, sort, { sort = it })
+        FilterBar(query, { query = it }, "${mode.label} durchsuchen …", NamedSort.entries.map { it to it.label }, sort, { sort = it }, onShuffleAll = actions.onShuffleAll)
         val shown = remember(source, query, sort) {
             val f = source.filterBy(query) { it.name }
             if (sort == NamedSort.COUNT) f.sortedByDescending { it.songCount } else f
         }
+        RegisterSelectableGroups(shown.map { (if (mode == GenreMode.GENRES) GroupKeys.genre(it.id) else GroupKeys.collection(it.id)) to it.name })
         if (shown.isEmpty()) {
             EmptyHint(
                 when {
@@ -240,7 +264,10 @@ fun GenresTab(vm: LibraryViewModel, actions: LibraryActions) {
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(shown, key = { it.id }) { g ->
-                    NamedItem(g.name, songCountLabel(g.songCount)) {
+                    NamedItem(
+                        g.name, songCountLabel(g.songCount),
+                        selectKey = if (mode == GenreMode.GENRES) GroupKeys.genre(g.id) else GroupKeys.collection(g.id),
+                    ) {
                         actions.navigate(
                             if (mode == GenreMode.GENRES) LibDest.Genre(g.id, g.name) else LibDest.Collection(g.id, g.name),
                         )

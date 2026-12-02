@@ -23,6 +23,8 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.ui.draw.alpha
@@ -226,14 +228,30 @@ fun RegisterSelectable(ids: List<String>) {
 
 /** Einfache Listenzeile mit Name und Anzahl (Interpreten, Genres, Sammlungen, Ordner). */
 @Composable
-fun NamedItem(name: String, detail: String?, icon: ImageVector? = null, onClick: () -> Unit) {
+fun NamedItem(name: String, detail: String?, icon: ImageVector? = null, selectKey: String? = null, onClick: () -> Unit) {
+    // Mit [selectKey]: lang drücken startet die Mehrfachauswahl (Kombinationen abspielen)
+    val selection = LocalGroupSelection.current
+    val selecting = selectKey != null && selection.active
+    val selected = selectKey != null && selection.isSelected(selectKey)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent)
+            .combinedClickable(
+                onClick = { if (selecting) selection.toggle(selectKey!!) else onClick() },
+                onLongClick = selectKey?.let { k -> { selection.toggle(k) } },
+            )
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (selecting) {
+            Icon(
+                if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                contentDescription = if (selected) "Ausgewählt" else "Nicht ausgewählt",
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 12.dp).size(24.dp),
+            )
+        }
         if (icon != null) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(16.dp))
@@ -246,12 +264,28 @@ fun NamedItem(name: String, detail: String?, icon: ImageVector? = null, onClick:
 }
 
 @Composable
-fun AlbumTile(title: String, subtitle: String, cover: File?, placeholder: String? = null, onClick: () -> Unit) {
+fun AlbumTile(title: String, subtitle: String, cover: File?, placeholder: String? = null, selectKey: String? = null, onClick: () -> Unit) {
+    val selection = LocalGroupSelection.current
+    val selecting = selectKey != null && selection.active
+    val selected = selectKey != null && selection.isSelected(selectKey)
     Column(
         Modifier
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else Color.Transparent)
+            .combinedClickable(
+                onClick = { if (selecting) selection.toggle(selectKey!!) else onClick() },
+                onLongClick = selectKey?.let { k -> { selection.toggle(k) } },
+            )
             .padding(8.dp),
     ) {
+        if (selecting) {
+            Icon(
+                if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                contentDescription = if (selected) "Ausgewählt" else "Nicht ausgewählt",
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 4.dp).size(22.dp),
+            )
+        }
         if (cover == null && placeholder != null) {
             // Ohne Cover: Text (z. B. Jahreszahl) statt des Noten-Symbols
             Box(
@@ -301,6 +335,8 @@ fun <T> FilterBar(
     sortOptions: List<Pair<T, String>> = emptyList(),
     selectedSort: T? = null,
     onSortChange: (T) -> Unit = {},
+    /** Zeigt ein Mischen-Symbol: alle vorhandenen Songs zufällig abspielen. */
+    onShuffleAll: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
@@ -328,6 +364,11 @@ fun <T> FilterBar(
             ),
             modifier = Modifier.weight(1f),
         )
+        if (onShuffleAll != null) {
+            IconButton(onClick = onShuffleAll) {
+                Icon(Icons.Filled.Shuffle, contentDescription = "Alle Titel zufällig abspielen")
+            }
+        }
         if (sortOptions.isNotEmpty()) {
             Box {
                 IconButton(onClick = { menuOpen = true }) {
@@ -433,3 +474,34 @@ fun <T> List<T>.filterBy(query: String, text: (T) -> String?): List<T> {
 }
 
 fun songCountLabel(n: Int) = if (n == 1) "1 Titel" else "$n Titel"
+
+/** Knöpfe „Alle abspielen“ und „Zufällig“ über einer Song-Liste. */
+@Composable
+fun PlayAllBar(count: Int, onPlay: () -> Unit, onShuffle: () -> Unit) {
+    if (count == 0) return
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        androidx.compose.material3.FilledTonalButton(onClick = onPlay, modifier = Modifier.weight(1f)) {
+            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Alle abspielen", maxLines = 1)
+        }
+        androidx.compose.material3.OutlinedButton(onClick = onShuffle, modifier = Modifier.weight(1f)) {
+            Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Zufällig", maxLines = 1)
+        }
+    }
+}
+
+/** Meldet die Einträge einer Interpreten-/Genre-/Alben-/Ordnerliste an die Mehrfachauswahl (Schlüssel → Name). */
+@Composable
+fun RegisterSelectableGroups(entries: List<Pair<String, String>>) {
+    val selection = LocalGroupSelection.current
+    androidx.compose.runtime.SideEffect {
+        selection.visibleIds = entries.map { it.first }
+        selection.labels = entries.toMap()
+    }
+}

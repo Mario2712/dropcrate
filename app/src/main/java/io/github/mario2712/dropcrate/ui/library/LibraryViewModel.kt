@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -83,6 +84,33 @@ class LibraryViewModel @Inject constructor(
         settings.singlesPrefixes.stateIn(viewModelScope, SharingStarted.Eagerly, io.github.mario2712.dropcrate.data.library.SingleTracks.DEFAULT_PREFIXES)
     fun setSinglesPrefixes(input: String) {
         viewModelScope.launch { settings.setSinglesPrefixes(input.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()) }
+    }
+
+    suspend fun allSongIds(): List<String> = browse.availableSongIds()
+
+    /**
+     * Songs zu einer Auswahl von Interpreten/Genres/Sammlungen/Alben/Ordnern ([GroupKeys]), Eintrag für Eintrag in
+     * der jeweiligen Reihenfolge der Detailansicht; doppelte Songs (z. B. Features) nur einmal.
+     */
+    suspend fun resolveGroupSongs(keys: List<String>): List<String> {
+        val out = LinkedHashSet<String>()
+        for (key in keys) {
+            val parts = key.split(':', limit = 3)
+            val songs: List<String> = when (parts[0]) {
+                "p" -> {
+                    val role = PersonRole.entries.firstOrNull { it.name == parts.getOrNull(1) }
+                    val id = parts.getOrNull(2)?.toLongOrNull()
+                    if (role == null || id == null) emptyList() else browse.observeSongsOfPerson(id, role).first().map { it.songId }
+                }
+                "g" -> parts.getOrNull(1)?.toLongOrNull()?.let { browse.observeSongsOfGenre(it).first().map { s -> s.songId } }.orEmpty()
+                "c" -> parts.getOrNull(1)?.toLongOrNull()?.let { browse.observeSongsOfCollection(it).first().map { s -> s.songId } }.orEmpty()
+                "a" -> parts.getOrNull(1)?.toLongOrNull()?.let { browse.observeSongsOfAlbum(it).first().map { s -> s.songId } }.orEmpty()
+                "f" -> io.github.mario2712.dropcrate.data.library.FolderTree.songsRecursive(browse.observeFolderSongs().first(), key.removePrefix("f:")).map { it.songId }
+                else -> emptyList()
+            }
+            out += songs
+        }
+        return out.toList()
     }
 
     // ---------- Statistiken (Kap. 2.16) ----------

@@ -22,6 +22,7 @@ IDs mit Präfix **IDEA-** (bei Übernahme in die [Spezifikation](SPEC.md) bekomm
 | IDEA-12 | **Kompilations-Flag (TCMP) zur Erkennung nutzen**, nicht nur am Album-Künstler. | Erfordert Speichern des Flags je Song (DB-Spalte) und einmaliges Neu-Einlesen. |
 | IDEA-13 | **Album-Künstler-Anzeige frei wählbar** (z. B. „&“, „und“, „;“). | Aktuell fest „A & B“ bzw. „A, B & C“. |
 | IDEA-15 | **Ziehen zum Markieren**: In der Mehrfachauswahl lang drücken und über mehrere Songs ziehen, um alle am Stück zu markieren. | Ergänzung zur Mehrfachauswahl (v1.2). |
+| IDEA-16 | **Kombination als „Mix“ speichern**: Eine Auswahl mehrerer Interpreten, Genres oder Sammlungen (z. B. Paramore + Hayley Williams) als automatische Playlist speichern, die neue Songs dieser Einträge von selbst aufnimmt. | Ergänzung zu „Kombinationen abspielen“ (v1.3). |
 
 ## Dropbox & Sicherung
 

@@ -40,6 +40,12 @@ object FolderTree {
         return FolderListing(normalized, folders, sortedSongs)
     }
 
+    /** Alle Songs eines Ordners samt Unterordnern, in Anzeigereihenfolge (erst die eigenen Titel, dann die Unterordner). */
+    fun songsRecursive(all: List<FolderSongRow>, path: String): List<FolderSongRow> {
+        val l = listing(all, path)
+        return l.songs + l.folders.flatMap { songsRecursive(all, it.path) }
+    }
+
     fun fileName(relativePath: String): String = relativePath.substringAfterLast('/')
 
     /** Dateiname ohne Endung („01 - Arrival.mp3“ → „01 - Arrival“) – Ersatz, wenn ein Titel-Tag fehlt (TAG-05). */

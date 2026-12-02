@@ -136,6 +136,25 @@ class PlayerController(
         }
     }
 
+    /**
+     * „Alle abspielen“ bzw. „Zufällig“: spielt die ganze Liste ab dem ersten Titel in Originalreihenfolge oder
+     * gemischt (wie das Mischen-Symbol; lässt sich also wieder entmischen).
+     */
+    fun playAll(source: QueueSource, songIds: List<String>, shuffle: Boolean) {
+        if (songIds.isEmpty()) return
+        scope.launch {
+            val start = if (shuffle) kotlin.random.Random.nextInt(songIds.size) else 0
+            val opened = queues.open(source, songIds, start, settings.maxQueues.first())
+            val queueId = opened.queue.queueId
+            val ids = opened.entries.map { QueueItemId(queueId, it.songId, it.originalPosition) }
+            // gemischt: zufälliger Starttitel vorne, Rest zufällig; sonst Originalreihenfolge ab dem ersten Titel
+            val ordered = if (shuffle) QueueOrder.shuffled(ids, opened.startIndex) else QueueOrder.unshuffled(ids)
+            queues.saveModes(queueId, shuffle = shuffle)
+            _state.update { it.copy(shuffle = shuffle) }
+            startQueue(queueId, ordered, 0, 0L, opened.queue.repeatMode)
+        }
+    }
+
     /** Wechselt zu einer bestehenden Queue und setzt dort fort, wo sie zuletzt war. */
     fun switchTo(queueId: Long) {
         scope.launch {

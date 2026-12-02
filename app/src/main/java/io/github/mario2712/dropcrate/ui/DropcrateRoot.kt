@@ -131,8 +131,30 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
 
     // Mehrfachauswahl in Song-Listen (lang drücken). Zurück beendet sie; beim Wechsel der Ansicht wird sie verworfen.
     val selection = remember { io.github.mario2712.dropcrate.ui.library.SongSelection() }
-    BackHandler(enabled = selection.active) { selection.clear() }
-    androidx.compose.runtime.LaunchedEffect(pagerState.currentPage, stackOf(currentTab).last()) { selection.clear() }
+    // Auswahl von Interpreten, Genres, Alben, Ordnern … (Kombinationen abspielen)
+    val groupSelection = remember { io.github.mario2712.dropcrate.ui.library.SongSelection() }
+    BackHandler(enabled = selection.active || groupSelection.active) { selection.clear(); groupSelection.clear() }
+    androidx.compose.runtime.LaunchedEffect(pagerState.currentPage, stackOf(currentTab).last()) { selection.clear(); groupSelection.clear() }
+    // Immer nur eine der beiden Auswahlen aktiv
+    androidx.compose.runtime.LaunchedEffect(selection.active) { if (selection.active) groupSelection.clear() }
+    androidx.compose.runtime.LaunchedEffect(groupSelection.active) { if (groupSelection.active) selection.clear() }
+
+    /** Alle vorhandenen Songs zufällig (gleiche Warteschlange wie die Liste „Alle Titel“). */
+    fun shuffleAll() {
+        scope.launch {
+            val ids = vm.allSongIds()
+            if (ids.isEmpty()) return@launch
+            playerVm.playAll(
+                io.github.mario2712.dropcrate.data.queue.QueueSource(
+                    io.github.mario2712.dropcrate.data.db.QueueSourceType.SMART_LIST,
+                    io.github.mario2712.dropcrate.ui.library.SmartList.ALL.name,
+                    io.github.mario2712.dropcrate.ui.library.SmartList.ALL.label,
+                ),
+                ids, true,
+            )
+            pagerState.switchTo(MainTab.NowPlaying.ordinal)
+        }
+    }
 
     fun actionsFor(tab: MainTab) = LibraryActions(
         navigate = { dest -> stacks[tab] = stackOf(tab) + dest },
@@ -141,6 +163,11 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
             playerVm.play(source, ids, index)
             if (vm.jumpToNowPlaying.value) scope.launch { pagerState.switchTo(MainTab.NowPlaying.ordinal) }
         },
+        onPlayAll = { source, ids, shuffle ->
+            playerVm.playAll(source, ids, shuffle)
+            if (vm.jumpToNowPlaying.value) scope.launch { pagerState.switchTo(MainTab.NowPlaying.ordinal) }
+        },
+        onShuffleAll = { shuffleAll() },
         onAddToQueue = { ids, next, label ->
             playerVm.addSongs(ids, next, label)
             scope.launch { snackbar.showSnackbar(if (next) "Wird als nächstes gespielt" else "Zur Warteschlange hinzugefügt") }
@@ -178,6 +205,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
     androidx.compose.runtime.CompositionLocalProvider(
         io.github.mario2712.dropcrate.ui.library.LocalAvailability provides io.github.mario2712.dropcrate.ui.library.Availability(netPermissions, hideUnavailable),
         io.github.mario2712.dropcrate.ui.library.LocalSongSelection provides selection,
+        io.github.mario2712.dropcrate.ui.library.LocalGroupSelection provides groupSelection,
     ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -204,6 +232,27 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                         playerVm.setFavorite(ids, fav); selection.clear()
                         scope.launch { snackbar.showSnackbar(if (fav) "${label()} zu Favoriten" else "${label()} aus Favoriten entfernt") }
                     },
+                )
+            } else if (groupSelection.active) {
+                val keys = groupSelection.orderedIds()
+                val label = io.github.mario2712.dropcrate.ui.library.GroupKeys.queueLabel(keys.map { groupSelection.labels[it] ?: "?" })
+                val source = io.github.mario2712.dropcrate.data.queue.QueueSource(
+                    io.github.mario2712.dropcrate.data.db.QueueSourceType.CUSTOM, "mix:" + keys.sorted().joinToString(","), label,
+                )
+                fun withSongs(block: (List<String>) -> Unit) {
+                    groupSelection.clear()
+                    scope.launch {
+                        val ids = vm.resolveGroupSongs(keys)
+                        if (ids.isEmpty()) snackbar.showSnackbar("Keine Titel gefunden") else block(ids)
+                    }
+                }
+                io.github.mario2712.dropcrate.ui.library.GroupActionBar(
+                    onPlay = { withSongs { ids -> tabActions.getValue(currentTab).onPlayAll(source, ids, false) } },
+                    onShuffle = { withSongs { ids -> tabActions.getValue(currentTab).onPlayAll(source, ids, true) } },
+                    onPlayNext = { withSongs { ids -> playerVm.addSongs(ids, true, label); scope.launch { snackbar.showSnackbar("${ids.size} Titel werden als nächstes gespielt") } } },
+                    onAddToQueue = { withSongs { ids -> playerVm.addSongs(ids, false, label); scope.launch { snackbar.showSnackbar("${ids.size} Titel zur Warteschlange hinzugefügt") } } },
+                    onAddToPlaylist = { withSongs { ids -> addToPlaylist = ids } },
+                    onEditTags = { withSongs { ids -> tagVm.open(ids) } },
                 )
             } else if (playerState.hasMedia && currentTab != MainTab.NowPlaying) {
                 MiniPlayer(
@@ -236,6 +285,8 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
         ) {
             if (selection.active) {
                 io.github.mario2712.dropcrate.ui.library.SelectionTopBar(selection.count, onSelectAll = selection::selectAll, onClear = selection::clear)
+            } else if (groupSelection.active) {
+                io.github.mario2712.dropcrate.ui.library.SelectionTopBar(groupSelection.count, onSelectAll = groupSelection::selectAll, onClear = groupSelection::clear)
             }
             if (currentTab in LIBRARY_TABS) {
                 StatusBanner(scanState, hasPermission, onOpenSettings = { scope.launch { pagerState.switchTo(MainTab.More.ordinal) } })
@@ -272,7 +323,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                         MainTab.Playlists -> PlaylistsTab(vm, actions)
                         MainTab.Search -> SearchTab(vm, actions)
                         MainTab.More -> MoreScreen(vm)
-                        MainTab.NowPlaying -> NowPlayingScreen(playerVm, onAddToPlaylist = { addToPlaylist = listOf(it) }, onMore = { songSheet = it to emptyList() }) {
+                        MainTab.NowPlaying -> NowPlayingScreen(playerVm, onAddToPlaylist = { addToPlaylist = listOf(it) }, onMore = { songSheet = it to emptyList() }, onShuffleAll = { shuffleAll() }) {
                             scope.launch { pagerState.switchTo(MainTab.Queues.ordinal) }
                         }
                         MainTab.Queues -> QueueScreen(playerVm, onSaveAsPlaylist = { name, ids -> saveQueue = name to ids }) { message, undo ->

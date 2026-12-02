@@ -84,4 +84,13 @@ class FolderTreeTest {
         assertEquals("a", FolderTree.displayTitle("  ", "x/a.mp3"))
         assertEquals(null, FolderTree.displayTitle(null, null))
     }
+
+    @Test
+    fun `songs recursive include subfolders in display order`() {
+        val r = listOf(row("A/x.mp3"), row("A/2009_Sub/b.mp3", track = 2), row("A/2009_Sub/a.mp3", track = 1), row("A/2001_Old/z.mp3"), row("B/other.mp3"))
+        assertEquals(
+            listOf("A/x.mp3", "A/2001_Old/z.mp3", "A/2009_Sub/a.mp3", "A/2009_Sub/b.mp3"),
+            FolderTree.songsRecursive(r, "A").map { it.relativePath },
+        )
+    }
 }

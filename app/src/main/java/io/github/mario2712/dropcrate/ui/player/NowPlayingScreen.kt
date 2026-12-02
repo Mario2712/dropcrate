@@ -61,6 +61,7 @@ fun NowPlayingScreen(
     vm: PlayerViewModel,
     onAddToPlaylist: (songId: String) -> Unit,
     onMore: (songId: String) -> Unit,
+    onShuffleAll: () -> Unit = {},
     onOpenQueue: () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -72,6 +73,11 @@ fun NowPlayingScreen(
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Filled.MusicOff, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(56.dp))
             EmptyHint("Nichts in der Wiedergabe. Tippe in der Bibliothek auf einen Titel.")
+            androidx.compose.material3.FilledTonalButton(onClick = onShuffleAll) {
+                Icon(Icons.Filled.Shuffle, contentDescription = null)
+                androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+                Text("Alle Titel zufällig")
+            }
         }
         return
     }

@@ -17,6 +17,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -92,5 +94,28 @@ private fun BarAction(icon: ImageVector, label: String, modifier: Modifier, onCl
         IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) { Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary) }
         Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 1)
         Spacer(Modifier.height(2.dp))
+    }
+}
+
+/** Aktionen für eine Auswahl von Interpreten, Genres, Sammlungen, Alben oder Ordnern (alle zugehörigen Songs). */
+@Composable
+fun GroupActionBar(
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    onPlayNext: () -> Unit,
+    onAddToQueue: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onEditTags: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 0.5.dp)
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            BarAction(Icons.Filled.PlayArrow, "Abspielen", Modifier.weight(1f), onPlay)
+            BarAction(Icons.Filled.Shuffle, "Zufällig", Modifier.weight(1f), onShuffle)
+            BarAction(Icons.AutoMirrored.Filled.PlaylistPlay, "Als nächstes", Modifier.weight(1f), onPlayNext)
+            BarAction(Icons.AutoMirrored.Filled.QueueMusic, "Anhängen", Modifier.weight(1f), onAddToQueue)
+            BarAction(Icons.AutoMirrored.Filled.PlaylistAdd, "Playlist", Modifier.weight(1f), onAddToPlaylist)
+            BarAction(Icons.Filled.Edit, "Tags", Modifier.weight(1f), onEditTags)
+        }
     }
 }

@@ -126,6 +126,11 @@ data class FileSourceRow(val songId: String, val source: FileSource)
 @Dao
 interface BrowseDao {
 
+    /** Alle abspielbaren Songs (für „Alle Titel zufällig“). */
+    @Query("SELECT s.songId FROM song s WHERE EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK') ORDER BY s.title COLLATE NOCASE")
+    suspend fun availableSongIds(): List<String>
+
+
     // ---------- Vorschläge im Tag-Editor (EDT-01) ----------
 
     @Query("SELECT DISTINCT p.name AS name, sp.role AS role FROM person p JOIN song_person sp ON sp.personId = p.personId")

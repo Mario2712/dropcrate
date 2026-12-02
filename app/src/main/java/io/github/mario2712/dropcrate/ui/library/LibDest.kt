@@ -27,6 +27,10 @@ class LibraryActions(
     val back: () -> Unit,
     /** Spielt die Liste [songIds] ab Position [index] als Queue aus [source]. */
     val onPlay: (source: QueueSource, songIds: List<String>, index: Int) -> Unit,
+    /** „Alle abspielen“ ([shuffle] = false) bzw. „Zufällig“ für eine ganze Liste. */
+    val onPlayAll: (source: QueueSource, songIds: List<String>, shuffle: Boolean) -> Unit = { _, _, _ -> },
+    /** Alle vorhandenen Songs zufällig abspielen. */
+    val onShuffleAll: () -> Unit = {},
     /** „Als nächstes abspielen“ ([next] = true) oder „Zur Warteschlange hinzufügen“. */
     val onAddToQueue: (songIds: List<String>, next: Boolean, label: String) -> Unit,
     /** Öffnet die Auswahl „Zu Playlist hinzufügen“. */

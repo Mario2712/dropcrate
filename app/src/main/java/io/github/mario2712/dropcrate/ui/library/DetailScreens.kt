@@ -61,6 +61,7 @@ fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActio
             var lastDisc: Int? = null
             val source = QueueSource(QueueSourceType.ALBUM, dest.albumId.toString(), dest.title)
             val ids = songs.map { it.songId }
+            item(key = "play-all") { PlayAllBar(ids.size, { actions.onPlayAll(source, ids, false) }, { actions.onPlayAll(source, ids, true) }) }
             songs.forEachIndexed { index, song ->
                 val disc = song.discNo ?: 1
                 if (multiDisc && disc != lastDisc) {
@@ -177,6 +178,7 @@ private fun AlbumsAndSongs(
                 item { AlbumStrip(vm, compilationAlbums, actions) }
             }
             item { SectionTitle("Titel") }
+            item(key = "play-all") { PlayAllBar(ids.size, { actions.onPlayAll(source, ids, false) }, { actions.onPlayAll(source, ids, true) }) }
             itemsIndexed(songs, key = { _, s -> s.songId }) { index, song -> SongRowItem(vm, song, actions.songSheet(song.songId)) { actions.onPlay(source, ids, index) } }
         }
     }
@@ -191,6 +193,7 @@ fun SongList(vm: LibraryViewModel, songs: List<SongRow>, source: QueueSource, ac
         return
     }
     LazyColumn(Modifier.fillMaxSize()) {
+        item(key = "play-all") { PlayAllBar(ids.size, { actions.onPlayAll(source, ids, false) }, { actions.onPlayAll(source, ids, true) }) }
         itemsIndexed(songs, key = { _, s -> s.songId }) { index, song -> SongRowItem(vm, song, actions.songSheet(song.songId)) { actions.onPlay(source, ids, index) } }
     }
 }
@@ -273,6 +276,7 @@ fun ArtistSinglesDetail(vm: LibraryViewModel, dest: LibDest.ArtistSingles, actio
             EmptyHint("Keine Titel.")
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
+                item(key = "play-all") { PlayAllBar(ids.size, { actions.onPlayAll(source, ids, false) }, { actions.onPlayAll(source, ids, true) }) }
                 var index = 0
                 byYear.forEach { (year, songs) ->
                     item(key = "year-$year") { SectionTitle(year?.toString() ?: "Ohne Jahr") }

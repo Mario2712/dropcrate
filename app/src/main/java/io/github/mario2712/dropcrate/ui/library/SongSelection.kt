@@ -15,8 +15,11 @@ class SongSelection {
     var selected by mutableStateOf<Set<String>>(emptySet())
         private set
 
-    /** Song-IDs der aktuell angezeigten Liste in Anzeigereihenfolge. */
+    /** Song-IDs (bzw. Schlüssel) der aktuell angezeigten Liste in Anzeigereihenfolge. */
     var visibleIds: List<String> = emptyList()
+
+    /** Anzeigenamen der Schlüssel (für die Benennung der Warteschlange bei Kombinationen). */
+    var labels: Map<String, String> = emptyMap()
 
     val active: Boolean get() = selected.isNotEmpty()
     val count: Int get() = selected.size
@@ -47,3 +50,21 @@ class SongSelection {
 }
 
 val LocalSongSelection = staticCompositionLocalOf { SongSelection() }
+
+/**
+ * Mehrfachauswahl von Interpreten, Genres, Sammlungen, Alben und Ordnern (Kombinationen abspielen).
+ * Schlüssel: „p:ROLLE:id“, „g:id“, „c:id“, „a:id“, „f:pfad“ – siehe [GroupKeys].
+ */
+val LocalGroupSelection = staticCompositionLocalOf { SongSelection() }
+
+object GroupKeys {
+    fun person(role: io.github.mario2712.dropcrate.data.db.PersonRole, id: Long) = "p:${role.name}:$id"
+    fun genre(id: Long) = "g:$id"
+    fun collection(id: Long) = "c:$id"
+    fun album(id: Long) = "a:$id"
+    fun folder(path: String) = "f:$path"
+
+    /** Name der Warteschlange: „A + B + C“, bei mehr als drei „A + B + C + 2 weitere“. */
+    fun queueLabel(labels: List<String>): String =
+        if (labels.size <= 3) labels.joinToString(" + ") else labels.take(3).joinToString(" + ") + " + ${labels.size - 3} weitere"
+}

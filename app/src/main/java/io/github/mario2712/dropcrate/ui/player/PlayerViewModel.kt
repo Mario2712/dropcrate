@@ -67,6 +67,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun play(source: QueueSource, songIds: List<String>, startIndex: Int) = player.play(source, songIds, startIndex)
+    fun playAll(source: QueueSource, songIds: List<String>, shuffle: Boolean) = player.playAll(source, songIds, shuffle)
     fun togglePlayPause() = player.togglePlayPause()
     fun next() = player.next()
     fun previous() = player.previous()

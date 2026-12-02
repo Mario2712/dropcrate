@@ -124,6 +124,7 @@ fun SmartListDetail(vm: LibraryViewModel, dest: LibDest.Smart, actions: LibraryA
             )
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
+                item(key = "play-all") { PlayAllBar(ids.size, { actions.onPlayAll(source, ids, false) }, { actions.onPlayAll(source, ids, true) }) }
                 itemsIndexed(songs, key = { _, s -> s.songId }) { index, song ->
                     SongItem(
                         title = song.title,
@@ -176,6 +177,9 @@ fun PlaylistDetail(vm: LibraryViewModel, dest: LibDest.Playlist, actions: Librar
         if (local.isEmpty()) {
             EmptyHint("Noch leer. Füge Titel über „⋯“ → „Playlist“ hinzu oder markiere mehrere (lang drücken).")
         } else {
+            // Außerhalb der Liste, damit die Positionen beim Verschieben stimmen
+            val playable = local.filter { it.available }.map { it.songId }
+            PlayAllBar(playable.size, { actions.onPlayAll(source, playable, false) }, { actions.onPlayAll(source, playable, true) })
             LazyColumn(Modifier.fillMaxSize(), state = listState) {
                 itemsIndexed(local, key = { _, e -> "${e.position}:${e.songId}" }) { index, e ->
                     ReorderableItem(reorderState, key = "${e.position}:${e.songId}") { _ ->
