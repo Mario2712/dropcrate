@@ -475,6 +475,16 @@ fun <T> List<T>.filterBy(query: String, text: (T) -> String?): List<T> {
 
 fun songCountLabel(n: Int) = if (n == 1) "1 Titel" else "$n Titel"
 
+/** Gesamtdauer für Kopfzeilen: „42 min“ bzw. „2 h 35 min“. */
+fun formatTotalDuration(ms: Long): String {
+    val minutes = (ms + 30_000) / 60_000
+    return if (minutes >= 60) "${minutes / 60} h ${minutes % 60} min" else "$minutes min"
+}
+
+/** „40 Titel · 2 h 35 min“ (ohne Dauer, wenn unbekannt). */
+fun songSummary(n: Int, totalMs: Long): String =
+    if (totalMs > 0) "${songCountLabel(n)} · ${formatTotalDuration(totalMs)}" else songCountLabel(n)
+
 /** Knöpfe „Alle abspielen“ und „Zufällig“ über einer Song-Liste. */
 @Composable
 fun PlayAllBar(count: Int, onPlay: () -> Unit, onShuffle: () -> Unit) {

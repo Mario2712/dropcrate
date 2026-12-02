@@ -357,7 +357,7 @@ fun TagIssueDetail(vm: LibraryViewModel, dest: LibDest.TagIssueList, actions: Li
     val songs by remember(dest.kind) { vm.tagIssueSongs(dest.kind) }.collectAsStateWithLifecycle(emptyList())
     Column(Modifier.fillMaxSize()) {
         DetailHeader(
-            dest.kind.label, subtitle = songCountLabel(songs.size), onBack = actions.back,
+            dest.kind.label, subtitle = io.github.mario2712.dropcrate.ui.library.songSummary(songs.size, songs.sumOf { it.durationMs }), onBack = actions.back,
             menu = listOf("Alle Titel bearbeiten" to { actions.onEditTags(songs.map { it.songId }) }),
         )
         SongList(vm, songs, QueueSource(QueueSourceType.SMART_LIST, "tags-${dest.kind.name}", dest.kind.label), actions)

@@ -51,7 +51,7 @@ fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActio
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text(
-                            listOfNotNull(album?.year?.toString(), songCountLabel(songs.size), formatDuration(totalMs)).joinToString(" · "),
+                            listOfNotNull(album?.year?.toString(), songCountLabel(songs.size), formatTotalDuration(totalMs).takeIf { totalMs > 0 }).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -108,7 +108,7 @@ fun PersonDetail(vm: LibraryViewModel, dest: LibDest.Person, actions: LibraryAct
     val singles by vm.singleTracks.collectAsStateWithLifecycle()
     val groups = remember(albums, comp, singles, dest) { groupPersonAlbums(albums, dest, comp, singles) }
     AlbumsAndSongs(
-        vm, dest.name, "$roleLabel · ${songCountLabel(songs.size)}", chronological(groups.own), songs, source, actions,
+        vm, dest.name, "$roleLabel · ${songSummary(songs.size, songs.sumOf { it.durationMs })}", chronological(groups.own), songs, source, actions,
         compilationAlbums = chronological(groups.compilations), guestAlbums = chronological(groups.guest),
         singlesTile = groups.singles.takeIf { it.isNotEmpty() }?.let { s ->
             SinglesTile(
@@ -128,7 +128,7 @@ fun GenreDetail(vm: LibraryViewModel, dest: LibDest.Genre, actions: LibraryActio
     val songs by remember(dest.genreId) { vm.songsOfGenre(dest.genreId) }.collectAsStateWithLifecycle(emptyList())
     Column(Modifier.fillMaxSize()) {
         DetailHeader(
-            dest.name, subtitle = "Genre · ${songCountLabel(songs.size)}", onBack = actions.back,
+            dest.name, subtitle = "Genre · ${songSummary(songs.size, songs.sumOf { it.durationMs })}", onBack = actions.back,
             menu = listOf(
                 "Alle Titel bearbeiten" to { actions.onEditTags(songs.map { it.songId }) },
                 "In Sammlung umwandeln …" to { actions.onGenreToCollection(dest.genreId, dest.name) },
@@ -143,7 +143,7 @@ fun CollectionDetail(vm: LibraryViewModel, dest: LibDest.Collection, actions: Li
     val albums by remember(dest.collectionId) { vm.albumsOfCollection(dest.collectionId) }.collectAsStateWithLifecycle(emptyList())
     val songs by remember(dest.collectionId) { vm.songsOfCollection(dest.collectionId) }.collectAsStateWithLifecycle(emptyList())
     val source = QueueSource(QueueSourceType.COLLECTION, dest.collectionId.toString(), dest.name)
-    AlbumsAndSongs(vm, dest.name, "Sammlung · ${songCountLabel(songs.size)}", chronological(albums), songs, source, actions)
+    AlbumsAndSongs(vm, dest.name, "Sammlung · ${songSummary(songs.size, songs.sumOf { it.durationMs })}", chronological(albums), songs, source, actions)
 }
 
 /** Kopf mit chronologischer Album-Leiste und darunter alle Titel. */
@@ -269,7 +269,7 @@ fun ArtistSinglesDetail(vm: LibraryViewModel, dest: LibDest.ArtistSingles, actio
     val source = QueueSource(QueueSourceType.ARTIST, "singles-${dest.personId}", "${dest.name} – ${singles.label}")
     Column(Modifier.fillMaxSize()) {
         DetailHeader(
-            singles.label, subtitle = "${dest.name} · ${songCountLabel(ordered.size)}", onBack = actions.back,
+            singles.label, subtitle = "${dest.name} · ${songSummary(ordered.size, ordered.sumOf { it.durationMs })}", onBack = actions.back,
             menu = listOf("Alle Titel bearbeiten" to { actions.onEditTags(ids) }),
         )
         if (ordered.isEmpty()) {

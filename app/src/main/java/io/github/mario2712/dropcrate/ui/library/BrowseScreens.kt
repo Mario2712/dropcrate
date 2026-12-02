@@ -37,7 +37,9 @@ fun FoldersTab(vm: LibraryViewModel, path: String, actions: LibraryActions) {
     Column(Modifier.fillMaxSize()) {
         if (path.isNotEmpty()) {
             DetailHeader(
-                FolderTree.displayName(path), subtitle = path, onBack = actions.back,
+                FolderTree.displayName(path),
+                subtitle = if (listing.songs.isEmpty()) path else songSummary(listing.songs.size, listing.songs.sumOf { it.durationMs }),
+                onBack = actions.back,
                 menu = listOf("Alle Titel im Ordner bearbeiten" to { actions.onEditTags(listing.songs.map { it.songId }) }) +
                     (
                         if (listing.folders.isEmpty()) emptyList()

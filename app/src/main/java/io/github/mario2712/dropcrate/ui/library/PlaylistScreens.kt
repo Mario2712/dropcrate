@@ -110,7 +110,7 @@ fun SmartListDetail(vm: LibraryViewModel, dest: LibDest.Smart, actions: LibraryA
     val ids = songs.map { it.songId }
     RegisterSelectable(ids)
     Column(Modifier.fillMaxSize()) {
-        DetailHeader(dest.kind.label, subtitle = songCountLabel(songs.size), onBack = actions.back)
+        DetailHeader(dest.kind.label, subtitle = songSummary(songs.size, songs.sumOf { it.durationMs }), onBack = actions.back)
         if (songs.isEmpty()) {
             EmptyHint(
                 when (dest.kind) {
@@ -165,7 +165,7 @@ fun PlaylistDetail(vm: LibraryViewModel, dest: LibDest.Playlist, actions: Librar
 
     Column(Modifier.fillMaxSize()) {
         Box {
-            DetailHeader(name, subtitle = "Wiedergabeliste · ${songCountLabel(local.size)}", onBack = actions.back)
+            DetailHeader(name, subtitle = "Wiedergabeliste · ${songSummary(local.size, local.sumOf { it.durationMs })}", onBack = actions.back)
             Row(Modifier.align(Alignment.CenterEnd)) {
                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Optionen") }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
