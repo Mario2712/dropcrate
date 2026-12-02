@@ -43,6 +43,15 @@ class TagEditModelTest {
     }
 
     @Test
+    fun `artist keeps feat for guests`() {
+        assertEquals("B.o.B feat. Hayley Williams", TagEditModel.normalize(TagField.ARTIST, "B.o.B feat. Hayley Williams", splitter))
+        assertEquals("Pendulum feat. Fats; TC", TagEditModel.normalize(TagField.ARTIST, "Pendulum feat. Fats | TC", splitter))
+        assertEquals("A; B feat. C", TagEditModel.normalize(TagField.ARTIST, "A & B ft. C", splitter))
+        // Album-Künstler bleibt ein reines Mehrfachfeld
+        assertEquals("A; B", TagEditModel.normalize(TagField.ALBUM_ARTIST, "A feat. B", splitter))
+    }
+
+    @Test
     fun `changes contain only really changed fields`() {
         val original = TagEditModel.combine(listOf(TrackTags(title = "T", artists = listOf("A; B"), genres = listOf("Rock"))))
         val changes = TagEditModel.changes(

@@ -44,6 +44,15 @@ object TagEditModel {
      * Benutzers aufgeteilt und als "A; B" verbunden (TAG-04); Zahlenfelder nur Ziffern; Lyrics bleiben unverändert.
      */
     fun normalize(field: TagField, input: String, splitter: MultiValueSplitter): String = when {
+        // Interpret: Gastmusiker (nach „feat.“/„ft.“) bleiben als „A; B feat. C; D“ erhalten
+        field == TagField.ARTIST -> splitter.splitArtists(listOf(input)).let { s ->
+            val main = s.main.joinToString(MultiValueSplitter.WRITE_SEPARATOR)
+            when {
+                s.guests.isEmpty() -> main
+                main.isEmpty() -> s.guests.joinToString(MultiValueSplitter.WRITE_SEPARATOR)
+                else -> main + " feat. " + s.guests.joinToString(MultiValueSplitter.WRITE_SEPARATOR)
+            }
+        }
         field.multiValue -> splitter.split(input).joinToString(MultiValueSplitter.WRITE_SEPARATOR)
         field in NUMBER_FIELDS -> input.trim().filter { it.isDigit() }.trimStart('0')
         field == TagField.LYRICS -> input
