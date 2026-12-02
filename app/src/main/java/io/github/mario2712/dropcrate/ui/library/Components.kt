@@ -475,10 +475,14 @@ fun <T> List<T>.filterBy(query: String, text: (T) -> String?): List<T> {
 
 fun songCountLabel(n: Int) = if (n == 1) "1 Titel" else "$n Titel"
 
-/** Gesamtdauer für Kopfzeilen: „42 min“ bzw. „2 h 35 min“. */
+/** Gesamtdauer für Kopfzeilen: „35:55“, „1:05:28“, ab 24 Stunden „1 Tag 4:12:33“ bzw. „3 Tage 4:12:33“. */
 fun formatTotalDuration(ms: Long): String {
-    val minutes = (ms + 30_000) / 60_000
-    return if (minutes >= 60) "${minutes / 60} h ${minutes % 60} min" else "$minutes min"
+    val total = ms / 1000
+    val days = total / 86_400
+    if (days == 0L) return formatDuration(ms)
+    val rest = total % 86_400
+    val time = "%d:%02d:%02d".format(rest / 3600, (rest % 3600) / 60, rest % 60)
+    return (if (days == 1L) "1 Tag " else "$days Tage ") + time
 }
 
 /** „40 Titel · 2 h 35 min“ (ohne Dauer, wenn unbekannt). */
