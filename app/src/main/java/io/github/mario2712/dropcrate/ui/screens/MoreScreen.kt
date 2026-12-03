@@ -125,6 +125,7 @@ fun MoreScreen(vm: LibraryViewModel) {
 
     val compilationNames by vm.compilationNames.collectAsStateWithLifecycle()
     val hideGuestOnly by vm.hideGuestOnlyArtists.collectAsStateWithLifecycle()
+    val albumInControls by vm.albumInMediaControls.collectAsStateWithLifecycle()
     val singlesPrefixes by vm.singlesPrefixes.collectAsStateWithLifecycle()
     var editSingles by rememberSaveable { mutableStateOf(false) }
     var editCompilations by rememberSaveable { mutableStateOf(false) }
@@ -288,6 +289,17 @@ fun MoreScreen(vm: LibraryViewModel) {
                         Text("Beim Antippen eines Titels (nicht bei „Als nächstes“ / „Anhängen“).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     androidx.compose.material3.Switch(checked = jumpToNowPlaying, onCheckedChange = vm::setJumpToNowPlaying)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Album in der Mediensteuerung anzeigen", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Sperrbildschirm und Benachrichtigung zeigen „Interpret · Album“ (nicht bei Einzeltiteln). " +
+                                "Auch Autoradio und Smartwatch sehen dann diese Zeile als Interpret.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    androidx.compose.material3.Switch(checked = albumInControls, onCheckedChange = vm::setAlbumInMediaControls)
                 }
 
                 Section("Warteschlangen")

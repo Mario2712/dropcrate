@@ -355,6 +355,9 @@ class LibraryViewModel @Inject constructor(
 
     fun persons(role: PersonRole): Flow<List<io.github.mario2712.dropcrate.data.db.PersonListRow>> = browse.observePersons(role)
 
+    val albumInMediaControls: StateFlow<Boolean> = settings.albumInMediaControls.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setAlbumInMediaControls(enabled: Boolean) { viewModelScope.launch { settings.setAlbumInMediaControls(enabled) } }
+
     val hideGuestOnlyArtists: StateFlow<Boolean> = settings.hideGuestOnlyArtists.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     fun setHideGuestOnlyArtists(hide: Boolean) { viewModelScope.launch { settings.setHideGuestOnlyArtists(hide) } }
     fun songsOfAlbum(albumId: Long): Flow<List<SongRow>> = browse.observeSongsOfAlbum(albumId)

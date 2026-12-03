@@ -14,6 +14,7 @@ import io.github.mario2712.dropcrate.data.library.FolderTree
 import io.github.mario2712.dropcrate.data.library.LibrarySettings
 import io.github.mario2712.dropcrate.data.queue.QueueItemId
 import java.io.File
+import kotlinx.coroutines.flow.first
 
 /**
  * Baut Media3-[MediaItem]s für Queue-Einträge: lokale Datei bevorzugt, sonst Dropbox-Streaming.
@@ -28,8 +29,10 @@ class MediaItemFactory(
     suspend fun build(items: List<QueueItemId>): List<MediaItem> {
         if (items.isEmpty()) return emptyList()
         val root = File(settings.currentLocalRoot())
+        val withAlbum = settings.albumInMediaControls.first()
+        val singles = io.github.mario2712.dropcrate.data.library.SingleTracks(settings.singlesPrefixes.first())
         val rows = items.map { it.songId }.distinct().chunked(500).flatMap { browse.playable(it) }.associateBy { it.songId }
-        return items.mapNotNull { id -> rows[id.songId]?.let { toMediaItem(id, it, root) } }
+        return items.mapNotNull { id -> rows[id.songId]?.let { toMediaItem(id, it, root, withAlbum, singles) } }
     }
 
     /** Pfad der lokalen Datei eines Songs, oder null. */
@@ -44,7 +47,13 @@ class MediaItemFactory(
         return (row.dropboxId ?: return null) to row.size
     }
 
-    private fun toMediaItem(id: QueueItemId, row: PlayableRow, root: File): MediaItem {
+    private fun toMediaItem(
+        id: QueueItemId,
+        row: PlayableRow,
+        root: File,
+        withAlbum: Boolean,
+        singles: io.github.mario2712.dropcrate.data.library.SingleTracks,
+    ): MediaItem {
         val uri = if (row.source == FileSource.DROPBOX && row.dropboxId != null) {
             DropboxUris.create(row.dropboxId, row.rev)
         } else {
@@ -52,13 +61,17 @@ class MediaItemFactory(
         }
         val metadata = MediaMetadata.Builder()
             .setTitle(FolderTree.displayTitle(row.title, row.relativePath))
-            .setArtist(row.artistDisplay)
+            .setArtist(mediaArtist(row.artistDisplay, row.albumTitle, withAlbum, singles))
             .setAlbumTitle(row.albumTitle)
             .setArtworkUri(row.coverKey?.let { coverStore.fileFor(it) }?.let { Uri.fromFile(it) })
             .setDurationMs(row.durationMs.takeIf { it > 0 })
             .setIsPlayable(true)
             .setIsBrowsable(false)
-            .setExtras(android.os.Bundle().apply { putLong(EXTRA_SIZE, row.size) })
+            .setExtras(android.os.Bundle().apply {
+                putLong(EXTRA_SIZE, row.size)
+                // Interpret ohne Album-Zusatz für die Anzeige in der App
+                putString(EXTRA_ARTIST, row.artistDisplay)
+            })
             .build()
         return MediaItem.Builder()
             .setMediaId(id.encode())
@@ -69,5 +82,21 @@ class MediaItemFactory(
 
     companion object {
         const val EXTRA_SIZE = "dropcrate.size"
+        const val EXTRA_ARTIST = "dropcrate.artist"
+
+        /**
+         * Interpret für die System-Mediensteuerung: optional mit Album („Paramore · Riot!“), außer bei
+         * Einzeltitel-Hüllen („Non-Album Tracks …“) oder fehlendem Album.
+         */
+        fun mediaArtist(
+            artist: String?,
+            album: String?,
+            withAlbum: Boolean,
+            singles: io.github.mario2712.dropcrate.data.library.SingleTracks,
+        ): String? {
+            val a = album?.trim()?.takeIf { it.isNotEmpty() }
+            if (!withAlbum || a == null || singles.isSinglesAlbum(a)) return artist
+            return if (artist.isNullOrBlank()) a else "$artist · $a"
+        }
     }
 }

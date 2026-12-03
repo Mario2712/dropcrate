@@ -15,6 +15,8 @@ import io.github.mario2712.dropcrate.data.db.UserStateDao
 import io.github.mario2712.dropcrate.data.db.QueueSourceType
 import io.github.mario2712.dropcrate.data.library.LibrarySettings
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import io.github.mario2712.dropcrate.data.queue.QueueItemId
 import io.github.mario2712.dropcrate.data.queue.QueueOrder
 import io.github.mario2712.dropcrate.data.queue.QueueRepository
@@ -87,6 +89,12 @@ class PlayerController(
     private var ticker: Job? = null
 
     init {
+        // Einstellung „Album in der Mediensteuerung“ geändert: Metadaten der Warteschlange neu aufbauen
+        scope.launch {
+            settings.albumInMediaControls.distinctUntilChanged().drop(1).collect {
+                refreshMetadata(_state.value.items.map { item -> item.songId }.toSet())
+            }
+        }
         // Nach einem Dropbox-Sync (z. B. nach Tag-Upload) die Anzeige des laufenden Titels auffrischen.
         scope.launch {
             dropbox.state.collect { s ->
@@ -389,7 +397,7 @@ class PlayerController(
                 mediaId = mi.mediaId,
                 songId = QueueItemId.decode(mi.mediaId)?.songId ?: mi.mediaId,
                 title = mi.mediaMetadata.title?.toString() ?: "",
-                artist = mi.mediaMetadata.artist?.toString(),
+                artist = mi.mediaMetadata.extras?.getString(MediaItemFactory.EXTRA_ARTIST) ?: mi.mediaMetadata.artist?.toString(),
                 durationMs = mi.mediaMetadata.durationMs ?: 0,
             )
         }
@@ -398,7 +406,7 @@ class PlayerController(
                 connected = true,
                 songId = id?.songId,
                 title = md?.title?.toString(),
-                artist = md?.artist?.toString(),
+                artist = md?.extras?.getString(MediaItemFactory.EXTRA_ARTIST) ?: md?.artist?.toString(),
                 album = md?.albumTitle?.toString(),
                 artworkUri = md?.artworkUri,
                 isPlaying = c.isPlaying,

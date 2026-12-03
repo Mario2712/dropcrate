@@ -64,6 +64,12 @@ class LibrarySettings(private val context: Context) {
         context.libraryDataStore.edit { it[singlesPrefixesKey] = encode(prefixes) }
     }
 
+    private val albumInMediaControlsKey = androidx.datastore.preferences.core.booleanPreferencesKey("album_in_media_controls")
+
+    /** Album in der System-Mediensteuerung an den Interpreten anhängen („Paramore · Riot!“). Standard: aus. */
+    val albumInMediaControls: Flow<Boolean> = context.libraryDataStore.data.map { it[albumInMediaControlsKey] ?: false }
+    suspend fun setAlbumInMediaControls(enabled: Boolean) { context.libraryDataStore.edit { it[albumInMediaControlsKey] = enabled } }
+
     private val hideGuestOnlyKey = androidx.datastore.preferences.core.booleanPreferencesKey("hide_guest_only_artists")
     private val guestSplitDoneKey = androidx.datastore.preferences.core.booleanPreferencesKey("guest_split_v3")
 
