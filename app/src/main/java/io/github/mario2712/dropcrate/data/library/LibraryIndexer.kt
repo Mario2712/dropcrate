@@ -224,19 +224,24 @@ class LibraryIndexer(
         val key = metadataKeyOf(analysis)
         val duration = analysis.audio?.durationMs ?: 0
 
+        // Plausibilität für ID/Metadaten-Treffer: gleiche Länge (±2 s). Schützt davor, dass eine Datei mit fremder
+        // Dropcrate-ID (z. B. versehentlich übertragenes Tag) einem anderen Song zugeordnet wird.
+        fun similarLength(song: SongEntity) =
+            duration == 0L || song.durationMs == 0L || abs(song.durationMs - duration) <= MetadataKey.DURATION_TOLERANCE_MS
+
         // 1. Gleicher Pfad: Song behalten, solange es erkennbar derselbe ist (z. B. nur Tags geändert).
         existingRow?.songId?.let { currentId ->
             val current = dao.song(currentId)
             if (current != null) {
                 val sameAudio = fingerprint != null &&
                     (existingRow.audioFingerprint == fingerprint || current.audioFingerprint == fingerprint)
-                val sameId = tags.dropcrateId != null && tags.dropcrateId == current.dropcrateId
-                val sameMeta = key != null && key == current.metadataKey
+                val sameId = tags.dropcrateId != null && tags.dropcrateId == current.dropcrateId && similarLength(current)
+                val sameMeta = key != null && key == current.metadataKey && similarLength(current)
                 if (sameAudio || sameId || sameMeta) return currentId
             }
         }
-        // 2. Eigene ID im Tag
-        tags.dropcrateId?.let { id -> dao.songsByDropcrateId(id).firstOrNull()?.let { return it.songId } }
+        // 2. Eigene ID im Tag (nur bei passender Länge)
+        tags.dropcrateId?.let { id -> dao.songsByDropcrateId(id).firstOrNull { similarLength(it) }?.let { return it.songId } }
         // 3. Audio-Fingerabdruck
         if (fingerprint != null) pick(dao.songsByFingerprint(fingerprint), source, file)?.let { return it }
         // 4. Metadaten-Schlüssel + Dauer

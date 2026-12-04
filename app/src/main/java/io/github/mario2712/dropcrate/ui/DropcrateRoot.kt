@@ -206,6 +206,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
         io.github.mario2712.dropcrate.ui.library.LocalAvailability provides io.github.mario2712.dropcrate.ui.library.Availability(netPermissions, hideUnavailable),
         io.github.mario2712.dropcrate.ui.library.LocalSongSelection provides selection,
         io.github.mario2712.dropcrate.ui.library.LocalGroupSelection provides groupSelection,
+        io.github.mario2712.dropcrate.ui.library.LocalLibraryVm provides vm,
     ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,

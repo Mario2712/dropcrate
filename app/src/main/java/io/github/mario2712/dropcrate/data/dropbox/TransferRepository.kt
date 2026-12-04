@@ -101,7 +101,9 @@ class TransferRepository(
             }
             TransferType.REMOVE_LOCAL -> {
                 val local = index.okFile(job.songId, FileSource.LOCAL) ?: return
-                val dbx = index.okFile(job.songId, FileSource.DROPBOX) ?: throw IOException("Keine Dropbox-Kopie – lokale Datei bleibt erhalten")
+                val dbxFiles = index.okFiles(job.songId, FileSource.DROPBOX)
+                val dbx = (dbxFiles.firstOrNull { it.relativePath == local.relativePath } ?: dbxFiles.firstOrNull())
+                    ?: throw IOException("Keine Dropbox-Kopie – lokale Datei bleibt erhalten")
                 val hash = dbx.contentHash ?: throw IOException("Dropbox-Prüfsumme unbekannt – lokale Datei bleibt erhalten")
                 val file = File(localRoot, local.relativePath)
                 if (!file.isFile) return

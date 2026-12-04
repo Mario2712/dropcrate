@@ -95,7 +95,10 @@ class TagOutbox(
      * Liefert false, wenn der Song keine Dropbox-Datei hat.
      */
     suspend fun enqueue(songId: String, fromLocal: Boolean, fields: Map<TagField, String>, cover: CoverChange?): Boolean {
-        val dbx = index.okFile(songId, FileSource.DROPBOX) ?: return false
+        // Hat ein Song mehrere Dropbox-Dateien, die mit dem Pfad der lokalen Kopie nehmen
+        val localPath = index.okFile(songId, FileSource.LOCAL)?.relativePath
+        val candidates = index.okFiles(songId, FileSource.DROPBOX)
+        val dbx = candidates.firstOrNull { it.relativePath == localPath } ?: candidates.firstOrNull() ?: return false
         val dropboxId = dbx.dropboxId ?: return false
         val coverMark = when (cover) {
             null -> null
@@ -156,7 +159,9 @@ class TagOutbox(
 
     /** Verarbeitet einen Eintrag. Liefert true, wenn die Tags per Sync neu eingelesen werden müssen. */
     private suspend fun process(entry: TagOutboxEntity): Boolean {
-        val dbx = index.okFile(entry.songId, FileSource.DROPBOX) ?: throw IOException("Dropbox-Datei nicht mehr vorhanden")
+        // Genau die Datei, die beim Vormerken gemeint war (nicht irgendeine Dropbox-Datei des Songs)
+        val dbx = index.fileByDropboxId(entry.dropboxId)?.takeIf { it.songId == entry.songId && it.status == io.github.mario2712.dropcrate.data.db.FileStatus.OK }
+            ?: throw IOException("Dropbox-Datei nicht mehr vorhanden oder anders zugeordnet")
         val dropboxRoot = settings.currentDropboxRoot()
         val path = DropboxPaths.absolutePath(dropboxRoot, dbx.relativePath)
         if (entry.fromLocal) {

@@ -129,6 +129,7 @@ fun MoreScreen(vm: LibraryViewModel) {
     val singlesPrefixes by vm.singlesPrefixes.collectAsStateWithLifecycle()
     var editSingles by rememberSaveable { mutableStateOf(false) }
     var editCompilations by rememberSaveable { mutableStateOf(false) }
+    var confirmReindex by rememberSaveable { mutableStateOf(false) }
     var editRoot by rememberSaveable { mutableStateOf(false) }
     var editSeparators by rememberSaveable { mutableStateOf(false) }
     var newException by rememberSaveable { mutableStateOf("") }
@@ -152,7 +153,10 @@ fun MoreScreen(vm: LibraryViewModel) {
                 InfoRow("Lokaler Musikordner", localRoot, onClick = { editRoot = true })
                 InfoRow("Status", scanStateText(scanState))
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = vm::scan, enabled = scanState !is ScanState.Running) { Text("Jetzt scannen") }
+                Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = vm::scan, enabled = scanState !is ScanState.Running) { Text("Jetzt scannen") }
+                    TextButton(onClick = { confirmReindex = true }, enabled = scanState !is ScanState.Running) { Text("Alles neu einlesen") }
+                }
 
                 Section("Trennzeichen für Mehrfachwerte")
                 Text(
@@ -437,6 +441,21 @@ fun MoreScreen(vm: LibraryViewModel) {
             hint = "Anzahl Tage ohne Wiedergabe (0 = nie). Die aktive Warteschlange bleibt immer erhalten.",
             onDismiss = { editCleanup = false },
             onConfirm = { vm.setQueueCleanupDays(it); editCleanup = false },
+        )
+    }
+    if (confirmReindex) {
+        AlertDialog(
+            onDismissRequest = { confirmReindex = false },
+            title = { Text("Alles neu einlesen?") },
+            text = {
+                Text(
+                    "Alle Dateien werden neu gelesen und den Songs neu zugeordnet – hilfreich, wenn ein Titel an einer falschen Stelle " +
+                        "auftaucht. Favoriten, Playlists und Zähler bleiben erhalten. Lokal dauert das etwa eine halbe Minute, " +
+                        "die Dropbox (im Hintergrund) einige Minuten.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirmReindex = false; vm.reindexAll() }) { Text("Neu einlesen") } },
+            dismissButton = { TextButton(onClick = { confirmReindex = false }) { Text("Abbrechen") } },
         )
     }
     if (editSingles) {

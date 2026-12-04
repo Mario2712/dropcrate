@@ -369,6 +369,26 @@ class LibraryViewModel @Inject constructor(
 
     fun songDetails(songId: String): Flow<io.github.mario2712.dropcrate.data.db.SongDetails?> = browse.observeSongDetails(songId)
 
+    fun filesOfSong(songId: String): Flow<List<io.github.mario2712.dropcrate.data.db.SongFileEntity>> = db.indexDao().observeFilesOfSong(songId)
+
+    /** Dateien eines Songs neu einlesen und neu zuordnen (z. B. wenn eine Datei falsch zugeordnet ist). */
+    fun reidentifySong(songId: String) {
+        viewModelScope.launch {
+            db.indexDao().clearFingerprints(songId)
+            scanner.scanLocal()?.join()
+            if (dropboxAuth.account.value.connected) dropboxSync.sync()
+        }
+    }
+
+    /** Alle Dateien neu einlesen (lokal sofort, Dropbox im Hintergrund). Favoriten, Playlists und Zähler bleiben. */
+    fun reindexAll() {
+        viewModelScope.launch {
+            db.indexDao().clearAllFingerprints()
+            scanner.scanLocal()?.join()
+            if (dropboxAuth.account.value.connected) dropboxSync.sync()
+        }
+    }
+
     fun coverFile(key: String?): File? = key?.let { coverStore.fileFor(it) }
 
     /** Startet einen Scan, sofern die Berechtigung vorhanden ist (sonst wird PermissionMissing gemeldet). */

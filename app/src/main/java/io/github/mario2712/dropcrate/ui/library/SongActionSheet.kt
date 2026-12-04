@@ -210,12 +210,23 @@ private fun SheetItem(icon: ImageVector, label: String, detail: String?, trailin
 
 @Composable
 private fun DetailsBlock(d: SongDetails) {
-    Column(Modifier.fillMaxWidth().padding(start = 64.dp, end = 20.dp, bottom = 8.dp)) { SongInfoContent(d) }
+    val vm = LocalLibraryVm.current
+    val files = if (vm != null) remember(d.songId) { vm.filesOfSong(d.songId) }.collectAsStateWithLifecycle(emptyList()).value else emptyList()
+    Column(Modifier.fillMaxWidth().padding(start = 64.dp, end = 20.dp, bottom = 8.dp)) {
+        SongInfoContent(d, files = files)
+        if (vm != null && files.size > 1) {
+            TextButton(onClick = { vm.reidentifySong(d.songId) }) { Text("Dateien neu einlesen und zuordnen") }
+        }
+    }
 }
 
 /** Ausführliche Song-Infos (Tags, Datei, Nutzung) – im Aktionsblatt und im Info-Dialog des Titelbildschirms. */
 @Composable
-fun SongInfoContent(d: SongDetails, extra: List<Pair<String, String?>> = emptyList()) {
+fun SongInfoContent(
+    d: SongDetails,
+    extra: List<Pair<String, String?>> = emptyList(),
+    files: List<io.github.mario2712.dropcrate.data.db.SongFileEntity> = emptyList(),
+) {
     val date = DateFormat.getDateInstance(DateFormat.MEDIUM)
     val dateTime = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
     fun numbered(n: Int?, total: Int?) = n?.let { if (total != null && total > 0) "$it / $total" else it.toString() }
@@ -243,8 +254,18 @@ fun SongInfoContent(d: SongDetails, extra: List<Pair<String, String?>> = emptyLi
                 else -> "nicht vorhanden"
             },
         )
-        DetailLine("Pfad", d.relativePath?.let { it + if (d.fileStatus == "MISSING") " (nicht vorhanden)" else "" })
-        DetailLine("Dropbox-Pfad", d.dropboxPath?.takeIf { it != d.relativePath })
+        if (files.size > 1 || files.any { it.relativePath != d.relativePath }) {
+            // Alle zugeordneten Dateien (hilft, falsch zugeordnete Dateien zu erkennen)
+            files.forEach { f ->
+                DetailLine(
+                    if (f.source == io.github.mario2712.dropcrate.data.db.FileSource.LOCAL) "Datei (Handy)" else "Datei (Dropbox)",
+                    f.relativePath + if (f.status == io.github.mario2712.dropcrate.data.db.FileStatus.MISSING) " (nicht vorhanden)" else "",
+                )
+            }
+        } else {
+            DetailLine("Pfad", d.relativePath?.let { it + if (d.fileStatus == "MISSING") " (nicht vorhanden)" else "" })
+            DetailLine("Dropbox-Pfad", d.dropboxPath?.takeIf { it != d.relativePath })
+        }
         DetailLine("Format", listOfNotNull("MP3", d.bitrate?.let { "$it kbit/s" }, d.sampleRate?.let { formatSampleRate(it) }).joinToString(" · "))
         DetailLine("Größe", d.size?.let { formatSize(it) })
         DetailLine("Dauer", formatDuration(d.durationMs))
@@ -338,3 +359,6 @@ fun rememberTransferMenu(vm: LibraryViewModel, songIds: List<String>): List<Pair
         "Lokale Titel in Dropbox hochladen" to { start(TransferType.UPLOAD) },
     )
 }
+
+/** Zugriff auf das Bibliotheks-ViewModel für Details (Dateiliste, Neu-Einlesen) im Aktionsblatt. */
+val LocalLibraryVm = androidx.compose.runtime.staticCompositionLocalOf<LibraryViewModel?> { null }

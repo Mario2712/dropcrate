@@ -33,6 +33,22 @@ interface IndexDao {
     @Query("SELECT * FROM song_file WHERE songId = :songId AND source = :source AND status = 'OK' LIMIT 1")
     suspend fun okFile(songId: String, source: FileSource): SongFileEntity?
 
+    @Query("SELECT * FROM song_file WHERE songId = :songId AND source = :source AND status = 'OK' ORDER BY fileId")
+    suspend fun okFiles(songId: String, source: FileSource): List<SongFileEntity>
+
+    @Query("SELECT * FROM song_file WHERE dropboxId = :dropboxId AND source = 'DROPBOX' LIMIT 1")
+    suspend fun fileByDropboxId(dropboxId: String): SongFileEntity?
+
+    /** Erzwingt beim nächsten Scan/Sync das erneute Einlesen aller Dateien (Reparatur der Zuordnung). */
+    @Query("UPDATE song_file SET audioFingerprint = NULL")
+    suspend fun clearAllFingerprints()
+
+    @Query("UPDATE song_file SET audioFingerprint = NULL WHERE songId = :songId")
+    suspend fun clearFingerprints(songId: String)
+
+    @Query("SELECT * FROM song_file WHERE songId = :songId ORDER BY source, relativePath")
+    fun observeFilesOfSong(songId: String): kotlinx.coroutines.flow.Flow<List<SongFileEntity>>
+
     @Query("UPDATE song_file SET lastSeen = :time WHERE fileId IN (:ids)")
     suspend fun touch(ids: List<Long>, time: Long)
 

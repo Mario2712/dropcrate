@@ -312,6 +312,20 @@ class LibraryIndexerTest {
     }
 
     @Test
+    fun `foreign dropcrate id with clearly different length does not hijack another song`() {
+        put("Paramore/whoa.mp3", mp3(title = "Whoa", artist = "Paramore", dropcrateId = "whoa-id", audioSeed = 1, frames = 40))
+        scan()
+        val whoa = songs().single().songId
+        // Andere Datei, die versehentlich die Dropcrate-ID von „Whoa“ trägt, aber deutlich länger ist
+        put("Rise Against/07.mp3", mp3(title = "A Beautiful Indifference", artist = "Rise Against", dropcrateId = "whoa-id", audioSeed = 7, frames = 400))
+        scan()
+        val all = songs()
+        assertEquals(2, all.size)
+        val other = all.single { it.songId != whoa }
+        assertEquals("A Beautiful Indifference", other.title)
+    }
+
+    @Test
     fun `metadata key with similar duration matches re-encoded file`() {
         put("a.mp3", mp3(title = "Same", track = "3", audioSeed = 1, frames = 40))
         scan()
