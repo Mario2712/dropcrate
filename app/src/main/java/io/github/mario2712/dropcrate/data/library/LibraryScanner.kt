@@ -54,7 +54,9 @@ class LibraryScanner(
             }
             try {
                 _state.value = ScanState.Running(0, 0)
-                val files = LocalFileWalker.walk(root)
+                // Ein Durchlauf: MP3s für die Bibliothek, andere Audioformate für „Nicht verarbeitete Dateien“
+                val walk = LocalFileWalker.scan(root)
+                val files = walk.mp3
                 val result = indexer.indexSource(
                     source = FileSource.LOCAL,
                     discovered = files,
@@ -62,7 +64,7 @@ class LibraryScanner(
                     open = { FileByteSource(File(root, it.relativePath)) },
                     onProgress = { done, total -> _state.value = ScanState.Running(done, total) },
                 )
-                settings.setSkipped("LOCAL", SkippedList(LocalFileWalker.unsupported(root), result.failedPaths))
+                settings.setSkipped("LOCAL", SkippedList(walk.unsupported, result.failedPaths))
                 _state.value = ScanState.Finished(result, System.currentTimeMillis())
             } catch (e: Exception) {
                 _state.value = ScanState.Failed(e.message ?: e.javaClass.simpleName)
