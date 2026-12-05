@@ -107,7 +107,7 @@ fun StatsScreen(vm: LibraryViewModel, actions: LibraryActions) {
                 TopList(top, metric) { index, entry -> openTop(actions, category, top.orEmpty(), index, entry) }
             }
             StatsSection.HISTORY -> History(engine)
-            StatsSection.LIBRARY -> Library(engine, vm) { actions.navigate(LibDest.Duplicates) }
+            StatsSection.LIBRARY -> Library(engine, vm, onSkipped = { actions.navigate(LibDest.Skipped) }) { actions.navigate(LibDest.Duplicates) }
             StatsSection.TAGS -> Tags(engine) { actions.navigate(LibDest.TagIssueList(it)) }
         }
     }
@@ -293,8 +293,10 @@ private fun HBars(items: List<Pair<String, Int>>) {
 }
 
 @Composable
-private fun Library(engine: StatsEngine, vm: LibraryViewModel, onDuplicates: () -> Unit) {
+private fun Library(engine: StatsEngine, vm: LibraryViewModel, onSkipped: () -> Unit, onDuplicates: () -> Unit) {
     val duplicates by vm.duplicateSongs.collectAsStateWithLifecycle()
+    val skippedLocal by vm.skippedLocal.collectAsStateWithLifecycle()
+    val skippedDropbox by vm.skippedDropbox.collectAsStateWithLifecycle()
     val l = remember(engine) { engine.library() }
     fun gb(bytes: Long) = String.format(Locale.GERMANY, "%.1f GB", bytes / 1_073_741_824.0)
     LazyColumn(Modifier.fillMaxSize()) {
@@ -322,6 +324,24 @@ private fun Library(engine: StatsEngine, vm: LibraryViewModel, onDuplicates: () 
                 }
                 Text(songCountLabel(duplicates.size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (duplicates.isNotEmpty()) Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            }
+        }
+        item {
+            val count = skippedLocal.size + skippedDropbox.size
+            Row(
+                Modifier.fillMaxWidth().clickable(enabled = count > 0, onClick = onSkipped).padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Nicht verarbeitete Dateien", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        if (count == 0) "Keine – alle Audiodateien werden verarbeitet"
+                        else "Andere Formate (z. B. WMA) oder nicht lesbare MP3s",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(if (count == 1) "1 Datei" else "$count Dateien", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (count > 0) Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
         }
         if (l.genres.isNotEmpty()) {
@@ -423,6 +443,45 @@ fun DuplicatesDetail(vm: LibraryViewModel, actions: LibraryActions) {
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 0.5.dp)
+            }
+        }
+    }
+}
+
+/** Audiodateien, die beim letzten Scan bzw. Dropbox-Sync übersprungen wurden. */
+@Composable
+fun SkippedDetail(vm: LibraryViewModel, actions: LibraryActions) {
+    val local by vm.skippedLocal.collectAsStateWithLifecycle()
+    val dropbox by vm.skippedDropbox.collectAsStateWithLifecycle()
+    val sections = listOf(
+        "Handy – anderes Format" to local.unsupported,
+        "Handy – MP3 nicht lesbar" to local.unreadable,
+        "Dropbox – anderes Format" to dropbox.unsupported,
+        "Dropbox – MP3 nicht lesbar" to dropbox.unreadable,
+    ).filter { it.second.isNotEmpty() }
+    Column(Modifier.fillMaxSize()) {
+        DetailHeader("Nicht verarbeitete Dateien", subtitle = "${local.size + dropbox.size} Dateien", onBack = actions.back)
+        if (sections.isEmpty()) {
+            EmptyHint("Keine – alle Audiodateien werden verarbeitet.")
+            return
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            item {
+                Text(
+                    "Dropcrate verarbeitet nur MP3-Dateien. Andere Formate werden übersprungen; nicht lesbare MP3s sind meist " +
+                        "beschädigt oder unvollständig. Stand: letzter Scan bzw. Dropbox-Sync.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            sections.forEach { (title, paths) ->
+                item(key = title) { SectionTitle("$title (${paths.size})") }
+                items(paths.size, key = { "$title/${paths[it]}" }) { i ->
+                    Text(
+                        paths[i], style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
+                }
             }
         }
     }

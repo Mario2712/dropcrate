@@ -48,6 +48,8 @@ data class IndexResult(
     val failed: Int = 0,
     /** Die ersten Fehlermeldungen („Pfad: Grund“) für die Anzeige. */
     val errors: List<String> = emptyList(),
+    /** Alle Dateien, die nicht gelesen werden konnten. */
+    val failedPaths: List<String> = emptyList(),
 ) {
     val total: Int get() = added + updated + unchanged + failed
 }
@@ -85,6 +87,7 @@ class LibraryIndexer(
         var updated = 0
         var failed = 0
         val errors = mutableListOf<String>()
+        val failedPaths = mutableListOf<String>()
         fun analyze(file: DiscoveredFile): Mp3Analysis? = try {
             open(file).use { Mp3Analyzer.analyze(it) }
         } catch (e: Exception) {
@@ -132,6 +135,7 @@ class LibraryIndexer(
                 val ex = existing[file.relativePath]
                 if (analysis == null) {
                     failed++
+                    failedPaths += file.relativePath
                     if (ex != null) seen += ex.fileId // Datei existiert, ist nur gerade nicht lesbar
                 } else {
                     db.withTransaction {
@@ -196,7 +200,7 @@ class LibraryIndexer(
             toMissing.chunked(500).forEach { dao.setStatus(it, FileStatus.MISSING) }
             cleanupOrphans()
         }
-        return IndexResult(added, updated, unchangedIds.size, missing, moved, failed, errors.toList())
+        return IndexResult(added, updated, unchangedIds.size, missing, moved, failed, errors.toList(), failedPaths.sorted())
     }
 
     /** Teilt alle Songs nach geänderten Trennzeichen/Ausnahmen neu auf, ohne Dateien zu lesen. */

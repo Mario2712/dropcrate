@@ -70,6 +70,23 @@ class LibrarySettings(private val context: Context) {
     val albumInMediaControls: Flow<Boolean> = context.libraryDataStore.data.map { it[albumInMediaControlsKey] ?: false }
     suspend fun setAlbumInMediaControls(enabled: Boolean) { context.libraryDataStore.edit { it[albumInMediaControlsKey] = enabled } }
 
+    private fun skippedKey(source: String, kind: String) = stringPreferencesKey("skipped_${source}_$kind")
+
+    /** Übersprungene Dateien je Quelle („LOCAL“ / „DROPBOX“), beim letzten Scan bzw. Sync ermittelt. */
+    fun skipped(source: String): Flow<SkippedList> = context.libraryDataStore.data.map { p ->
+        SkippedList(
+            unsupported = p[skippedKey(source, "unsupported")]?.let(::decode).orEmpty(),
+            unreadable = p[skippedKey(source, "unreadable")]?.let(::decode).orEmpty(),
+        )
+    }
+
+    suspend fun setSkipped(source: String, list: SkippedList) {
+        context.libraryDataStore.edit {
+            it[skippedKey(source, "unsupported")] = list.unsupported.joinToString(SEP.toString())
+            it[skippedKey(source, "unreadable")] = list.unreadable.joinToString(SEP.toString())
+        }
+    }
+
     private val hideGuestOnlyKey = androidx.datastore.preferences.core.booleanPreferencesKey("hide_guest_only_artists")
     private val guestSplitDoneKey = androidx.datastore.preferences.core.booleanPreferencesKey("guest_split_v3")
 

@@ -16,4 +16,15 @@ object LocalFileWalker {
             .sortedBy { it.relativePath }
             .toList()
     }
+
+    /** Audiodateien in anderen Formaten (z. B. WMA, FLAC), die nicht verarbeitet werden. */
+    fun unsupported(root: File): List<String> {
+        if (!root.isDirectory) return emptyList()
+        return root.walkTopDown()
+            .onEnter { it == root || !it.name.startsWith(".") }
+            .filter { it.isFile && SkippedFiles.isUnsupportedAudio(it.name) }
+            .map { it.relativeTo(root).invariantSeparatorsPath }
+            .sorted()
+            .toList()
+    }
 }

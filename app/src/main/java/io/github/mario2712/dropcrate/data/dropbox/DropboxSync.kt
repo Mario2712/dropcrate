@@ -89,6 +89,7 @@ class DropboxSync(
             try {
                 _state.value = DropboxSyncState.Listing
                 val root = settings.currentDropboxRoot()
+                unsupportedDropbox.clear()
                 val files = listAudioFiles(client, root)
                 val result = indexer.indexSource(
                     source = FileSource.DROPBOX,
@@ -98,12 +99,19 @@ class DropboxSync(
                     onProgress = { done, total -> _state.value = DropboxSyncState.Indexing(done, total, stats.summary()) },
                     parallelism = PARALLELISM,
                 )
+                settings.setSkipped(
+                    "DROPBOX",
+                    io.github.mario2712.dropcrate.data.library.SkippedList(unsupportedDropbox.sorted(), result.failedPaths),
+                )
                 _state.value = DropboxSyncState.Finished(files.size, result, System.currentTimeMillis(), stats.summary())
             } catch (e: Exception) {
                 _state.value = DropboxSyncState.Failed(e.message ?: e.javaClass.simpleName)
             }
         }
     }
+
+    /** Beim Auflisten gefundene Audiodateien in anderen Formaten. */
+    private val unsupportedDropbox = mutableListOf<String>()
 
     private fun listAudioFiles(client: DbxClientV2, root: String): List<DiscoveredFile> {
         val normalized = DropboxPaths.normalizeRoot(root)
@@ -112,7 +120,12 @@ class DropboxSync(
         while (true) {
             for (entry in result.entries) {
                 val f = entry as? FileMetadata ?: continue
-                if (!DropboxPaths.isAudioFile(f.name)) continue
+                if (!DropboxPaths.isAudioFile(f.name)) {
+                    if (io.github.mario2712.dropcrate.data.library.SkippedFiles.isUnsupportedAudio(f.name)) {
+                        DropboxPaths.relativePath(normalized, f.pathLower ?: continue, f.pathDisplay ?: continue)?.let { unsupportedDropbox += it }
+                    }
+                    continue
+                }
                 val rel = DropboxPaths.relativePath(normalized, f.pathLower ?: continue, f.pathDisplay ?: continue) ?: continue
                 out += DiscoveredFile(
                     relativePath = rel,

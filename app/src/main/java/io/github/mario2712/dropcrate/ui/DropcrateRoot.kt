@@ -316,6 +316,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                     LibDest.Stats -> io.github.mario2712.dropcrate.ui.stats.StatsScreen(vm, actions)
                     LibDest.Compilations -> CompilationsDetail(vm, actions)
                     LibDest.Duplicates -> io.github.mario2712.dropcrate.ui.stats.DuplicatesDetail(vm, actions)
+                    LibDest.Skipped -> io.github.mario2712.dropcrate.ui.stats.SkippedDetail(vm, actions)
                     is LibDest.ArtistSingles -> io.github.mario2712.dropcrate.ui.library.ArtistSinglesDetail(vm, dest, actions)
                     is LibDest.TagIssueList -> io.github.mario2712.dropcrate.ui.stats.TagIssueDetail(vm, dest, actions)
                     LibDest.Root -> when (tab) {

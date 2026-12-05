@@ -373,6 +373,11 @@ class LibraryViewModel @Inject constructor(
     val duplicateFiles: StateFlow<Map<String, List<io.github.mario2712.dropcrate.data.db.SongFileRow>>> =
         browse.observeDuplicateFiles().map { rows -> rows.groupBy { it.songId } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), emptyMap())
 
+    val skippedLocal: StateFlow<io.github.mario2712.dropcrate.data.library.SkippedList> =
+        settings.skipped("LOCAL").stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), io.github.mario2712.dropcrate.data.library.SkippedList())
+    val skippedDropbox: StateFlow<io.github.mario2712.dropcrate.data.library.SkippedList> =
+        settings.skipped("DROPBOX").stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), io.github.mario2712.dropcrate.data.library.SkippedList())
+
     fun filesOfSong(songId: String): Flow<List<io.github.mario2712.dropcrate.data.db.SongFileEntity>> = db.indexDao().observeFilesOfSong(songId)
 
     /** Dateien eines Songs neu einlesen und neu zuordnen (z. B. wenn eine Datei falsch zugeordnet ist). */

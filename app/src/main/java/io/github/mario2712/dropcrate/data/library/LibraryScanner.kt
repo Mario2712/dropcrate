@@ -62,6 +62,7 @@ class LibraryScanner(
                     open = { FileByteSource(File(root, it.relativePath)) },
                     onProgress = { done, total -> _state.value = ScanState.Running(done, total) },
                 )
+                settings.setSkipped("LOCAL", SkippedList(LocalFileWalker.unsupported(root), result.failedPaths))
                 _state.value = ScanState.Finished(result, System.currentTimeMillis())
             } catch (e: Exception) {
                 _state.value = ScanState.Failed(e.message ?: e.javaClass.simpleName)
