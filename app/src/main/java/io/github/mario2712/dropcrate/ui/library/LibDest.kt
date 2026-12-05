@@ -15,6 +15,8 @@ sealed interface LibDest {
     data class Playlist(val playlistId: Long, val name: String) : LibDest
     data object Stats : LibDest
     data object Compilations : LibDest
+    /** Songs mit mehreren Dateien derselben Quelle (Dubletten bzw. Fehlzuordnungen). */
+    data object Duplicates : LibDest
     /** Alle Einzeltitel-Hüllen eines Künstlers, zusammengefasst (z. B. „Non-Album Tracks 2010 … 2023“). */
     data class ArtistSingles(val personId: Long, val name: String, val role: PersonRole) : LibDest
     data class TagIssueList(val kind: TagIssue) : LibDest

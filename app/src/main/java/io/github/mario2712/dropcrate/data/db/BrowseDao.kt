@@ -120,11 +120,31 @@ data class SongDetails(
 
 data class PersonRoleNameRow(val name: String, val role: PersonRole)
 
+/** Datei eines Songs (für die Liste mehrfach vorhandener Dateien). */
+data class SongFileRow(val songId: String, val source: FileSource, val relativePath: String)
+
 data class FileSourceRow(val songId: String, val source: FileSource)
 
 /** Lesende Abfragen für die Bibliotheks-Tabs. Es werden nur Songs mit vorhandener Datei gezeigt. */
 @Dao
 interface BrowseDao {
+
+    // ---------- Mehrfach vorhandene Dateien (mehrere Dateien derselben Quelle für einen Song) ----------
+
+    @Query(
+        """$SONG_SELECT WHERE s.songId IN (
+            SELECT songId FROM song_file WHERE status = 'OK' AND songId IS NOT NULL GROUP BY songId, source HAVING COUNT(*) > 1
+        ) ORDER BY s.title COLLATE NOCASE""",
+    )
+    fun observeDuplicateSongs(): Flow<List<SongRow>>
+
+    @Query(
+        """SELECT songId, source, relativePath FROM song_file WHERE status = 'OK' AND songId IN (
+            SELECT songId FROM song_file WHERE status = 'OK' AND songId IS NOT NULL GROUP BY songId, source HAVING COUNT(*) > 1
+        ) ORDER BY source, relativePath""",
+    )
+    fun observeDuplicateFiles(): Flow<List<SongFileRow>>
+
 
     /** Alle abspielbaren Songs (für „Alle Titel zufällig“). */
     @Query("SELECT s.songId FROM song s WHERE EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK') ORDER BY s.title COLLATE NOCASE")

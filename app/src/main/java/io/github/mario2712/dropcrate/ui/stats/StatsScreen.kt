@@ -107,7 +107,7 @@ fun StatsScreen(vm: LibraryViewModel, actions: LibraryActions) {
                 TopList(top, metric) { index, entry -> openTop(actions, category, top.orEmpty(), index, entry) }
             }
             StatsSection.HISTORY -> History(engine)
-            StatsSection.LIBRARY -> Library(engine)
+            StatsSection.LIBRARY -> Library(engine, vm) { actions.navigate(LibDest.Duplicates) }
             StatsSection.TAGS -> Tags(engine) { actions.navigate(LibDest.TagIssueList(it)) }
         }
     }
@@ -293,7 +293,8 @@ private fun HBars(items: List<Pair<String, Int>>) {
 }
 
 @Composable
-private fun Library(engine: StatsEngine) {
+private fun Library(engine: StatsEngine, vm: LibraryViewModel, onDuplicates: () -> Unit) {
+    val duplicates by vm.duplicateSongs.collectAsStateWithLifecycle()
     val l = remember(engine) { engine.library() }
     fun gb(bytes: Long) = String.format(Locale.GERMANY, "%.1f GB", bytes / 1_073_741_824.0)
     LazyColumn(Modifier.fillMaxSize()) {
@@ -304,6 +305,24 @@ private fun Library(engine: StatsEngine) {
         item {
             val pct = if (l.songs > 0) l.neverPlayed * 100 / l.songs else 0
             TileRow("Nie gespielt" to "${l.neverPlayed} ($pct %)")
+        }
+        item {
+            // Songs mit mehreren Dateien derselben Quelle (erklärt Abweichungen zwischen Titel- und Dateianzahl)
+            Row(
+                Modifier.fillMaxWidth().clickable(enabled = duplicates.isNotEmpty(), onClick = onDuplicates).padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Mehrfach vorhandene Dateien", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        if (duplicates.isEmpty()) "Keine – jede Datei gehört zu einem eigenen Song"
+                        else "Songs mit mehreren Dateien am Handy bzw. in der Dropbox",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(songCountLabel(duplicates.size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (duplicates.isNotEmpty()) Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            }
         }
         if (l.genres.isNotEmpty()) {
             item { SectionTitle("Häufigste Genres") }
@@ -364,3 +383,47 @@ fun TagIssueDetail(vm: LibraryViewModel, dest: LibDest.TagIssueList, actions: Li
     }
 }
 
+
+/** Songs mit mehreren Dateien derselben Quelle: zeigt alle Dateien und erlaubt das Neu-Zuordnen. */
+@Composable
+fun DuplicatesDetail(vm: LibraryViewModel, actions: LibraryActions) {
+    val songs by vm.duplicateSongs.collectAsStateWithLifecycle()
+    val files by vm.duplicateFiles.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxSize()) {
+        DetailHeader("Mehrfach vorhandene Dateien", subtitle = songCountLabel(songs.size), onBack = actions.back)
+        if (songs.isEmpty()) {
+            EmptyHint("Keine mehrfach vorhandenen Dateien.")
+            return
+        }
+        Text(
+            "Diese Songs haben mehrere Dateien am Handy bzw. in der Dropbox – entweder echte Dubletten (gleiche Aufnahme in " +
+                "mehreren Ordnern) oder eine falsche Zuordnung. „Neu einlesen“ ordnet die Dateien neu zu.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(songs.size, key = { songs[it].songId }) { i ->
+                val s = songs[i]
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Text(
+                        io.github.mario2712.dropcrate.data.library.FolderTree.displayTitle(s.title, s.relativePath) ?: "",
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    s.artistDisplay?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    files[s.songId].orEmpty().forEach { f ->
+                        Text(
+                            (if (f.source == io.github.mario2712.dropcrate.data.db.FileSource.LOCAL) "Handy: " else "Dropbox: ") + f.relativePath,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    Row {
+                        androidx.compose.material3.TextButton(onClick = { vm.reidentifySong(s.songId) }) { Text("Neu einlesen") }
+                        androidx.compose.material3.TextButton(onClick = actions.songSheet(s.songId)) { Text("Song-Menü") }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 0.5.dp)
+            }
+        }
+    }
+}
