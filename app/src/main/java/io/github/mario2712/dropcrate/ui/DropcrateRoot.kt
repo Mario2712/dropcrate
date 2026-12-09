@@ -139,6 +139,22 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
     androidx.compose.runtime.LaunchedEffect(selection.active) { if (selection.active) groupSelection.clear() }
     androidx.compose.runtime.LaunchedEffect(groupSelection.active) { if (groupSelection.active) selection.clear() }
 
+    /** „Als nächstes“ / „Anhängen“ mit Rückmeldung (bereits vorhandene Songs kommen nicht doppelt hinzu). */
+    fun enqueue(ids: List<String>, next: Boolean, label: String) {
+        playerVm.addSongs(ids, next, label) { r ->
+            val msg = when {
+                r.moved -> "Wird als nächstes gespielt"
+                r.added == 0 -> if (r.skipped == 1) "Bereits in der Warteschlange" else "Alle ${r.skipped} Titel sind bereits in der Warteschlange"
+                else -> {
+                    val n = if (r.added == 1) "1 Titel" else "${r.added} Titel"
+                    (if (next) "$n werden als nächstes gespielt" else "$n zur Warteschlange hinzugefügt") +
+                        if (r.skipped > 0) " (${r.skipped} bereits enthalten)" else ""
+                }
+            }
+            scope.launch { snackbar.showSnackbar(msg) }
+        }
+    }
+
     /** Alle vorhandenen Songs zufällig (gleiche Warteschlange wie die Liste „Alle Titel“). */
     fun shuffleAll() {
         scope.launch {
@@ -169,8 +185,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
         },
         onShuffleAll = { shuffleAll() },
         onAddToQueue = { ids, next, label ->
-            playerVm.addSongs(ids, next, label)
-            scope.launch { snackbar.showSnackbar(if (next) "Wird als nächstes gespielt" else "Zur Warteschlange hinzugefügt") }
+            enqueue(ids, next, label)
         },
         onAddToPlaylist = { ids -> addToPlaylist = ids },
         onToggleFavorite = { id -> playerVm.toggleFavorite(id) },
@@ -221,12 +236,10 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                     songIds = ids,
                     onEditTags = { tagVm.open(ids); selection.clear() },
                     onPlayNext = {
-                        playerVm.addSongs(ids, true, label()); selection.clear()
-                        scope.launch { snackbar.showSnackbar("${label()} werden als nächstes gespielt") }
+                        enqueue(ids, true, label()); selection.clear()
                     },
                     onAddToQueue = {
-                        playerVm.addSongs(ids, false, label()); selection.clear()
-                        scope.launch { snackbar.showSnackbar("${label()} zur Warteschlange hinzugefügt") }
+                        enqueue(ids, false, label()); selection.clear()
                     },
                     onAddToPlaylist = { addToPlaylist = ids; selection.clear() },
                     onFavorite = { fav ->
@@ -250,8 +263,8 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                 io.github.mario2712.dropcrate.ui.library.GroupActionBar(
                     onPlay = { withSongs { ids -> tabActions.getValue(currentTab).onPlayAll(source, ids, false) } },
                     onShuffle = { withSongs { ids -> tabActions.getValue(currentTab).onPlayAll(source, ids, true) } },
-                    onPlayNext = { withSongs { ids -> playerVm.addSongs(ids, true, label); scope.launch { snackbar.showSnackbar("${ids.size} Titel werden als nächstes gespielt") } } },
-                    onAddToQueue = { withSongs { ids -> playerVm.addSongs(ids, false, label); scope.launch { snackbar.showSnackbar("${ids.size} Titel zur Warteschlange hinzugefügt") } } },
+                    onPlayNext = { withSongs { ids -> enqueue(ids, true, label) } },
+                    onAddToQueue = { withSongs { ids -> enqueue(ids, false, label) } },
                     onAddToPlaylist = { withSongs { ids -> addToPlaylist = ids } },
                     onEditTags = { withSongs { ids -> tagVm.open(ids) } },
                 )
@@ -361,8 +374,8 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
             songId = id,
             extras = extras,
             actions = SongSheetActions(
-                playNext = { sid, label -> playerVm.addSongs(listOf(sid), true, label); scope.launch { snackbar.showSnackbar("Wird als nächstes gespielt") } },
-                addToQueue = { sid, label -> playerVm.addSongs(listOf(sid), false, label); scope.launch { snackbar.showSnackbar("Zur Warteschlange hinzugefügt") } },
+                playNext = { sid, label -> enqueue(listOf(sid), true, label) },
+                addToQueue = { sid, label -> enqueue(listOf(sid), false, label) },
                 addToPlaylist = { sid -> addToPlaylist = listOf(sid) },
                 showLyrics = { sid, title -> lyricsFor = sid to title },
                 toggleFavorite = { sid -> playerVm.toggleFavorite(sid) },

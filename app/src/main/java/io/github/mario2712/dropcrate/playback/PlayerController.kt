@@ -260,21 +260,44 @@ class PlayerController(
      * „Als nächstes abspielen“ ([next] = true) bzw. „Zur Warteschlange hinzufügen“ (QUE-04).
      * Läuft nichts, wird daraus eine neue Warteschlange.
      */
-    fun addSongs(songIds: List<String>, next: Boolean, label: String) {
+    /**
+     * „Als nächstes“ / „Anhängen“. Songs, die schon in der Warteschlange sind, kommen nicht doppelt hinzu;
+     * ein einzelner bereits vorhandener Song wird bei „Als nächstes“ stattdessen hinter den aktuellen verschoben.
+     */
+    fun addSongs(songIds: List<String>, next: Boolean, label: String, onDone: (QueueAddResult) -> Unit = {}) {
         if (songIds.isEmpty()) return
         scope.launch {
             val c = awaitController() ?: return@launch
             val current = currentIds(c)
             if (current.isEmpty()) {
-                play(QueueSource(QueueSourceType.CUSTOM, null, label), songIds, 0)
+                play(QueueSource(QueueSourceType.CUSTOM, null, label), songIds.distinct(), 0)
+                onDone(QueueAddResult(added = songIds.distinct().size))
+                return@launch
+            }
+            val plan = QueueAddPlan.plan(current.map { it.songId }, songIds)
+            if (plan.toAdd.isEmpty()) {
+                // Einzelner, schon vorhandener Song: bei „Als nächstes“ nach vorne holen
+                if (next && songIds.distinct().size == 1) {
+                    val from = (0 until c.mediaItemCount).firstOrNull { i ->
+                        i != c.currentMediaItemIndex && QueueItemId.decode(c.getMediaItemAt(i).mediaId)?.songId == songIds.first()
+                    }
+                    if (from != null) {
+                        val to = if (from > c.currentMediaItemIndex) c.currentMediaItemIndex + 1 else c.currentMediaItemIndex
+                        c.moveMediaItem(from, to)
+                        onDone(QueueAddResult(moved = true))
+                        return@launch
+                    }
+                }
+                onDone(QueueAddResult(skipped = plan.skipped))
                 return@launch
             }
             val queueId = current.first().queueId
-            val positions = QueueOrder.nextOriginalPositions(current, songIds.size)
-            val newItems = items.build(songIds.zip(positions) { id, pos -> QueueItemId(queueId, id, pos) })
+            val positions = QueueOrder.nextOriginalPositions(current, plan.toAdd.size)
+            val newItems = items.build(plan.toAdd.zip(positions) { id, pos -> QueueItemId(queueId, id, pos) })
             if (newItems.isEmpty()) return@launch
             val index = if (next) c.currentMediaItemIndex + 1 else c.mediaItemCount
             c.addMediaItems(index.coerceIn(0, c.mediaItemCount), newItems)
+            onDone(QueueAddResult(added = newItems.size, skipped = plan.skipped))
         }
     }
 
@@ -427,5 +450,20 @@ class PlayerController(
                 }
             }
         }
+    }
+}
+
+/** Ergebnis von „Als nächstes“ / „Anhängen“. */
+data class QueueAddResult(val added: Int = 0, val skipped: Int = 0, val moved: Boolean = false)
+
+/** Welche Songs neu in die Warteschlange kommen (reine Logik, testbar). */
+object QueueAddPlan {
+    data class Plan(val toAdd: List<String>, val skipped: Int)
+
+    fun plan(currentSongIds: List<String>, newSongIds: List<String>): Plan {
+        val have = currentSongIds.toHashSet()
+        val distinct = newSongIds.distinct()
+        val toAdd = distinct.filter { it !in have }
+        return Plan(toAdd, distinct.size - toAdd.size)
     }
 }

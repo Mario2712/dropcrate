@@ -83,7 +83,8 @@ class PlayerViewModel @Inject constructor(
     fun removeItem(index: Int): MediaItem? = player.removeItem(index)
     fun reinsertItem(index: Int, item: MediaItem) = player.reinsertItem(index, item)
     fun moveItem(from: Int, to: Int) = player.moveItem(from, to)
-    fun addSongs(songIds: List<String>, next: Boolean, label: String) = player.addSongs(songIds, next, label)
+    fun addSongs(songIds: List<String>, next: Boolean, label: String, onDone: (io.github.mario2712.dropcrate.playback.QueueAddResult) -> Unit = {}) =
+        player.addSongs(songIds, next, label, onDone)
     fun renameQueue(queueId: Long, name: String) = player.renameQueue(queueId, name)
     fun deleteQueue(queueId: Long) = player.deleteQueue(queueId)
     fun deleteOtherQueues() = player.deleteOtherQueues()
