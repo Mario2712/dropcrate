@@ -96,7 +96,10 @@ fun StatsScreen(vm: LibraryViewModel, actions: LibraryActions) {
             return
         }
         when (section) {
-            StatsSection.OVERVIEW -> Overview(engine)
+            StatsSection.OVERVIEW -> {
+                WrappedEntry { actions.navigate(LibDest.Wrapped) }
+                Overview(engine)
+            }
             StatsSection.TOP -> {
                 Chips(StatPeriod.entries, period, { it.label }) { period = it }
                 Chips(StatCategory.entries, category, { it.label }) { category = it }

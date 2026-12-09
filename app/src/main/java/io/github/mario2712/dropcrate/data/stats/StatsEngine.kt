@@ -23,6 +23,7 @@ data class SongInfo(
     val hasLyrics: Boolean,
     val available: Boolean,
     val playCount: Int,
+    val coverKey: String? = null,
 )
 
 /** Zuordnung Song → Interpreten/Genres/… mit ID (für die Navigation) und Name. */

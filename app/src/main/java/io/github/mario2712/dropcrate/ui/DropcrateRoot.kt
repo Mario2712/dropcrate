@@ -363,6 +363,7 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                     is LibDest.Smart -> SmartListDetail(vm, dest, actions)
                     is LibDest.Playlist -> PlaylistDetail(vm, dest, actions)
                     LibDest.Stats -> io.github.mario2712.dropcrate.ui.stats.StatsScreen(vm, actions)
+                    LibDest.Wrapped -> io.github.mario2712.dropcrate.ui.stats.WrappedScreen(vm, actions)
                     LibDest.Compilations -> CompilationsDetail(vm, actions)
                     LibDest.Duplicates -> io.github.mario2712.dropcrate.ui.stats.DuplicatesDetail(vm, actions)
                     LibDest.Skipped -> io.github.mario2712.dropcrate.ui.stats.SkippedDetail(vm, actions)

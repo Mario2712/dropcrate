@@ -17,7 +17,7 @@ class StatsRepository(private val db: DropcrateDatabase) {
             plays = dao.events().map { Play(it.songId, it.startedAt, it.listenedMs, it.counted, it.skipped) },
             songs = dao.songs().associate {
                 it.songId to SongInfo(it.songId, io.github.mario2712.dropcrate.data.library.FolderTree.displayTitle(it.title, it.relativePath), it.artistDisplay, it.albumId, it.albumTitle, it.durationMs, it.year,
-                    it.coverKey != null, it.hasLyrics, it.available, it.playCount)
+                    it.coverKey != null, it.hasLyrics, it.available, it.playCount, it.coverKey)
             },
             artists = group(dao.persons(PersonRole.ARTIST)),
             composers = group(dao.persons(PersonRole.COMPOSER)),
