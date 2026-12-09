@@ -32,9 +32,21 @@ IDs mit Präfix **IDEA-** (bei Übernahme in die [Spezifikation](SPEC.md) bekomm
 | IDEA-21 | **Import-„Waisen“**: Einträge aus einer Sicherung, deren Song (noch) fehlt, aufheben und später automatisch zuordnen. | Spezifikation BAK-04; v1.0 meldet sie nur im Bericht. |
 | IDEA-22 | **Periodischer Dropbox-Sync** im Hintergrund (z. B. alle 6 h, nur WLAN). | Für v1.0 bewusst verworfen (Sync beim Start reicht); bei Bedarf wieder aufnehmen. |
 
+## Streaming bei langsamem oder wackeligem Netz
+
+Aktueller Stand (v1.5): Wiedergabe startet nach ca. 2,5 s Puffer, gepuffert werden bis ca. 50 s (Media3-Standard), HTTP-Zeitlimit ca. 8 s.
+Schlägt das Laden nach den automatischen Wiederholungen fehl, springt die App zum nächsten abspielbaren Titel. Vorausladen (nächste 2 Titel) und Cache helfen bereits.
+Umsetzen, sobald es einen konkreten Anlassfall gibt.
+
+| ID | Idee | Notiz |
+|---|---|---|
+| IDEA-23 | **WLAN beim Streamen wachhalten**: `WAKE_MODE_NETWORK` statt `WAKE_MODE_LOCAL`, damit Android das WLAN bei ausgeschaltetem Bildschirm nicht drosselt. | Einzeiler in `PlaybackService`. |
+| IDEA-24 | **Größerer Puffer für Dropbox-Titel**: bis ca. 3 Minuten statt 50 s, um längere Funklöcher zu überbrücken. | Eigene `DefaultLoadControl`; bei MP3 nur wenige MB. |
+| IDEA-25 | **Längere Zeitlimits und mehr Wiederholungen** beim Laden (ca. 20 s statt 8 s). | `DefaultHttpDataSource`-Timeouts, `LoadErrorHandlingPolicy`. |
+| IDEA-26 | **Warten statt überspringen**: Bei Netzfehlern pausieren, „Warte auf Verbindung …“ anzeigen und automatisch weiterspielen, sobald das Netz zurück ist. Überspringen nur, wenn der Titel wirklich nicht abspielbar ist (Netz laut Regeln verboten, offline, Datei fehlt). | Änderung in `onPlayerError`; Fehlerart unterscheiden. |
+
 ## Statistiken
 
 | ID | Idee | Notiz |
 |---|---|---|
-| IDEA-30 | **Jahresrückblick „Mein Musikjahr“**: Top-Titel/-Interpreten, Hörzeit, neu entdeckt, Lieblingsmonat. | Spezifikation STA-07 (COULD). |
 | IDEA-31 | **Statistiken in die Sicherung** auch als lesbaren CSV-Export. | |
