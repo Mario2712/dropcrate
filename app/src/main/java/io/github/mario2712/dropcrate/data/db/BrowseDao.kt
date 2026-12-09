@@ -123,11 +123,41 @@ data class PersonRoleNameRow(val name: String, val role: PersonRole)
 /** Datei eines Songs (für die Liste mehrfach vorhandener Dateien). */
 data class SongFileRow(val songId: String, val source: FileSource, val relativePath: String)
 
+data class SongPlayCountRow(val songId: String, val playCount: Int)
+
+/** Verwandte Person („Mit anderen“): gemeinsame Titel und ein Cover als Bild. */
+data class CollaboratorRow(val id: Long, val name: String, val songCount: Int, val coverKey: String?)
+
 data class FileSourceRow(val songId: String, val source: FileSource)
 
 /** Lesende Abfragen für die Bibliotheks-Tabs. Es werden nur Songs mit vorhandener Datei gezeigt. */
 @Dao
 interface BrowseDao {
+
+    // ---------- Interpretenseite ----------
+
+    @Query(
+        """SELECT u.songId AS songId, u.playCount AS playCount FROM user_song_state u
+           WHERE u.playCount > 0 AND u.songId IN (SELECT songId FROM song_person WHERE personId = :personId AND role = :role)""",
+    )
+    fun observePlayCountsOfPerson(personId: Long, role: PersonRole): Flow<List<SongPlayCountRow>>
+
+    /** Personen, die mit [personId] gemeinsame Titel haben (Features, Bands, gemeinsame Alben). */
+    @Query(
+        """SELECT p.personId AS id, p.name AS name, COUNT(DISTINCT sp2.songId) AS songCount,
+                  (SELECT s.coverKey FROM song s JOIN song_person x ON x.songId = s.songId
+                    WHERE x.personId = p.personId AND s.coverKey IS NOT NULL LIMIT 1) AS coverKey
+           FROM song_person sp1
+           JOIN song_person sp2 ON sp2.songId = sp1.songId AND sp2.personId != sp1.personId
+           JOIN person p ON p.personId = sp2.personId
+           WHERE sp1.personId = :personId AND sp1.role IN (:roles) AND sp2.role IN (:roles)
+             AND EXISTS (SELECT 1 FROM song_file f WHERE f.songId = sp1.songId AND f.status = 'OK')
+           GROUP BY p.personId
+           ORDER BY songCount DESC, p.name COLLATE NOCASE
+           LIMIT 15""",
+    )
+    fun observeCollaborators(personId: Long, roles: List<String>): Flow<List<CollaboratorRow>>
+
 
     // ---------- Mehrfach vorhandene Dateien (mehrere Dateien derselben Quelle für einen Song) ----------
 

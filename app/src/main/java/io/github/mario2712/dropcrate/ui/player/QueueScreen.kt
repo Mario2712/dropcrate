@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,6 +55,8 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 fun QueueScreen(
     vm: PlayerViewModel,
     onSaveAsPlaylist: (name: String, songIds: List<String>) -> Unit,
+    /** Song-Menü öffnen; [remove] ist gesetzt, wenn der Eintrag entfernt werden darf (nicht der laufende Titel). */
+    onMore: (songId: String, remove: (() -> Unit)?) -> Unit = { _, _ -> },
     showUndo: (message: String, undo: () -> Unit) -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -129,6 +132,16 @@ fun QueueScreen(
                                 current = current,
                                 dragging = isDragging,
                                 onClick = { vm.skipTo(index) },
+                                onMore = {
+                                    onMore(
+                                        item.songId,
+                                        if (current) null else ({
+                                            val at = latestIndex
+                                            val removed = vm.removeItem(at)
+                                            if (removed != null) showUndo("„${item.title}“ entfernt") { vm.reinsertItem(at, removed) }
+                                        }),
+                                    )
+                                },
                                 handle = {
                                     IconButton(onClick = {}, modifier = Modifier.draggableHandle()) {
                                         Icon(Icons.Filled.DragHandle, contentDescription = "Verschieben")
@@ -152,6 +165,7 @@ private fun QueueRow(
     current: Boolean,
     dragging: Boolean,
     onClick: () -> Unit,
+    onMore: () -> Unit,
     handle: @Composable () -> Unit,
 ) {
     Row(
@@ -180,6 +194,9 @@ private fun QueueRow(
             }
         }
         Text(formatDuration(item.durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        IconButton(onClick = onMore) {
+            Icon(Icons.Filled.MoreVert, contentDescription = "Song-Menü", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         handle()
     }
 }

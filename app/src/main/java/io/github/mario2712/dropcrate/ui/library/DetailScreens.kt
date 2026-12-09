@@ -88,42 +88,6 @@ fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActio
 }
 
 @Composable
-fun PersonDetail(vm: LibraryViewModel, dest: LibDest.Person, actions: LibraryActions) {
-    val albums by remember(dest) { vm.albumsOfPerson(dest.personId, dest.role) }.collectAsStateWithLifecycle(emptyList())
-    val songs by remember(dest) { vm.songsOfPerson(dest.personId, dest.role) }.collectAsStateWithLifecycle(emptyList())
-    val roleLabel = when (dest.role) {
-        PersonRole.ARTIST -> "Interpret"
-        PersonRole.ALBUM_ARTIST -> "Album-Künstler"
-        PersonRole.COMPOSER -> "Komponist"
-        PersonRole.LYRICIST -> "Songtexter"
-    }
-    val type = when (dest.role) {
-        PersonRole.ARTIST, PersonRole.LYRICIST -> QueueSourceType.ARTIST
-        PersonRole.ALBUM_ARTIST -> QueueSourceType.ALBUM_ARTIST
-        PersonRole.COMPOSER -> QueueSourceType.COMPOSER
-    }
-    val source = QueueSource(type, dest.personId.toString(), dest.name)
-    val comp by vm.compilations.collectAsStateWithLifecycle()
-    // Eigene Alben getrennt von Beiträgen auf Kompilationen und Gastauftritten (nicht bei Album-Künstlern)
-    val singles by vm.singleTracks.collectAsStateWithLifecycle()
-    val groups = remember(albums, comp, singles, dest) { groupPersonAlbums(albums, dest, comp, singles) }
-    AlbumsAndSongs(
-        vm, dest.name, "$roleLabel · ${songSummary(songs.size, songs.sumOf { it.durationMs })}", chronological(groups.own), songs, source, actions,
-        compilationAlbums = chronological(groups.compilations), guestAlbums = chronological(groups.guest),
-        singlesTile = groups.singles.takeIf { it.isNotEmpty() }?.let { s ->
-            SinglesTile(
-                label = singles.label,
-                years = io.github.mario2712.dropcrate.data.library.SingleTracks.yearRange(
-                    s.mapNotNull { io.github.mario2712.dropcrate.data.library.SingleTracks.yearOf(it.title, it.year) },
-                ),
-                songCount = s.sumOf { it.songCount },
-                onClick = { actions.navigate(LibDest.ArtistSingles(dest.personId, dest.name, dest.role)) },
-            )
-        },
-    )
-}
-
-@Composable
 fun GenreDetail(vm: LibraryViewModel, dest: LibDest.Genre, actions: LibraryActions) {
     val songs by remember(dest.genreId) { vm.songsOfGenre(dest.genreId) }.collectAsStateWithLifecycle(emptyList())
     Column(Modifier.fillMaxSize()) {
@@ -199,7 +163,7 @@ fun SongList(vm: LibraryViewModel, songs: List<SongRow>, source: QueueSource, ac
 }
 
 @Composable
-private fun SongRowItem(vm: LibraryViewModel, song: SongRow, onLongClick: () -> Unit, onClick: () -> Unit) {
+fun SongRowItem(vm: LibraryViewModel, song: SongRow, onLongClick: () -> Unit, onClick: () -> Unit) {
     SongItem(
         title = song.title,
         relativePath = song.relativePath,
@@ -216,7 +180,7 @@ private fun SongRowItem(vm: LibraryViewModel, song: SongRow, onLongClick: () -> 
 }
 
 @Composable
-private fun AlbumStrip(vm: LibraryViewModel, albums: List<AlbumRow>, actions: LibraryActions, trailing: SinglesTile? = null) {
+fun AlbumStrip(vm: LibraryViewModel, albums: List<AlbumRow>, actions: LibraryActions, trailing: SinglesTile? = null) {
     val singles by vm.singleTracks.collectAsStateWithLifecycle()
     LazyRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         items(albums, key = { it.albumId }) { album ->

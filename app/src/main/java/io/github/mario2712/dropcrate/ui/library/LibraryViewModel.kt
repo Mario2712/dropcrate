@@ -378,6 +378,15 @@ class LibraryViewModel @Inject constructor(
     val skippedDropbox: StateFlow<io.github.mario2712.dropcrate.data.library.SkippedList> =
         settings.skipped("DROPBOX").stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), io.github.mario2712.dropcrate.data.library.SkippedList())
 
+    fun playCountsOfPerson(personId: Long, role: PersonRole): Flow<Map<String, Int>> =
+        browse.observePlayCountsOfPerson(personId, role).map { rows -> rows.associate { it.songId to it.playCount } }
+
+    fun collaborators(personId: Long, role: PersonRole): Flow<List<io.github.mario2712.dropcrate.data.db.CollaboratorRow>> =
+        browse.observeCollaborators(
+            personId,
+            if (role == PersonRole.COMPOSER || role == PersonRole.LYRICIST) listOf("COMPOSER", "LYRICIST") else listOf("ARTIST", "ALBUM_ARTIST"),
+        )
+
     fun filesOfSong(songId: String): Flow<List<io.github.mario2712.dropcrate.data.db.SongFileEntity>> = db.indexDao().observeFilesOfSong(songId)
 
     /** Dateien eines Songs neu einlesen und neu zuordnen (z. B. wenn eine Datei falsch zugeordnet ist). */

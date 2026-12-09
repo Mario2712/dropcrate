@@ -36,6 +36,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -123,6 +124,41 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
         if (granted && (!hasPermission || state is ScanState.Idle || state is ScanState.PermissionMissing)) vm.scan()
         hasPermission = granted
         onPauseOrDispose { focusManager.clearFocus(force = true) }
+    }
+
+    // Zurück auf Tab-Ebene: zum zuletzt benutzten Tab; ohne Verlauf „Zum Beenden nochmal zurück“.
+    // (Vor den anderen Zurück-Handlern registriert, damit Auswahl, Unterseiten und Dialoge Vorrang haben.)
+    val tabHistory = remember { androidx.compose.runtime.mutableStateListOf<Int>() }
+    var lastPage by remember { androidx.compose.runtime.mutableIntStateOf(pagerState.currentPage) }
+    var backNavigation by remember { mutableStateOf(false) }
+    var lastBackPress by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    androidx.compose.runtime.LaunchedEffect(pagerState.currentPage) {
+        val page = pagerState.currentPage
+        if (page != lastPage) {
+            if (!backNavigation) {
+                tabHistory.remove(lastPage)
+                tabHistory.add(lastPage)
+                while (tabHistory.size > 20) tabHistory.removeAt(0)
+            }
+            backNavigation = false
+            lastPage = page
+        }
+    }
+    val backContext = androidx.compose.ui.platform.LocalContext.current
+    BackHandler {
+        val previous = tabHistory.removeLastOrNull()?.takeIf { it != pagerState.currentPage }
+        if (previous != null) {
+            backNavigation = true
+            scope.launch { pagerState.scrollToPage(previous) }
+        } else {
+            val now = System.currentTimeMillis()
+            if (now - lastBackPress < 2_000) {
+                (backContext as? android.app.Activity)?.finish()
+            } else {
+                lastBackPress = now
+                android.widget.Toast.makeText(backContext, "Zum Beenden nochmal zurück", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     BackHandler(enabled = stackOf(currentTab).size > 1) {
@@ -342,7 +378,15 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                         MainTab.NowPlaying -> NowPlayingScreen(playerVm, onAddToPlaylist = { addToPlaylist = listOf(it) }, onMore = { songSheet = it to emptyList() }, onShuffleAll = { shuffleAll() }) {
                             scope.launch { pagerState.switchTo(MainTab.Queues.ordinal) }
                         }
-                        MainTab.Queues -> QueueScreen(playerVm, onSaveAsPlaylist = { name, ids -> saveQueue = name to ids }) { message, undo ->
+                        MainTab.Queues -> QueueScreen(
+                            playerVm,
+                            onSaveAsPlaylist = { name, ids -> saveQueue = name to ids },
+                            onMore = { sid, remove ->
+                                songSheet = sid to listOfNotNull(
+                                    remove?.let { r -> SheetAction("Aus Warteschlange entfernen", androidx.compose.material.icons.Icons.Filled.RemoveCircleOutline, r) },
+                                )
+                            },
+                        ) { message, undo ->
                             scope.launch {
                                 val result = snackbar.showSnackbar(message, actionLabel = "Rückgängig", duration = SnackbarDuration.Short)
                                 if (result == SnackbarResult.ActionPerformed) undo()
