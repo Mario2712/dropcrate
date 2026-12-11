@@ -119,13 +119,7 @@ class PlaybackService : MediaSessionService() {
                 currentSongId.value = player.currentMediaItem?.mediaId?.let(QueueItemId::decode)?.songId
             }
         })
-        scope.launch {
-            @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-            currentSongId
-                .flatMapLatest { id -> if (id == null) flowOf(false) else userState.observe(id).map { it?.favorite == true } }
-                .distinctUntilChanged()
-                .collect { fav -> session?.setMediaButtonPreferences(listOf(favoriteButton(fav), stopButton)) }
-        }
+        scope.launch { favoriteState().collect { fav -> session?.setMediaButtonPreferences(listOf(favoriteButton(fav), stopButton)) } }
 
         scope.launch { restoreIfEmpty() }
         // Netzwechsel (z. B. ins Roaming): laufenden Stream sofort beenden und zum nächsten abspielbaren Titel (SRC-04).
@@ -199,6 +193,11 @@ class PlaybackService : MediaSessionService() {
             .setDisplayName(if (favorite) "Aus Favoriten entfernen" else "Zu Favoriten hinzufügen")
             .setSessionCommand(favoriteCommand)
             .build()
+
+    @kotlin.OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private fun favoriteState() = currentSongId
+        .flatMapLatest { id -> if (id == null) flowOf(false) else userState.observe(id).map { it?.favorite == true } }
+        .distinctUntilChanged()
 
     private fun toggleCurrentFavorite() {
         val songId = currentSongId.value ?: return
