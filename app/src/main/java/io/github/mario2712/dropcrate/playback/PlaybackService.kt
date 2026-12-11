@@ -26,7 +26,11 @@ import io.github.mario2712.dropcrate.data.library.LibrarySettings
 import io.github.mario2712.dropcrate.data.dropbox.DropboxUris
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import io.github.mario2712.dropcrate.data.dropbox.CacheStateUpdater
 import io.github.mario2712.dropcrate.data.network.NetworkMonitor
@@ -109,6 +113,20 @@ class PlaybackService : MediaSessionService() {
             .setSessionActivity(openApp)
             .build()
 
+        // Herz in der Mediensteuerung: folgt dem Favoriten-Status des aktuellen Titels.
+        player.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                currentSongId.value = player.currentMediaItem?.mediaId?.let(QueueItemId::decode)?.songId
+            }
+        })
+        scope.launch {
+            @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+            currentSongId
+                .flatMapLatest { id -> if (id == null) flowOf(false) else userState.observe(id).map { it?.favorite == true } }
+                .distinctUntilChanged()
+                .collect { fav -> session?.setMediaButtonPreferences(listOf(favoriteButton(fav), stopButton)) }
+        }
+
         scope.launch { restoreIfEmpty() }
         // Netzwechsel (z. B. ins Roaming): laufenden Stream sofort beenden und zum nächsten abspielbaren Titel (SRC-04).
         scope.launch {
@@ -168,6 +186,27 @@ class PlaybackService : MediaSessionService() {
             .setDisplayName("Wiedergabe beenden")
             .setSessionCommand(stopCommand)
             .build()
+    }
+
+    /** Herz in der Mediensteuerung: Favorit des aktuellen Titels umschalten. */
+    private val favoriteCommand = androidx.media3.session.SessionCommand(ACTION_FAVORITE, android.os.Bundle.EMPTY)
+    private val currentSongId = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    private fun favoriteButton(favorite: Boolean) =
+        androidx.media3.session.CommandButton.Builder(
+            if (favorite) androidx.media3.session.CommandButton.ICON_HEART_FILLED else androidx.media3.session.CommandButton.ICON_HEART_UNFILLED,
+        )
+            .setDisplayName(if (favorite) "Aus Favoriten entfernen" else "Zu Favoriten hinzufügen")
+            .setSessionCommand(favoriteCommand)
+            .build()
+
+    private fun toggleCurrentFavorite() {
+        val songId = currentSongId.value ?: return
+        scope.launch(Dispatchers.IO) {
+            val old = userState.get(songId) ?: io.github.mario2712.dropcrate.data.db.UserSongStateEntity(songId)
+            val fav = !old.favorite
+            userState.upsert(old.copy(favorite = fav, favoritedAt = if (fav) System.currentTimeMillis() else null))
+        }
     }
 
     private fun stopPlayback() {
@@ -324,7 +363,7 @@ class PlaybackService : MediaSessionService() {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
             MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(
-                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(stopCommand).build(),
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(stopCommand).add(favoriteCommand).build(),
                 )
                 .build()
 
@@ -334,7 +373,10 @@ class PlaybackService : MediaSessionService() {
             customCommand: androidx.media3.session.SessionCommand,
             args: android.os.Bundle,
         ): ListenableFuture<androidx.media3.session.SessionResult> {
-            if (customCommand.customAction == ACTION_STOP) stopPlayback()
+            when (customCommand.customAction) {
+                ACTION_STOP -> stopPlayback()
+                ACTION_FAVORITE -> toggleCurrentFavorite()
+            }
             return com.google.common.util.concurrent.Futures.immediateFuture(
                 androidx.media3.session.SessionResult(androidx.media3.session.SessionResult.RESULT_SUCCESS),
             )
@@ -378,6 +420,7 @@ class PlaybackService : MediaSessionService() {
     companion object {
         private const val POSITION_SAVE_INTERVAL_MS = 5_000L
         const val ACTION_STOP = "io.github.mario2712.dropcrate.STOP"
+        const val ACTION_FAVORITE = "io.github.mario2712.dropcrate.FAVORITE"
     }
 }
 

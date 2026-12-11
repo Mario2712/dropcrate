@@ -193,6 +193,8 @@ private fun QueueRow(
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        io.github.mario2712.dropcrate.ui.library.FavoriteMark(item.songId)
+        Spacer(Modifier.width(8.dp))
         Text(formatDuration(item.durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         IconButton(onClick = onMore) {
             Icon(Icons.Filled.MoreVert, contentDescription = "Song-Menü", tint = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -360,6 +360,14 @@ class LibraryViewModel @Inject constructor(
 
     val hideGuestOnlyArtists: StateFlow<Boolean> = settings.hideGuestOnlyArtists.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     fun setHideGuestOnlyArtists(hide: Boolean) { viewModelScope.launch { settings.setHideGuestOnlyArtists(hide) } }
+
+    val markFavoritesInLists: StateFlow<Boolean> = settings.markFavoritesInLists.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    fun setMarkFavoritesInLists(on: Boolean) { viewModelScope.launch { settings.setMarkFavoritesInLists(on) } }
+
+    /** Song-IDs aller Favoriten (leer, wenn die Markierung in Listen ausgeschaltet ist). */
+    val favoriteIds: StateFlow<Set<String>> = kotlinx.coroutines.flow.combine(db.userStateDao().observeFavoriteIds(), settings.markFavoritesInLists) { ids, on ->
+        if (on) ids.toHashSet() else emptySet()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
     fun songsOfAlbum(albumId: Long): Flow<List<SongRow>> = browse.observeSongsOfAlbum(albumId)
     fun songsOfPerson(personId: Long, role: PersonRole): Flow<List<SongRow>> = browse.observeSongsOfPerson(personId, role)
     fun albumsOfPerson(personId: Long, role: PersonRole): Flow<List<AlbumRow>> = browse.observeAlbumsOfPerson(personId, role)

@@ -33,6 +33,7 @@ import io.github.mario2712.dropcrate.data.network.NetPermissions
 import io.github.mario2712.dropcrate.data.network.NetworkClass
 import io.github.mario2712.dropcrate.data.network.NetworkPolicy
 import io.github.mario2712.dropcrate.data.network.SourceMode
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
@@ -105,6 +106,22 @@ fun CoverImage(file: File?, modifier: Modifier = Modifier, size: Dp? = null, fal
 }
 
 /** Song-Zeile. Fehlt der Titel, wird der Dateiname grau/kursiv als Platzhalter gezeigt (TAG-05). */
+/** Song-IDs der Favoriten für das kleine Herz in Listen (leer = keine Markierung). */
+val LocalFavoriteIds = androidx.compose.runtime.staticCompositionLocalOf<Set<String>> { emptySet() }
+
+/** Kleines Herz vor der Dauer, nur bei Favoriten. */
+@Composable
+fun FavoriteMark(songId: String?) {
+    if (songId == null || songId !in LocalFavoriteIds.current) return
+    Spacer(Modifier.width(8.dp))
+    Icon(
+        Icons.Filled.Favorite,
+        contentDescription = "Favorit",
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(14.dp),
+    )
+}
+
 @Composable
 fun SongItem(
     title: String?,
@@ -202,6 +219,7 @@ fun SongItem(
                 modifier = Modifier.size(16.dp),
             )
         }
+        FavoriteMark(songId)
         if (durationMs > 0) {
             Spacer(Modifier.width(8.dp))
             Text(formatDuration(durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

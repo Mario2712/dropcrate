@@ -62,6 +62,9 @@ interface UserStateDao {
     @Query("SELECT * FROM user_song_state WHERE songId = :songId")
     suspend fun get(songId: String): UserSongStateEntity?
 
+    @Query("SELECT songId FROM user_song_state WHERE favorite = 1")
+    fun observeFavoriteIds(): Flow<List<String>>
+
     @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
     suspend fun upsert(state: UserSongStateEntity)
 

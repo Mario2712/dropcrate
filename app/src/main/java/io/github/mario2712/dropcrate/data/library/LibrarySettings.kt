@@ -94,6 +94,12 @@ class LibrarySettings(private val context: Context) {
     val hideGuestOnlyArtists: Flow<Boolean> = context.libraryDataStore.data.map { it[hideGuestOnlyKey] ?: false }
     suspend fun setHideGuestOnlyArtists(hide: Boolean) { context.libraryDataStore.edit { it[hideGuestOnlyKey] = hide } }
 
+    private val markFavoritesKey = androidx.datastore.preferences.core.booleanPreferencesKey("mark_favorites_in_lists")
+
+    /** Favoriten in Song-Listen mit einem kleinen Herz markieren. Standard: an. */
+    val markFavoritesInLists: Flow<Boolean> = context.libraryDataStore.data.map { it[markFavoritesKey] ?: true }
+    suspend fun setMarkFavoritesInLists(on: Boolean) { context.libraryDataStore.edit { it[markFavoritesKey] = on } }
+
     /** Einmaliges Neu-Aufteilen nach Einführung der Gastmusiker-Erkennung erledigt? */
     val guestSplitDone: Flow<Boolean> = context.libraryDataStore.data.map { it[guestSplitDoneKey] ?: false }
     suspend fun setGuestSplitDone() { context.libraryDataStore.edit { it[guestSplitDoneKey] = true } }

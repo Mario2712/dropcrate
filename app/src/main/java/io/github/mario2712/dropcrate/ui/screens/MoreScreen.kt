@@ -125,6 +125,7 @@ fun MoreScreen(vm: LibraryViewModel) {
 
     val compilationNames by vm.compilationNames.collectAsStateWithLifecycle()
     val hideGuestOnly by vm.hideGuestOnlyArtists.collectAsStateWithLifecycle()
+    val markFavorites by vm.markFavoritesInLists.collectAsStateWithLifecycle()
     val albumInControls by vm.albumInMediaControls.collectAsStateWithLifecycle()
     val singlesPrefixes by vm.singlesPrefixes.collectAsStateWithLifecycle()
     var editSingles by rememberSaveable { mutableStateOf(false) }
@@ -183,6 +184,15 @@ fun MoreScreen(vm: LibraryViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 InfoRow("Albumtitel beginnt mit", singlesPrefixes.joinToString(", "), onClick = { editSingles = true })
+
+                Section("Favoriten")
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Favoriten in Listen markieren", style = MaterialTheme.typography.bodyLarge)
+                        Text("Kleines Herz vor der Dauer, in Song-Listen und der Warteschlange.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    androidx.compose.material3.Switch(checked = markFavorites, onCheckedChange = vm::setMarkFavoritesInLists)
+                }
 
                 Section("Gastmusiker")
                 Text(

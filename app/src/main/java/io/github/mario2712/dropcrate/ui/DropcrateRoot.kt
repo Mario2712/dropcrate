@@ -253,11 +253,13 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
         }
     }
 
+    val favoriteIds by vm.favoriteIds.collectAsStateWithLifecycle()
     androidx.compose.runtime.CompositionLocalProvider(
         io.github.mario2712.dropcrate.ui.library.LocalAvailability provides io.github.mario2712.dropcrate.ui.library.Availability(netPermissions, hideUnavailable),
         io.github.mario2712.dropcrate.ui.library.LocalSongSelection provides selection,
         io.github.mario2712.dropcrate.ui.library.LocalGroupSelection provides groupSelection,
         io.github.mario2712.dropcrate.ui.library.LocalLibraryVm provides vm,
+        io.github.mario2712.dropcrate.ui.library.LocalFavoriteIds provides favoriteIds,
     ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
