@@ -63,6 +63,8 @@ class TagEditRepository(
         )
     }
 
+    suspend fun splitter() = scanner.splitter()
+
     suspend fun load(songIds: List<String>): EditSession = withContext(Dispatchers.IO) {
         val root = File(settings.currentLocalRoot())
         val ids = songIds.distinct()

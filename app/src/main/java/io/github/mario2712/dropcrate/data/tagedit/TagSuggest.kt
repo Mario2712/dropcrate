@@ -1,11 +1,12 @@
 package io.github.mario2712.dropcrate.data.tagedit
 
+import io.github.mario2712.dropcrate.data.tags.MultiValueSplitter
 import io.github.mario2712.dropcrate.data.tags.TagField
 import java.util.Locale
 
 /**
- * Vorschläge beim Tippen im Tag-Editor (EDT-01, IDEA-14). Bei Mehrfachfeldern gilt das Stück nach dem letzten „;“
- * als das gerade getippte; nur dieses wird vorgeschlagen und ersetzt.
+ * Vorschläge beim Tippen im Tag-Editor (EDT-01). Bei Mehrfachfeldern gilt das Stück nach dem letzten Trennzeichen
+ * (alle konfigurierten, nicht nur „;“) als das gerade getippte; nur dieses wird vorgeschlagen und ersetzt.
  */
 object TagSuggest {
     const val MIN_CHARS = 2
@@ -17,43 +18,59 @@ object TagSuggest {
         TagField.GENRE, TagField.GROUPING, TagField.ALBUM,
     )
 
-    /** Teilt den Text in bereits fertige Einträge und das gerade getippte Stück. */
-    fun split(text: String, multi: Boolean): Pair<String, String> {
-        if (!multi) return "" to text
-        val i = text.lastIndexOf(';')
-        return if (i < 0) "" to text else text.substring(0, i + 1) to text.substring(i + 1)
+    private val SEMICOLON_ONLY = MultiValueSplitter(listOf(";"))
+
+    /**
+     * Mögliche Anfänge des gerade getippten Eintrags: der Feldanfang und jede Stelle direkt hinter einem Trennzeichen
+     * (alle konfigurierten, z. B. „;“, „,“, „&“, „/“, „feat.“). Frühere Anfänge zuerst – so gewinnt „Simon & Gar“ →
+     * „Simon & Garfunkel“ vor „Gar“ → „Art Garfunkel“.
+     */
+    private fun starts(text: String, multi: Boolean, splitter: MultiValueSplitter?): List<Int> =
+        if (!multi) listOf(0) else (listOf(0) + (splitter ?: SEMICOLON_ONLY).separatorEnds(text)).distinct()
+
+    private fun matchScore(candidateLower: String, q: String): Int? = when {
+        candidateLower.startsWith(q) -> 0
+        candidateLower.split(' ', '-', '.', '/', '(').any { it.startsWith(q) } -> 1
+        candidateLower.contains(q) -> 2
+        else -> null
     }
 
-    fun suggest(text: String, candidates: List<String>, multi: Boolean, limit: Int = LIMIT): List<String> {
-        val (done, current) = split(text, multi)
-        val token = current.trim()
-        if (token.length < MIN_CHARS) return emptyList()
-        val q = token.lowercase(Locale.ROOT)
-        val existing = done.split(';').map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.toSet() + q
-        return candidates.asSequence()
-            .filter { it.isNotBlank() }
-            .mapNotNull { c ->
+    /** Vorschlag samt Anfangsposition des Textstücks, das er ersetzt. */
+    private data class Hit(val value: String, val start: Int, val rank: Int)
+
+    private fun hits(text: String, candidates: List<String>, multi: Boolean, splitter: MultiValueSplitter?): List<Hit> {
+        val starts = starts(text, multi, splitter)
+        val last = starts.last()
+        val done = text.substring(0, last)
+        val existing = if (!multi || last == 0) emptySet() else
+            (splitter ?: SEMICOLON_ONLY).split(done).map { it.lowercase(Locale.ROOT) }.toSet()
+        val currentLower = text.substring(last).trim().lowercase(Locale.ROOT)
+        val best = LinkedHashMap<String, Hit>()
+        starts.forEachIndexed { order, start ->
+            val token = text.substring(start).trim()
+            if (token.length < MIN_CHARS) return@forEachIndexed
+            val q = token.lowercase(Locale.ROOT)
+            candidates.forEachIndexed { index, c ->
+                if (c.isBlank()) return@forEachIndexed
                 val l = c.lowercase(Locale.ROOT)
-                if (l in existing) return@mapNotNull null
-                val score = when {
-                    l.startsWith(q) -> 0
-                    l.split(' ', '-', '.', '/', '(').any { it.startsWith(q) } -> 1
-                    l.contains(q) -> 2
-                    else -> return@mapNotNull null
-                }
-                score to c
+                if (l in existing || l == currentLower || l == q) return@forEachIndexed
+                val score = matchScore(l, q) ?: return@forEachIndexed
+                val rank = (order * 3 + score) * 1_000_000 + index
+                val old = best[l]
+                if (old == null || rank < old.rank) best[l] = Hit(c, start, rank)
             }
-            .distinctBy { it.second.lowercase(Locale.ROOT) }
-            .sortedBy { it.first } // stabil: innerhalb gleicher Güte bleibt die Reihenfolge der Kandidaten
-            .take(limit)
-            .map { it.second }
-            .toList()
+        }
+        return best.values.sortedBy { it.rank }
     }
 
-    /** Ersetzt das gerade getippte Stück durch [suggestion]. */
-    fun apply(text: String, suggestion: String, multi: Boolean): String {
-        val (done, _) = split(text, multi)
-        return if (done.isEmpty()) suggestion else done.trimEnd() + " " + suggestion
+    fun suggest(text: String, candidates: List<String>, multi: Boolean, splitter: MultiValueSplitter? = null, limit: Int = LIMIT): List<String> =
+        hits(text, candidates, multi, splitter).take(limit).map { it.value }
+
+    /** Ersetzt das gerade getippte Stück durch [suggestion]; das Trennzeichen davor bleibt erhalten. */
+    fun apply(text: String, suggestion: String, multi: Boolean, splitter: MultiValueSplitter? = null): String {
+        val start = hits(text, listOf(suggestion), multi, splitter).firstOrNull()?.start ?: starts(text, multi, splitter).last()
+        val prefix = text.substring(0, start)
+        return if (prefix.isBlank()) suggestion else prefix.trimEnd() + " " + suggestion
     }
 
     /**

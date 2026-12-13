@@ -83,6 +83,15 @@ class MultiValueSplitter(
         return main to guest.ifEmpty { null }
     }
 
+    /**
+     * Positionen direkt hinter jedem Trennzeichen bzw. Trennwort in [raw] (aufsteigend), z. B. für die Vorschläge im
+     * Tag-Editor. Trennzeichen innerhalb geschützter Namen (Ausnahmen wie „AC/DC“) zählen nicht.
+     */
+    fun separatorEnds(raw: String): List<Int> {
+        val regex = splitRegex ?: return emptyList()
+        return regex.findAll(maskExceptions(raw)).map { it.range.last + 1 }.toList()
+    }
+
     /** Ersetzt Ausnahmen durch gleich lange Platzhalter (Positionen bleiben erhalten). */
     private fun maskExceptions(raw: String): String {
         var text = raw

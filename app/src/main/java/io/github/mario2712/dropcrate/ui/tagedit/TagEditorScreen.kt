@@ -269,10 +269,10 @@ private fun TagInput(field: TagField, state: TagEditorState, vm: TagEditorViewMo
     }
     var focused by remember(field) { mutableStateOf(false) }
     val multi = field.multiValue
-    val suggestions = remember(text, focused, state.suggestions) {
+    val suggestions = remember(text, focused, state.suggestions, state.splitter) {
         val candidates = state.suggestions[field]
         if (!focused || candidates == null || field !in io.github.mario2712.dropcrate.data.tagedit.TagSuggest.FIELDS) emptyList()
-        else io.github.mario2712.dropcrate.data.tagedit.TagSuggest.suggest(text, candidates, multi)
+        else io.github.mario2712.dropcrate.data.tagedit.TagSuggest.suggest(text, candidates, multi, state.splitter)
     }
     Column(Modifier.padding(top = 12.dp)) {
         Text(field.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -308,7 +308,7 @@ private fun TagInput(field: TagField, state: TagEditorState, vm: TagEditorViewMo
             )
         }
         if (suggestions.isNotEmpty()) {
-            // Vorschläge aus vorhandenen Werten; bei Mehrfachfeldern für den gerade getippten Eintrag (nach „;“)
+            // Vorschläge aus vorhandenen Werten; bei Mehrfachfeldern für den gerade getippten Eintrag (nach dem letzten Trennzeichen)
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -316,7 +316,7 @@ private fun TagInput(field: TagField, state: TagEditorState, vm: TagEditorViewMo
                 suggestions.forEach { s ->
                     androidx.compose.material3.SuggestionChip(
                         onClick = {
-                            val newText = io.github.mario2712.dropcrate.data.tagedit.TagSuggest.apply(text, s, multi)
+                            val newText = io.github.mario2712.dropcrate.data.tagedit.TagSuggest.apply(text, s, multi, state.splitter)
                             value = androidx.compose.ui.text.input.TextFieldValue(newText, androidx.compose.ui.text.TextRange(newText.length))
                             vm.edit(field, newText)
                         },

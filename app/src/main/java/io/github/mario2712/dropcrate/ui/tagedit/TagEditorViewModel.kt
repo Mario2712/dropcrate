@@ -41,6 +41,8 @@ data class TagEditorState(
     val searching: Boolean = false,
     /** Vorhandene Werte je Feld für die Vorschläge beim Tippen. */
     val suggestions: Map<TagField, List<String>> = emptyMap(),
+    /** Konfigurierte Trennzeichen, damit Vorschläge auch nach „,“, „&“, „feat.“ usw. greifen. */
+    val splitter: io.github.mario2712.dropcrate.data.tags.MultiValueSplitter? = null,
 ) {
     fun text(field: TagField): String = edited[field] ?: session?.values?.get(field)?.value.orEmpty()
     fun isMixed(field: TagField): Boolean = field !in edited && session?.values?.get(field)?.mixed == true
@@ -73,6 +75,7 @@ class TagEditorViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(onlineEnabled = settings.onlineSearchEnabled.first()) }
             launch { runCatching { repo.suggestionCandidates() }.onSuccess { c -> _state.update { it.copy(suggestions = c) } } }
+            launch { runCatching { repo.splitter() }.onSuccess { sp -> _state.update { it.copy(splitter = sp) } } }
             runCatching { repo.load(songIds) }
                 .onSuccess { s ->
                     _state.update {

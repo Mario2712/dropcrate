@@ -55,4 +55,29 @@ class TagSuggestTest {
         assertEquals(listOf("Ambient", "Rock"), c[TagField.GENRE])
         assertEquals(listOf("A", "B"), c[TagField.ALBUM])
     }
+
+    private val splitter = io.github.mario2712.dropcrate.data.tags.MultiValueSplitter(
+        io.github.mario2712.dropcrate.data.tags.MultiValueSplitter.DEFAULT_SEPARATORS,
+        listOf("AC/DC", "Simon & Garfunkel"),
+    )
+
+    @Test
+    fun `works after every configured separator`() {
+        assertEquals(listOf("Tyler Bates", "Bonnie Tyler", "Steven Tyler-Smith"), TagSuggest.suggest("Brian Tyler, tyl", names, true, splitter))
+        assertEquals(listOf("Hans Zimmer"), TagSuggest.suggest("Brian Tyler & zim", names, true, splitter))
+        assertEquals(listOf("Hans Zimmer"), TagSuggest.suggest("Brian Tyler / Zim", names, true, splitter))
+        assertEquals(listOf("Hans Zimmer"), TagSuggest.suggest("Brian Tyler feat. Zim", names, true, splitter))
+        assertEquals("Brian Tyler, Tyler Bates", TagSuggest.apply("Brian Tyler, tyl", "Tyler Bates", true, splitter))
+        assertEquals("Brian Tyler & Hans Zimmer", TagSuggest.apply("Brian Tyler &zim", "Hans Zimmer", true, splitter))
+        assertEquals("Brian Tyler feat. Hans Zimmer", TagSuggest.apply("Brian Tyler feat. Zim", "Hans Zimmer", true, splitter))
+    }
+
+    @Test
+    fun `names containing a separator are completed as a whole`() {
+        val c = listOf("Art Garfunkel", "Simon & Garfunkel", "AC/DC")
+        assertEquals(listOf("Simon & Garfunkel", "Art Garfunkel"), TagSuggest.suggest("Simon & Gar", c, true, splitter))
+        assertEquals("Simon & Garfunkel", TagSuggest.apply("Simon & Gar", "Simon & Garfunkel", true, splitter))
+        assertEquals("Simon & Art Garfunkel", TagSuggest.apply("Simon & Gar", "Art Garfunkel", true, splitter))
+        assertEquals(listOf("AC/DC"), TagSuggest.suggest("AC/", c, true, splitter))
+    }
 }
