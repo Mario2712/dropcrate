@@ -108,12 +108,10 @@ fun StatsScreen(vm: LibraryViewModel, actions: LibraryActions) {
                 Chips(StatCategory.entries, category, { it.label }) { category = it }
                 Chips(StatMetric.entries, metric, { it.label }) { metric = it }
                 val top by produceState<List<TopEntry>?>(null, engine, period, category, metric) {
+                    value = null
                     value = withContext(Dispatchers.Default) { engine.top(period, category, metric) }
                 }
-                // Neue Liste je Auswahl → beginnt immer oben
-                androidx.compose.runtime.key(period, category, metric) {
-                    TopList(top, metric) { index, entry -> openTop(actions, category, top.orEmpty(), index, entry) }
-                }
+                TopList(top, metric) { index, entry -> openTop(actions, category, top.orEmpty(), index, entry) }
             }
             StatsSection.HISTORY -> History(engine)
             StatsSection.LIBRARY -> Library(engine, vm, onSkipped = { actions.navigate(LibDest.Skipped) }) { actions.navigate(LibDest.Duplicates) }
@@ -199,8 +197,13 @@ private fun TopList(entries: List<TopEntry>?, metric: StatMetric, onClick: (Int,
     when {
         entries == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         entries.isEmpty() -> EmptyHint("In diesem Zeitraum wurde noch nichts gespielt.")
-        else -> LazyColumn(Modifier.fillMaxSize()) {
-            itemsIndexed(entries, key = { _, e -> e.key }) { i, e ->
+        else -> {
+          // Jede neue Liste (anderer Zeitraum, Kategorie oder Maß) beginnt oben. Bewusst ohne Item-Schlüssel: IDs
+          // verschiedener Kategorien können gleich sein, dann würde die Liste an der „alten“ Stelle stehen bleiben.
+          val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+          LaunchedEffect(entries) { listState.scrollToItem(0) }
+          LazyColumn(Modifier.fillMaxSize(), state = listState) {
+            itemsIndexed(entries) { i, e ->
                 Row(
                     Modifier.fillMaxWidth().clickable { onClick(i, e) }.padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -217,6 +220,7 @@ private fun TopList(entries: List<TopEntry>?, metric: StatMetric, onClick: (Int,
                 }
             }
         }
+    }
     }
 }
 
