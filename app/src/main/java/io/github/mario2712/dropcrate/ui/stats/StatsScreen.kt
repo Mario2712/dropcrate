@@ -2,6 +2,9 @@ package io.github.mario2712.dropcrate.ui.stats
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -107,7 +110,10 @@ fun StatsScreen(vm: LibraryViewModel, actions: LibraryActions) {
                 val top by produceState<List<TopEntry>?>(null, engine, period, category, metric) {
                     value = withContext(Dispatchers.Default) { engine.top(period, category, metric) }
                 }
-                TopList(top, metric) { index, entry -> openTop(actions, category, top.orEmpty(), index, entry) }
+                // Neue Liste je Auswahl → beginnt immer oben
+                androidx.compose.runtime.key(period, category, metric) {
+                    TopList(top, metric) { index, entry -> openTop(actions, category, top.orEmpty(), index, entry) }
+                }
             }
             StatsSection.HISTORY -> History(engine)
             StatsSection.LIBRARY -> Library(engine, vm, onSkipped = { actions.navigate(LibDest.Skipped) }) { actions.navigate(LibDest.Duplicates) }
@@ -214,26 +220,71 @@ private fun TopList(entries: List<TopEntry>?, metric: StatMetric, onClick: (Int,
     }
 }
 
+/** Beschriftungen unter einem Diagramm, jeweils mittig unter der Spalte an [positions] (Anteil 0..1 der Breite). */
 @Composable
-private fun BarChart(values: List<Long>, labels: List<String>, modifier: Modifier = Modifier) {
+private fun AxisLabels(positions: List<Pair<Float, String>>, modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    androidx.compose.ui.layout.Layout(
+        content = { positions.forEach { (_, label) -> Text(label, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1) } },
+        modifier = modifier.fillMaxWidth(),
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0)
+        val placeables = measurables.map { it.measure(loose) }
+        val width = constraints.maxWidth
+        val height = placeables.maxOfOrNull { it.height } ?: 0
+        layout(width, height) {
+            placeables.forEachIndexed { i, p ->
+                val center = positions[i].first * width
+                p.placeRelative((center - p.width / 2f).toInt().coerceIn(0, (width - p.width).coerceAtLeast(0)), 0)
+            }
+        }
+    }
+}
+
+/**
+ * Säulendiagramm: Antippen einer Säule zeigt Datum und Wert darüber (Standard: letzte Säule = heute bzw. diese Woche).
+ * [ticks] sind die Indizes mit Beschriftung unter der Achse, [highlight] färbt z. B. Wochenenden etwas heller hinterlegt.
+ */
+@Composable
+private fun BarChart(
+    values: List<Long>,
+    describe: (Int) -> String,
+    ticks: List<Pair<Int, String>>,
+    highlight: (Int) -> Boolean = { false },
+    modifier: Modifier = Modifier,
+) {
     val color = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.surfaceVariant
+    val trackAlt = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    val grid = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
     val max = (values.maxOrNull() ?: 0L).coerceAtLeast(1L)
+    var selected by remember(values) { mutableStateOf(values.lastIndex) }
+    val n = values.size.coerceAtLeast(1)
     Column(modifier.padding(horizontal = 16.dp)) {
-        Canvas(Modifier.fillMaxWidth().height(120.dp)) {
-            val n = values.size.coerceAtLeast(1)
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(describe(selected), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(formatListening(values.getOrElse(selected) { 0L }), style = MaterialTheme.typography.bodyMedium, color = color, fontWeight = FontWeight.Bold)
+        }
+        Canvas(
+            Modifier.fillMaxWidth().height(120.dp).pointerInput(values) {
+                detectTapGestures { pos -> selected = (pos.x / (size.width / n.toFloat())).toInt().coerceIn(0, values.lastIndex) }
+            },
+        ) {
             val slot = size.width / n
             val barW = slot * 0.7f
+            // Hilfslinie bei der Hälfte des Maximums
+            drawLine(grid, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = 1.5f)
             values.forEachIndexed { i, v ->
                 val h = size.height * (v.toFloat() / max)
                 val x = i * slot + (slot - barW) / 2
-                drawRoundRect(track, Offset(x, 0f), Size(barW, size.height), CornerRadius(3f, 3f))
-                if (v > 0) drawRoundRect(color, Offset(x, size.height - h), Size(barW, h), CornerRadius(3f, 3f))
+                drawRoundRect(if (highlight(i)) trackAlt else track, Offset(x, 0f), Size(barW, size.height), CornerRadius(3f, 3f))
+                val c = if (i == selected) color else color.copy(alpha = 0.6f)
+                if (v > 0) drawRoundRect(c, Offset(x, size.height - h), Size(barW, h.coerceAtLeast(3f)), CornerRadius(3f, 3f))
+                if (i == selected) drawRoundRect(color, Offset(x - 2f, size.height + 4f), Size(barW + 4f, 4f), CornerRadius(2f, 2f))
             }
         }
-        Row(Modifier.fillMaxWidth()) {
-            labels.forEach { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f)) }
-        }
+        Spacer(Modifier.height(8.dp))
+        AxisLabels(ticks.map { (i, label) -> (i + 0.5f) / n to label })
     }
 }
 
@@ -243,12 +294,42 @@ private fun History(engine: StatsEngine) {
     val weekly = remember(engine) { engine.weekly(12) }
     val heat = remember(engine) { engine.heatmap() }
     val dayFmt = remember { DateTimeFormatter.ofPattern("d.M.", Locale.GERMANY) }
+    val longFmt = remember { DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMANY) }
     LazyColumn(Modifier.fillMaxSize()) {
-        item { SectionTitle("Hörzeit pro Tag (30 Tage) · max. ${formatListening(daily.maxOf { it.second })}") }
-        item { BarChart(daily.map { it.second }, listOf(daily.first().first.format(dayFmt), "", "", "heute").let { it }) }
-        item { SectionTitle("Hörzeit pro Woche (12 Wochen) · max. ${formatListening(weekly.maxOf { it.second })}") }
-        item { BarChart(weekly.map { it.second }, listOf(weekly.first().first.format(dayFmt), "", "", "diese Woche")) }
-        item { SectionTitle("Wann du Musik hörst") }
+        item { SectionTitle("Hörzeit pro Tag – letzte 30 Tage") }
+        item {
+            val last = daily.lastIndex
+            BarChart(
+                values = daily.map { it.second },
+                describe = { i -> if (i == last) "Heute" else daily[i].first.format(longFmt) },
+                // Beschriftung im Wochenabstand, rechts „heute“
+                ticks = (last downTo 0 step 7).map { i -> i to if (i == last) "heute" else daily[i].first.format(dayFmt) },
+                highlight = { i -> daily[i].first.dayOfWeek.value >= 6 },
+            )
+        }
+        item {
+            Text(
+                "Antippen zeigt den Tag. Hellere Spalten sind Wochenenden.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+        item { SectionTitle("Hörzeit pro Woche – letzte 12 Wochen") }
+        item {
+            val last = weekly.lastIndex
+            BarChart(
+                values = weekly.map { it.second },
+                describe = { i ->
+                    val start = weekly[i].first
+                    val kw = start.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)
+                    (if (i == last) "Diese Woche" else "KW $kw") + " · ${start.format(dayFmt)}–${start.plusDays(6).format(dayFmt)}"
+                },
+                ticks = (last downTo 0 step 3).map { i ->
+                    i to if (i == last) "diese" else "KW ${weekly[i].first.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)}"
+                },
+            )
+        }
+        item { SectionTitle("Wann du Musik hörst – alle Wiedergaben") }
         item { Heatmap(heat) }
     }
 }
@@ -259,21 +340,46 @@ private fun Heatmap(grid: Array<LongArray>) {
     val color = MaterialTheme.colorScheme.primary
     val empty = MaterialTheme.colorScheme.surfaceVariant
     val days = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+    val longDays = listOf("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
+    fun shade(v: Long) = if (v == 0L) empty else color.copy(alpha = 0.2f + 0.8f * (v.toFloat() / max))
+    // Standard: das Feld mit der meisten Hörzeit
+    var selected by remember(grid) {
+        var best = 0 to 0
+        grid.forEachIndexed { d, row -> row.forEachIndexed { h, v -> if (v > grid[best.first][best.second]) best = d to h } }
+        mutableStateOf(best)
+    }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        val (sd, sh) = selected
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+            Text("${longDays[sd]}, $sh–${sh + 1} Uhr", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(formatListening(grid[sd][sh]), style = MaterialTheme.typography.bodyMedium, color = color, fontWeight = FontWeight.Bold)
+        }
         grid.forEachIndexed { d, row ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(days[d], style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(28.dp))
-                row.forEach { v ->
+                row.forEachIndexed { h, v ->
+                    val isSel = d == sd && h == sh
                     Box(
                         Modifier.weight(1f).aspectRatio(1f).padding(1.dp)
-                            .background(if (v == 0L) empty else color.copy(alpha = 0.2f + 0.8f * (v.toFloat() / max)), RoundedCornerShape(2.dp)),
+                            .then(if (isSel) Modifier.border(1.5.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(2.dp)) else Modifier)
+                            .background(shade(v), RoundedCornerShape(2.dp))
+                            .clickable { selected = d to h },
                     )
                 }
             }
         }
         Row {
             Spacer(Modifier.width(28.dp))
-            listOf("0", "6", "12", "18").forEach { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f)) }
+            // Stunden-Beschriftung genau unter der jeweiligen Spalte (Spaltenanfang = volle Stunde)
+            AxisLabels(listOf(0, 3, 6, 9, 12, 15, 18, 21).map { h -> (h + 0.5f) / 24f to "$h" }, Modifier.weight(1f))
+        }
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(28.dp))
+            Text("wenig", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            listOf(0f, 0.25f, 0.5f, 0.75f, 1f).forEach { f ->
+                Box(Modifier.padding(horizontal = 2.dp).size(12.dp).background(if (f == 0f) empty else color.copy(alpha = 0.2f + 0.8f * f), RoundedCornerShape(2.dp)))
+            }
+            Text("viel · Antippen zeigt die Stunde", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
