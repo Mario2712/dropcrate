@@ -31,6 +31,7 @@ IDs mit Präfix **IDEA-** (bei Übernahme in die [Spezifikation](SPEC.md) bekomm
 | IDEA-20 | **Dropbox als Ziel der automatischen Sicherung** (`<Dropbox-Wurzel>/../Dropcrate-Backups/`). | Spezifikation BAK-01/BAK-06 („später“). |
 | IDEA-21 | **Import-„Waisen“**: Einträge aus einer Sicherung, deren Song (noch) fehlt, aufheben und später automatisch zuordnen. | Spezifikation BAK-04; v1.0 meldet sie nur im Bericht. |
 | IDEA-22 | **Periodischer Dropbox-Sync** im Hintergrund (z. B. alle 6 h, nur WLAN). | Für v1.0 bewusst verworfen (Sync beim Start reicht); bei Bedarf wieder aufnehmen. |
+| IDEA-27 | **Kontowechsel absichern**: Dropbox-Konto-ID (`account_id`) speichern. Wird ein *anderes* Konto verbunden, offene Dropbox-Aufträge des alten Kontos (Tag-Ausgang, Übertragungen) mit Hinweis verwerfen und den Streaming-Cache leeren. | Anlass: Dropbox-Hinweis zu Multi-Workspace-OAuth (Dez. 2026). Die E-Mail dient nur der Anzeige; ohne Absicherung entstehen beim Kontowechsel nur Fehlermeldungen, kein Datenverlust. |
 
 ## Streaming bei langsamem oder wackeligem Netz
 
