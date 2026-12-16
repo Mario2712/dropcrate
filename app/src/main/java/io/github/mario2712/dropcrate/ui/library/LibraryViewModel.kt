@@ -386,6 +386,8 @@ class LibraryViewModel @Inject constructor(
     val skippedDropbox: StateFlow<io.github.mario2712.dropcrate.data.library.SkippedList> =
         settings.skipped("DROPBOX").stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), io.github.mario2712.dropcrate.data.library.SkippedList())
 
+    fun mainArtistAlbumIds(personId: Long): Flow<Set<Long>> = browse.observeMainArtistAlbumIds(personId).map { it.toSet() }
+
     fun playCountsOfPerson(personId: Long, role: PersonRole): Flow<Map<String, Int>> =
         browse.observePlayCountsOfPerson(personId, role).map { rows -> rows.associate { it.songId to it.playCount } }
 

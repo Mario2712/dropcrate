@@ -68,6 +68,7 @@ fun PersonDetail(vm: LibraryViewModel, dest: LibDest.Person, actions: LibraryAct
     val songs by remember(dest) { vm.songsOfPerson(dest.personId, dest.role) }.collectAsStateWithLifecycle(emptyList())
     val playCounts by remember(dest) { vm.playCountsOfPerson(dest.personId, dest.role) }.collectAsStateWithLifecycle(emptyMap())
     val collaboratorsAll by remember(dest) { vm.collaborators(dest.personId, dest.role) }.collectAsStateWithLifecycle(emptyList())
+    val mainAlbumIds by remember(dest) { vm.mainArtistAlbumIds(dest.personId) }.collectAsStateWithLifecycle(emptySet())
     val comp by vm.compilations.collectAsStateWithLifecycle()
     val singles by vm.singleTracks.collectAsStateWithLifecycle()
     var sort by rememberSaveable { mutableStateOf(PersonSongSort.ALBUM) }
@@ -86,6 +87,8 @@ fun PersonDetail(vm: LibraryViewModel, dest: LibDest.Person, actions: LibraryAct
     }
     val source = QueueSource(type, dest.personId.toString(), dest.name)
     val groups = remember(albums, comp, singles, dest) { groupPersonAlbums(albums, dest, comp, singles) }
+    // Alben anderer Album-Künstler: als Hauptinterpret eines Titels („Auf Alben anderer“) oder nur als „feat.“ (Gastauftritte)
+    val (onOthers, guestOnly) = remember(groups, mainAlbumIds) { groups.guest.partition { it.albumId in mainAlbumIds } }
     val collaborators = remember(collaboratorsAll, comp) { collaboratorsAll.filterNot { comp.isCompilationArtist(it.name) } }
     val favorites = remember(songs, playCounts) {
         songs.filter { (playCounts[it.songId] ?: 0) > 0 }.sortedByDescending { playCounts[it.songId] ?: 0 }.take(5)
@@ -168,9 +171,13 @@ fun PersonDetail(vm: LibraryViewModel, dest: LibDest.Person, actions: LibraryAct
             item(key = "albums-title") { SectionTitleWithHint("Alben", "chronologisch") }
             item(key = "albums") { AlbumStrip(vm, chronological(groups.own), actions, singlesTile) }
         }
-        if (groups.guest.isNotEmpty()) {
+        if (onOthers.isNotEmpty()) {
+            item(key = "others-title") { SectionTitle("Auf Alben anderer") }
+            item(key = "others") { AlbumStrip(vm, chronological(onOthers), actions) }
+        }
+        if (guestOnly.isNotEmpty()) {
             item(key = "guest-title") { SectionTitle("Gastauftritte") }
-            item(key = "guest") { AlbumStrip(vm, chronological(groups.guest), actions) }
+            item(key = "guest") { AlbumStrip(vm, chronological(guestOnly), actions) }
         }
         if (groups.compilations.isNotEmpty()) {
             item(key = "comp-title") { SectionTitle("Auf Kompilationen") }

@@ -142,6 +142,13 @@ interface BrowseDao {
     )
     fun observePlayCountsOfPerson(personId: Long, role: PersonRole): Flow<List<SongPlayCountRow>>
 
+    /** Alben, auf denen [personId] bei mindestens einem Titel Hauptinterpret ist (nicht nur „feat.“). */
+    @Query(
+        """SELECT DISTINCT s.albumId FROM song s JOIN song_person sp ON sp.songId = s.songId
+           WHERE sp.personId = :personId AND sp.role = 'ARTIST' AND sp.guest = 0 AND s.albumId IS NOT NULL""",
+    )
+    fun observeMainArtistAlbumIds(personId: Long): Flow<List<Long>>
+
     /** Personen, die mit [personId] gemeinsame Titel haben (Features, Bands, gemeinsame Alben). */
     @Query(
         """SELECT p.personId AS id, p.name AS name, COUNT(DISTINCT sp2.songId) AS songCount,
