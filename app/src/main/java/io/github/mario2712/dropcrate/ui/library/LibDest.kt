@@ -20,6 +20,9 @@ sealed interface LibDest {
     /** Dateien, die nicht verarbeitet werden können (anderes Format, nicht lesbar). */
     data object Skipped : LibDest
 
+    /** Statistik: Alben, aus denen noch nichts gehört wurde. */
+    data object UnheardAlbums : LibDest
+
     /** Jahresrückblick („Wrapped“). */
     data object Wrapped : LibDest
     /** Alle Einzeltitel-Hüllen eines Künstlers, zusammengefasst (z. B. „Non-Album Tracks 2010 … 2023“). */

@@ -1,6 +1,7 @@
 package io.github.mario2712.dropcrate.data.stats
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -122,5 +123,47 @@ class StatsEngineTest {
     fun `listening format`() {
         assertEquals("42 min", StatsEngine.formatListening(42 * 60_000L))
         assertEquals("2:05 h", StatsEngine.formatListening(125 * 60_000L))
+    }
+
+    @Test
+    fun `skip metric ranks by skips with rate and average`() {
+        val e = engine(
+            listOf(
+                play("a", at(2026, 11, 10), ms = 20_000, counted = false),
+                play("a", at(2026, 11, 11), ms = 40_000, counted = false),
+                play("a", at(2026, 11, 12)),
+                play("b", at(2026, 11, 12)),
+            ),
+        )
+        val top = e.top(StatPeriod.ALL, StatCategory.SONGS, StatMetric.SKIPS)
+        assertEquals(listOf("a"), top.map { it.key })
+        assertEquals(2, top[0].skips)
+        assertEquals(66, top[0].skipPercent)
+        assertEquals(30_000L, top[0].avgSkipAfterMs)
+    }
+
+    @Test
+    fun `decade comparison and unheard albums`() {
+        val e = engine(listOf(play("b", at(2026, 11, 2))))
+        val d = e.decadeComparison()
+        assertEquals(listOf("1990er", "2000er"), d.map { it.label })
+        assertEquals(0.5f, d[0].library)
+        assertEquals(1f, d[1].listened)
+        // Album 1 (Titel a) wurde nie gehört, Album 2 (Titel b) schon; c hat kein Album
+        assertEquals(listOf(1L), e.unheardAlbums().map { it.albumId })
+    }
+
+    @Test
+    fun `milestones for plays hours and streaks`() {
+        val plays = (0 until 100).map { i -> play(if (i % 2 == 0) "a" else "b", at(2026, 11, 1) + i * 60_000L, ms = 400_000) } +
+            (1..7).map { d -> play("a", at(2026, 11, 2 + d)) }
+        val e = engine(plays, extra = { copy(artists = mapOf("a" to listOf(Ref(1, "X")), "b" to listOf(Ref(2, "Y")))) })
+        val (reached, next) = e.milestones()
+        val titles = reached.map { it.title }
+        assertTrue(titles.contains("100. Wiedergabe"))
+        assertTrue(titles.contains("10 Stunden Musik"))
+        assertTrue(titles.contains("7 Tage in Folge"))
+        assertTrue(titles.contains("5 Stunden X"))
+        assertEquals("250 Wiedergaben", next.first().title)
     }
 }

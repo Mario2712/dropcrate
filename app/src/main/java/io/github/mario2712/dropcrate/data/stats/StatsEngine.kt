@@ -44,7 +44,7 @@ data class StatsInput(
 
 enum class StatPeriod(val label: String) { WEEK("Woche"), MONTH("Monat"), YEAR("Jahr"), ALL("Gesamt") }
 enum class StatCategory(val label: String) { SONGS("Titel"), ARTISTS("Interpreten"), ALBUMS("Alben"), GENRES("Genres"), COLLECTIONS("Sammlungen"), COMPOSERS("Komponisten") }
-enum class StatMetric(val label: String) { COUNT("Anzahl"), TIME("Hörzeit") }
+enum class StatMetric(val label: String) { COUNT("Anzahl"), TIME("Hörzeit"), SKIPS("Übersprungen") }
 
 data class Overview(
     val todayMs: Long,
@@ -60,7 +60,37 @@ data class Overview(
 )
 
 /** Eintrag einer Top-Liste; [key] = Song-ID bzw. ID von Interpret/Album/Genre/… für die Navigation. */
-data class TopEntry(val key: String, val label: String, val subtitle: String?, val plays: Int, val listenedMs: Long)
+data class TopEntry(
+    val key: String,
+    val label: String,
+    val subtitle: String?,
+    val plays: Int,
+    val listenedMs: Long,
+    /** Übersprungene Wiedergaben und alle gestarteten Wiedergaben (für die Skip-Quote). */
+    val skips: Int = 0,
+    val started: Int = 0,
+    /** Durchschnittlich gehörte Zeit vor dem Überspringen. */
+    val avgSkipAfterMs: Long = 0,
+) {
+    val skipPercent: Int get() = if (started == 0) 0 else skips * 100 / started
+}
+
+/** Anteil eines Jahrzehnts an der Bibliothek (nach Titeln) und an der Hörzeit, je 0..1. */
+data class DecadeShare(val label: String, val library: Float, val listened: Float)
+
+/** Album, aus dem noch kein Titel gehört wurde. */
+data class UnheardAlbum(
+    val albumId: Long,
+    val title: String,
+    val artist: String?,
+    val year: Int?,
+    val songCount: Int,
+    val durationMs: Long,
+    val coverKey: String?,
+)
+
+/** Erreichter Meilenstein ([reachedAt]) bzw. nächstes Ziel ([reachedAt] = null, [detail] = was noch fehlt). */
+data class Milestone(val title: String, val detail: String, val reachedAt: Long?)
 
 data class LibraryStats(
     val songs: Int,
@@ -126,7 +156,7 @@ class StatsEngine(private val input: StatsInput, private val zone: ZoneId, priva
     fun top(period: StatPeriod, category: StatCategory, metric: StatMetric, limit: Int = 50): List<TopEntry> {
         val start = periodStart(period)
         val plays = input.plays.filter { it.startedAt >= start }
-        data class Acc(var plays: Int = 0, var ms: Long = 0)
+        data class Acc(var plays: Int = 0, var ms: Long = 0, var skips: Int = 0, var started: Int = 0, var skipMs: Long = 0)
         val acc = LinkedHashMap<String, Acc>()
         val labels = HashMap<String, Pair<String, String?>>()
         for (p in plays) {
@@ -143,13 +173,19 @@ class StatsEngine(private val input: StatsInput, private val zone: ZoneId, priva
                 val a = acc.getOrPut(key) { Acc() }
                 if (p.counted) a.plays++
                 a.ms += p.listenedMs
+                a.started++
+                if (p.skipped) { a.skips++; a.skipMs += p.listenedMs }
                 labels[key] = label
             }
         }
-        val entries = acc.map { (k, a) -> TopEntry(k, labels[k]!!.first, labels[k]!!.second, a.plays, a.ms) }
+        val entries = acc.map { (k, a) ->
+            TopEntry(k, labels[k]!!.first, labels[k]!!.second, a.plays, a.ms, a.skips, a.started, if (a.skips > 0) a.skipMs / a.skips else 0)
+        }
         val sorted = when (metric) {
             StatMetric.COUNT -> entries.filter { it.plays > 0 }.sortedWith(compareByDescending<TopEntry> { it.plays }.thenByDescending { it.listenedMs })
             StatMetric.TIME -> entries.sortedWith(compareByDescending<TopEntry> { it.listenedMs }.thenByDescending { it.plays })
+            StatMetric.SKIPS -> entries.filter { it.skips > 0 }
+                .sortedWith(compareByDescending<TopEntry> { it.skips }.thenByDescending { it.skipPercent })
         }
         return sorted.take(limit)
     }
@@ -196,6 +232,96 @@ class StatsEngine(private val input: StatsInput, private val zone: ZoneId, priva
             decades = decades,
             neverPlayed = available.count { it.playCount == 0 },
         )
+    }
+
+    /** Jahrzehnte: Anteil an der Bibliothek (Titel) gegenüber dem Anteil an der Hörzeit (gesamt). */
+    fun decadeComparison(): List<DecadeShare> {
+        fun decadeOf(year: Int?) = year?.takeIf { it in 1000..9999 }?.let { (it / 10) * 10 }
+        val library = input.songs.values.filter { it.available }.mapNotNull { decadeOf(it.year) }.groupingBy { it }.eachCount()
+        val listened = HashMap<Int, Long>()
+        for (p in input.plays) decadeOf(input.songs[p.songId]?.year)?.let { listened.merge(it, p.listenedMs, Long::plus) }
+        val libTotal = library.values.sum().coerceAtLeast(1)
+        val lisTotal = listened.values.sum().coerceAtLeast(1)
+        return (library.keys + listened.keys).sorted().map { d ->
+            DecadeShare("${d}er", (library[d] ?: 0).toFloat() / libTotal, (listened[d] ?: 0L).toFloat() / lisTotal)
+        }
+    }
+
+    /** Alben, aus denen noch kein vorhandener Titel gehört wurde. */
+    fun unheardAlbums(): List<UnheardAlbum> {
+        val played = input.plays.mapTo(HashSet()) { it.songId }
+        return input.songs.values.filter { it.available && it.albumId != null }.groupBy { it.albumId!! }
+            .filterValues { songs -> songs.all { it.playCount == 0 && it.songId !in played } }
+            .map { (id, songs) ->
+                UnheardAlbum(
+                    albumId = id,
+                    title = songs.first().albumTitle ?: "Unbekannt",
+                    artist = songs.mapNotNull { it.artist }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key,
+                    year = songs.mapNotNull { it.year }.minOrNull(),
+                    songCount = songs.size,
+                    durationMs = songs.sumOf { it.durationMs },
+                    coverKey = songs.firstNotNullOfOrNull { it.coverKey },
+                )
+            }
+    }
+
+    /** Erreichte Meilensteine (neueste zuerst) und die nächsten Ziele. */
+    fun milestones(): Pair<List<Milestone>, List<Milestone>> {
+        val plays = input.plays.sortedBy { it.startedAt }
+        val reached = mutableListOf<Milestone>()
+        val next = mutableListOf<Milestone>()
+        fun fmt(n: Int) = "%,d".format(java.util.Locale.GERMANY, n)
+
+        // Wiedergaben
+        val playSteps = listOf(100, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000, 50_000)
+        val counted = plays.filter { it.counted }
+        playSteps.forEach { n -> counted.getOrNull(n - 1)?.let { reached += Milestone("${fmt(n)}. Wiedergabe", counted[n - 1].let { p -> input.songs[p.songId]?.title ?: "" }, it.startedAt) } }
+        playSteps.firstOrNull { it > counted.size }?.let { n -> next += Milestone("${fmt(n)} Wiedergaben", "noch ${fmt(n - counted.size)}", null) }
+
+        // Hörzeit gesamt
+        val hourSteps = listOf(10, 25, 50, 100, 250, 500, 1_000, 2_500)
+        var sum = 0L
+        var stepIndex = 0
+        for (p in plays) {
+            sum += p.listenedMs
+            while (stepIndex < hourSteps.size && sum >= hourSteps[stepIndex] * 3_600_000L) {
+                reached += Milestone("${fmt(hourSteps[stepIndex])} Stunden Musik", "insgesamt gehört", p.startedAt)
+                stepIndex++
+            }
+        }
+        hourSteps.getOrNull(stepIndex)?.let { h -> next += Milestone("${fmt(h)} Stunden Musik", "noch ${formatListening(h * 3_600_000L - sum)}", null) }
+
+        // Serien
+        val days = plays.filter { it.counted }.map { dayOf(it.startedAt) }.toSortedSet()
+        val streakSteps = listOf(7, 30, 100, 365)
+        var run = 0
+        var prev: LocalDate? = null
+        var streakIndex = 0
+        for (d in days) {
+            run = if (prev != null && prev.plusDays(1) == d) run + 1 else 1
+            prev = d
+            while (streakIndex < streakSteps.size && run >= streakSteps[streakIndex]) {
+                reached += Milestone("${streakSteps[streakIndex]} Tage in Folge", "jeden Tag Musik gehört", startOf(d))
+                streakIndex++
+            }
+        }
+
+        // Stunden je Interpret (je Interpret nur die höchste erreichte Stufe)
+        val artistSteps = listOf(5, 10, 25, 50, 100, 250)
+        val perArtist = HashMap<Long, Long>()
+        val best = HashMap<Long, Pair<Int, Long>>()
+        val names = HashMap<Long, String>()
+        for (p in plays) for (ref in input.artists[p.songId].orEmpty()) {
+            names[ref.id] = ref.name
+            val before = perArtist[ref.id] ?: 0L
+            val after = before + p.listenedMs
+            perArtist[ref.id] = after
+            artistSteps.lastOrNull { after >= it * 3_600_000L && before < it * 3_600_000L }?.let { best[ref.id] = it to p.startedAt }
+        }
+        best.entries.sortedByDescending { it.value.first }.take(5).forEach { (id, v) ->
+            reached += Milestone("${v.first} Stunden ${names[id]}", "Interpret", v.second)
+        }
+        return reached.sortedByDescending { it.reachedAt } to next
     }
 
     fun tagQuality(): TagQuality {

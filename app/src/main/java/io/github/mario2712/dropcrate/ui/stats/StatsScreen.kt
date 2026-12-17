@@ -72,6 +72,12 @@ import io.github.mario2712.dropcrate.ui.library.formatDuration
 import io.github.mario2712.dropcrate.ui.library.songCountLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlin.math.roundToInt
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.PlayArrow
 import java.text.DateFormat
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -114,7 +120,11 @@ fun StatsScreen(vm: LibraryViewModel, actions: LibraryActions) {
                 TopList(top, metric) { index, entry -> openTop(actions, category, top.orEmpty(), index, entry) }
             }
             StatsSection.HISTORY -> History(engine)
-            StatsSection.LIBRARY -> Library(engine, vm, onSkipped = { actions.navigate(LibDest.Skipped) }) { actions.navigate(LibDest.Duplicates) }
+            StatsSection.LIBRARY -> Library(
+                engine, vm,
+                onUnheard = { actions.navigate(LibDest.UnheardAlbums) },
+                onSkipped = { actions.navigate(LibDest.Skipped) },
+            ) { actions.navigate(LibDest.Duplicates) }
             StatsSection.TAGS -> Tags(engine) { actions.navigate(LibDest.TagIssueList(it)) }
         }
     }
@@ -173,6 +183,7 @@ private fun TileRow(vararg tiles: Pair<String, String>) {
 @Composable
 private fun Overview(engine: StatsEngine) {
     val o = remember(engine) { engine.overview() }
+    val milestones = remember(engine) { engine.milestones() }
     LazyColumn(Modifier.fillMaxSize()) {
         item { SectionTitle("Hörzeit") }
         item { TileRow("Heute" to formatListening(o.todayMs), "Diese Woche" to formatListening(o.weekMs)) }
@@ -181,6 +192,18 @@ private fun Overview(engine: StatsEngine) {
         item { SectionTitle("Wiedergaben") }
         item { TileRow("Gespielt" to "${o.plays}×", "Verschiedene Titel" to o.distinctSongs.toString()) }
         item { TileRow("Serie" to if (o.streakDays == 1) "1 Tag" else "${o.streakDays} Tage in Folge") }
+        val (reached, next) = milestones
+        if (reached.isNotEmpty() || next.isNotEmpty()) item { SectionTitle("Meilensteine") }
+        items(reached.take(8).size) { i -> MilestoneRow(reached[i]) }
+        if (next.isNotEmpty()) {
+            item {
+                Text(
+                    "Nächste Ziele: " + next.joinToString(" · ") { "${it.title} (${it.detail})" },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+            }
+        }
         item {
             Text(
                 o.firstPlay?.let { "Aufgezeichnet seit " + DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it)) + "." }
@@ -196,7 +219,9 @@ private fun Overview(engine: StatsEngine) {
 private fun TopList(entries: List<TopEntry>?, metric: StatMetric, onClick: (Int, TopEntry) -> Unit) {
     when {
         entries == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        entries.isEmpty() -> EmptyHint("In diesem Zeitraum wurde noch nichts gespielt.")
+        entries.isEmpty() -> EmptyHint(
+            if (metric == StatMetric.SKIPS) "In diesem Zeitraum wurde nichts übersprungen." else "In diesem Zeitraum wurde noch nichts gespielt.",
+        )
         else -> {
           // Jede neue Liste (anderer Zeitraum, Kategorie oder Maß) beginnt oben. Bewusst ohne Item-Schlüssel: IDs
           // verschiedener Kategorien können gleich sein, dann würde die Liste an der „alten“ Stelle stehen bleiben.
@@ -211,10 +236,18 @@ private fun TopList(entries: List<TopEntry>?, metric: StatMetric, onClick: (Int,
                     Text("${i + 1}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(36.dp))
                     Column(Modifier.weight(1f)) {
                         Text(e.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        e.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        val sub = listOfNotNull(
+                            e.subtitle,
+                            if (metric == StatMetric.SKIPS) "von ${e.started} Starts · Ø nach ${formatDuration(e.avgSkipAfterMs)}" else null,
+                        ).joinToString(" · ")
+                        if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text(
-                        if (metric == StatMetric.COUNT) "${e.plays}×" else formatListening(e.listenedMs),
+                        when (metric) {
+                            StatMetric.COUNT -> "${e.plays}×"
+                            StatMetric.TIME -> formatListening(e.listenedMs)
+                            StatMetric.SKIPS -> "${e.skips}× · ${e.skipPercent} %"
+                        },
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -406,7 +439,9 @@ private fun HBars(items: List<Pair<String, Int>>) {
 }
 
 @Composable
-private fun Library(engine: StatsEngine, vm: LibraryViewModel, onSkipped: () -> Unit, onDuplicates: () -> Unit) {
+private fun Library(engine: StatsEngine, vm: LibraryViewModel, onUnheard: () -> Unit, onSkipped: () -> Unit, onDuplicates: () -> Unit) {
+    val unheard = remember(engine) { engine.unheardAlbums().size }
+    val decadeShares = remember(engine) { engine.decadeComparison() }
     val duplicates by vm.duplicateSongs.collectAsStateWithLifecycle()
     val skippedLocal by vm.skippedLocal.collectAsStateWithLifecycle()
     val skippedDropbox by vm.skippedDropbox.collectAsStateWithLifecycle()
@@ -420,6 +455,14 @@ private fun Library(engine: StatsEngine, vm: LibraryViewModel, onSkipped: () -> 
         item {
             val pct = if (l.songs > 0) l.neverPlayed * 100 / l.songs else 0
             TileRow("Nie gespielt" to "${l.neverPlayed} ($pct %)")
+        }
+        item {
+            NavRow(
+                "Ungehörte Alben",
+                if (unheard == 0) "Keine – aus jedem Album lief schon mindestens ein Titel" else "Alben, aus denen du noch keinen Titel gehört hast",
+                if (unheard == 1) "1 Album" else "$unheard Alben",
+                enabled = unheard > 0, onClick = onUnheard,
+            )
         }
         item {
             // Songs mit mehreren Dateien derselben Quelle (erklärt Abweichungen zwischen Titel- und Dateianzahl)
@@ -461,9 +504,9 @@ private fun Library(engine: StatsEngine, vm: LibraryViewModel, onSkipped: () -> 
             item { SectionTitle("Häufigste Genres") }
             item { HBars(l.genres) }
         }
-        if (l.decades.isNotEmpty()) {
-            item { SectionTitle("Nach Jahrzehnt") }
-            item { HBars(l.decades) }
+        if (decadeShares.isNotEmpty()) {
+            item { SectionTitle("Zeitreise nach Jahrzehnt") }
+            item { DecadeCompare(decadeShares) }
         }
         item { Spacer(Modifier.height(16.dp)) }
     }
@@ -594,6 +637,131 @@ fun SkippedDetail(vm: LibraryViewModel, actions: LibraryActions) {
                         paths[i], style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                     )
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun NavRow(title: String, subtitle: String, value: String, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (enabled) Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun MilestoneRow(m: io.github.mario2712.dropcrate.data.stats.Milestone) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(androidx.compose.material.icons.Icons.Filled.EmojiEvents, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(m.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (m.detail.isNotBlank()) Text(m.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        m.reachedAt?.let {
+            Text(DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.GERMANY).format(Date(it)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Je Jahrzehnt zwei Balken: Anteil an der Bibliothek (grau) und an der Hörzeit (Akzent). */
+@Composable
+private fun DecadeCompare(items: List<io.github.mario2712.dropcrate.data.stats.DecadeShare>) {
+    val accent = MaterialTheme.colorScheme.primary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    val max = items.maxOf { maxOf(it.library, it.listened) }.coerceAtLeast(0.01f)
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
+            Box(Modifier.size(10.dp).background(muted, RoundedCornerShape(2.dp)))
+            Text(" Bibliothek (Titel)   ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(Modifier.size(10.dp).background(accent, RoundedCornerShape(2.dp)))
+            Text(" Gehört (Hörzeit)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        items.forEach { d ->
+            Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(d.label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(56.dp))
+                Column(Modifier.weight(1f)) {
+                    Box(Modifier.fillMaxWidth((d.library / max).coerceAtLeast(0.005f)).height(8.dp).background(muted, RoundedCornerShape(2.dp)))
+                    Spacer(Modifier.height(2.dp))
+                    Box(Modifier.fillMaxWidth((d.listened / max).coerceAtLeast(0.005f)).height(8.dp).background(accent, RoundedCornerShape(2.dp)))
+                }
+                Text(
+                    "${(d.library * 100).roundToInt()} / ${(d.listened * 100).roundToInt()} %",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 8.dp).width(64.dp),
+                )
+            }
+        }
+    }
+}
+
+private enum class UnheardSort(val label: String) { ARTIST("Interpret"), YEAR("Jahr"), LENGTH("Länge") }
+
+/** Alben, aus denen noch kein Titel gehört wurde – Antippen öffnet das Album, ▶ spielt es ab. */
+@Composable
+fun UnheardAlbumsDetail(vm: LibraryViewModel, actions: LibraryActions) {
+    LaunchedEffect(Unit) { if (vm.statsInput.value == null) vm.refreshStats() }
+    val input by vm.statsInput.collectAsStateWithLifecycle()
+    var sort by rememberSaveable { mutableStateOf(UnheardSort.ARTIST) }
+    val albums = remember(input) {
+        input?.let { StatsEngine(it, ZoneId.systemDefault(), System.currentTimeMillis()).unheardAlbums() }
+    }
+    val sorted = remember(albums, sort) {
+        albums.orEmpty().let { list ->
+            when (sort) {
+                UnheardSort.ARTIST -> list.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.artist.orEmpty() + "\u0000" + it.title })
+                UnheardSort.YEAR -> list.sortedWith(compareByDescending<io.github.mario2712.dropcrate.data.stats.UnheardAlbum> { it.year ?: 0 }.thenBy { it.title })
+                UnheardSort.LENGTH -> list.sortedByDescending { it.durationMs }
+            }
+        }
+    }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    Column(Modifier.fillMaxSize()) {
+        DetailHeader("Ungehörte Alben", subtitle = albums?.let { if (it.size == 1) "1 Album" else "${it.size} Alben" }, onBack = actions.back)
+        io.github.mario2712.dropcrate.ui.library.ChipRow(UnheardSort.entries.map { it to it.label }, sort) { sort = it }
+        if (albums == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            return
+        }
+        if (sorted.isEmpty()) {
+            EmptyHint("Aus jedem Album lief schon mindestens ein Titel.")
+            return
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            itemsIndexed(sorted, key = { _, a -> a.albumId }) { _, a ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { actions.navigate(LibDest.Album(a.albumId, a.title)) }
+                        .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    io.github.mario2712.dropcrate.ui.library.CoverImage(vm.coverFile(a.coverKey), size = 52.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(a.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            listOfNotNull(a.artist, a.year?.toString(), songCountLabel(a.songCount), formatDuration(a.durationMs)).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    androidx.compose.material3.IconButton(onClick = {
+                        scope.launch {
+                            val ids = vm.songsOfAlbum(a.albumId).first().map { it.songId }
+                            actions.onPlayAll(QueueSource(QueueSourceType.ALBUM, a.albumId.toString(), a.title), ids, false)
+                        }
+                    }) {
+                        Icon(androidx.compose.material.icons.Icons.Filled.PlayArrow, contentDescription = "Album abspielen", tint = MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
         }
