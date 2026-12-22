@@ -2,6 +2,8 @@ package io.github.mario2712.dropcrate.ui.library
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -126,6 +128,7 @@ fun AlbumsTab(vm: LibraryViewModel, actions: LibraryActions) {
     var sort by rememberSaveable { mutableStateOf(AlbumSort.TITLE) }
     var kind by rememberSaveable { mutableStateOf(AlbumKind.ALL) }
     Column(Modifier.fillMaxSize()) {
+        AreaRow(vm)
         ChipRow(AlbumKind.entries.map { it to it.label }, kind) { kind = it }
         FilterBar(query, { query = it }, "Alben durchsuchen …", AlbumSort.entries.map { it to it.label }, sort, { sort = it }, onShuffleAll = actions.onShuffleAll)
         val shown = remember(albums, query, sort, kind, comp, singles) {
@@ -210,6 +213,7 @@ fun ArtistsTab(vm: LibraryViewModel, actions: LibraryActions) {
         }
     }
     Column(Modifier.fillMaxSize()) {
+        AreaRow(vm)
         ChipRow(ROLE_CHIPS, role) { role = it }
         val label = ROLE_CHIPS.first { it.first == role }.second
         FilterBar(query, { query = it }, "$label durchsuchen …", NamedSort.entries.map { it to it.label }, sort, { sort = it }, onShuffleAll = actions.onShuffleAll)
@@ -248,6 +252,7 @@ fun GenresTab(vm: LibraryViewModel, actions: LibraryActions) {
     val collections by vm.collections.collectAsStateWithLifecycle()
     val source = if (mode == GenreMode.GENRES) genres else collections
     Column(Modifier.fillMaxSize()) {
+        AreaRow(vm)
         ChipRow(GenreMode.entries.map { it to it.label }, mode) { mode = it }
         FilterBar(query, { query = it }, "${mode.label} durchsuchen …", NamedSort.entries.map { it to it.label }, sort, { sort = it }, onShuffleAll = actions.onShuffleAll)
         val shown = remember(source, query, sort) {
@@ -291,3 +296,37 @@ fun albumArtistLabel(albumArtist: String, comp: io.github.mario2712.dropcrate.da
 fun albumPlaceholder(album: AlbumRow, singles: io.github.mario2712.dropcrate.data.library.SingleTracks): String? =
     if (singles.isSinglesAlbum(album.title)) io.github.mario2712.dropcrate.data.library.SingleTracks.yearOf(album.title, album.year)?.toString() ?: album.title
     else null
+
+
+/**
+ * Umschalter „Musik | Soundtracks | Alle“ oben in Alben, Interpreten und Genres. Die Wahl gilt in allen drei Tabs
+ * und bleibt gespeichert. Soundtracks = Titel in den eingestellten Ordnern (Mehr → Bibliothek → Soundtracks).
+ */
+@Composable
+fun AreaRow(vm: LibraryViewModel) {
+    val folders by vm.soundtrackFolders.collectAsStateWithLifecycle()
+    if (folders.isEmpty()) return
+    val area by vm.libraryArea.collectAsStateWithLifecycle()
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+    ) {
+        LibraryArea.entries.forEach { a ->
+            val selected = a == area
+            androidx.compose.material3.Surface(
+                onClick = { vm.setLibraryArea(a) },
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                color = if (selected) androidx.compose.material3.MaterialTheme.colorScheme.primary else androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = if (selected) androidx.compose.material3.MaterialTheme.colorScheme.onPrimary else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            ) {
+                androidx.compose.material3.Text(
+                    a.label,
+                    style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+            }
+        }
+    }
+}

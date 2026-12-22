@@ -54,6 +54,20 @@ class LibrarySettings(private val context: Context) {
     private val queueCleanupDaysKey = intPreferencesKey("queue_cleanup_days")
     private val compilationNamesKey = stringPreferencesKey("compilation_names")
     private val singlesPrefixesKey = stringPreferencesKey("singles_prefixes")
+    private val soundtrackFoldersKey = stringPreferencesKey("soundtrack_folders")
+    private val libraryAreaKey = androidx.datastore.preferences.core.intPreferencesKey("library_area")
+
+    /** Oberste Ordner unter dem Musikordner, deren Titel als Soundtracks gelten (z. B. „Scores“). */
+    val soundtrackFolders: Flow<List<String>> = context.libraryDataStore.data.map { prefs ->
+        prefs[soundtrackFoldersKey]?.let(::decode) ?: DEFAULT_SOUNDTRACK_FOLDERS
+    }
+    suspend fun setSoundtrackFolders(folders: List<String>) {
+        context.libraryDataStore.edit { it[soundtrackFoldersKey] = encode(folders) }
+    }
+
+    /** Bereich der Tabs Alben, Interpreten und Genres: 0 = Alle, 1 = Soundtracks, 2 = Musik (ohne Soundtracks). */
+    val libraryArea: Flow<Int> = context.libraryDataStore.data.map { it[libraryAreaKey] ?: 0 }
+    suspend fun setLibraryArea(area: Int) { context.libraryDataStore.edit { it[libraryAreaKey] = area } }
 
     /** Albumtitel-Präfixe für Einzeltitel-Hüllen (z. B. „Non-Album Tracks“). */
     val singlesPrefixes: Flow<List<String>> = context.libraryDataStore.data.map { prefs ->
@@ -146,6 +160,7 @@ class LibrarySettings(private val context: Context) {
 
     companion object {
         const val DEFAULT_MAX_QUEUES = 5
+        val DEFAULT_SOUNDTRACK_FOLDERS = listOf("Scores")
         const val DEFAULT_CACHE_MB = 1024
         const val DEFAULT_PREFETCH = 2
         const val DEFAULT_QUEUE_CLEANUP_DAYS = 7

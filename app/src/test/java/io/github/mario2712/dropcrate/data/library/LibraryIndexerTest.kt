@@ -113,7 +113,7 @@ class LibraryIndexerTest {
     private fun songs() = runBlocking { db.indexDao().allSongs() }
     private fun filesOf(songId: String) = runBlocking { db.indexDao().filesOfSong(songId) }
     private fun localFiles() = runBlocking { db.indexDao().filesBySource(FileSource.LOCAL) }
-    private fun persons(role: PersonRole) = runBlocking { db.browseDao().observePersons(role).first() }
+    private fun persons(role: PersonRole) = runBlocking { db.browseDao().observePersons(role, 0, "").first() }
 
     // ---------- Grundfunktion ----------
 
@@ -139,15 +139,15 @@ class LibraryIndexerTest {
         assertNotNull(song.audioFingerprint)
         assertNotNull(song.metadataKey)
 
-        val albums = runBlocking { db.browseDao().observeAlbums().first() }
+        val albums = runBlocking { db.browseDao().observeAlbums(0, "").first() }
         assertEquals("City of Evil", albums.single().title)
         assertEquals("Avenged Sevenfold", albums.single().albumArtistDisplay)
         assertEquals(2005, albums.single().year)
 
         assertEquals(listOf("Avenged Sevenfold"), persons(PersonRole.ARTIST).map { it.name })
         assertEquals(listOf("M. Shadows", "The Rev"), persons(PersonRole.COMPOSER).map { it.name })
-        assertEquals(listOf("Hard Rock", "Heavy Metal"), runBlocking { db.browseDao().observeGenres().first() }.map { it.name })
-        assertEquals(listOf("Lieblingsalben"), runBlocking { db.browseDao().observeCollections().first() }.map { it.name })
+        assertEquals(listOf("Hard Rock", "Heavy Metal"), runBlocking { db.browseDao().observeGenres(0, "").first() }.map { it.name })
+        assertEquals(listOf("Lieblingsalben"), runBlocking { db.browseDao().observeCollections(0, "").first() }.map { it.name })
     }
 
     @Test
@@ -169,7 +169,7 @@ class LibraryIndexerTest {
         put("1.mp3", mp3(title = "T1", artist = "Guest A", albumArtist = "Alan Silvestri", album = "The Avengers", track = "1", audioSeed = 1))
         put("2.mp3", mp3(title = "T2", artist = "Guest B", albumArtist = "Alan Silvestri", album = "The Avengers", track = "2", audioSeed = 2))
         scan()
-        val albums = runBlocking { db.browseDao().observeAlbums().first() }
+        val albums = runBlocking { db.browseDao().observeAlbums(0, "").first() }
         assertEquals(1, albums.size)
         assertEquals(2, albums.single().songCount)
         assertEquals(listOf("Alan Silvestri"), persons(PersonRole.ALBUM_ARTIST).map { it.name })
@@ -180,7 +180,7 @@ class LibraryIndexerTest {
         put("x.mp3", mp3(album = null))
         scan()
         assertNull(songs().single().albumId)
-        assertTrue(runBlocking { db.browseDao().observeAlbums().first() }.isEmpty())
+        assertTrue(runBlocking { db.browseDao().observeAlbums(0, "").first() }.isEmpty())
     }
 
     @Test
@@ -204,7 +204,7 @@ class LibraryIndexerTest {
         assertEquals(1, covers.saved.size)
         val key = covers.saved.keys.single()
         assertTrue(songs().all { it.coverKey == key })
-        assertEquals(key, runBlocking { db.browseDao().observeAlbums().first() }.single().coverKey)
+        assertEquals(key, runBlocking { db.browseDao().observeAlbums(0, "").first() }.single().coverKey)
     }
 
     // ---------- Inkrementeller Scan ----------
@@ -246,7 +246,7 @@ class LibraryIndexerTest {
         assertEquals(1, songs().size)
         assertEquals(FileStatus.MISSING, filesOf(id).single().status)
         // Nicht verfügbare Songs erscheinen nicht in den Tabs
-        assertTrue(runBlocking { db.browseDao().observeAlbums().first() }.isEmpty())
+        assertTrue(runBlocking { db.browseDao().observeAlbums(0, "").first() }.isEmpty())
         assertEquals(0, runBlocking { db.browseDao().observeAvailableSongCount().first() })
     }
 
@@ -404,9 +404,9 @@ class LibraryIndexerTest {
     fun `resplit with changed separators reassigns album artist key`() {
         put("a.mp3", mp3(albumArtist = "Simon & Garfunkel", album = "Bookends"))
         scan()
-        assertEquals("Simon; Garfunkel", runBlocking { db.browseDao().observeAlbums().first() }.single().albumArtistDisplay)
+        assertEquals("Simon; Garfunkel", runBlocking { db.browseDao().observeAlbums(0, "").first() }.single().albumArtistDisplay)
         runBlocking { indexer.resplitAll(MultiValueSplitter(separators = listOf(";"))) }
-        val albums = runBlocking { db.browseDao().observeAlbums().first() }
+        val albums = runBlocking { db.browseDao().observeAlbums(0, "").first() }
         assertEquals(listOf("Simon & Garfunkel"), albums.map { it.albumArtistDisplay })
     }
 
@@ -416,7 +416,25 @@ class LibraryIndexerTest {
         scan()
         put("a.mp3", mp3(genre = "Pop"), mtime = now + 3)
         scan()
-        assertEquals(listOf("Pop"), runBlocking { db.browseDao().observeGenres().first() }.map { it.name })
+        assertEquals(listOf("Pop"), runBlocking { db.browseDao().observeGenres(0, "").first() }.map { it.name })
+    }
+
+    @Test
+    fun `library area separates soundtrack folders`() {
+        put("Scores/Avengers/01.mp3", mp3(title = "Portals", artist = "Alan Silvestri", album = "Avengers Endgame", genre = "Score", audioSeed = 21))
+        put("Rock/Paramore/01.mp3", mp3(title = "Misery Business", artist = "Paramore", album = "Riot!", genre = "Rock", audioSeed = 22))
+        scan()
+        val dao = db.browseDao()
+        val f = "|scores|"
+        runBlocking {
+            assertEquals(listOf("Avengers Endgame"), dao.observeAlbums(1, f).first().map { it.title })
+            assertEquals(listOf("Riot!"), dao.observeAlbums(2, f).first().map { it.title })
+            assertEquals(2, dao.observeAlbums(0, f).first().size)
+            assertEquals(listOf("Paramore"), dao.observePersons(PersonRole.ARTIST, 2, f).first().map { it.name })
+            assertEquals(listOf("Score"), dao.observeGenres(1, f).first().map { it.name })
+            // Groß-/Kleinschreibung des Ordners egal, andere Ordner zählen nicht
+            assertEquals(2, dao.observeAlbums(2, "|filmmusik|").first().size)
+        }
     }
 
     @Test

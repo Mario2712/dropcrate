@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -321,10 +322,33 @@ class LibraryViewModel @Inject constructor(
     val songCount: StateFlow<Int> = browse.observeAvailableSongCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), 0)
     val folderSongs: StateFlow<List<FolderSongRow>> =
         browse.observeFolderSongs().stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), emptyList())
-    val albums: StateFlow<List<AlbumRow>> = browse.observeAlbums().stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), emptyList())
-    val genres: StateFlow<List<NamedCountRow>> = browse.observeGenres().stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), emptyList())
-    val collections: StateFlow<List<NamedCountRow>> =
-        browse.observeCollections().stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), emptyList())
+    /** Bereich „Musik / Soundtracks / Alle“ für Alben, Interpreten und Genres (gilt in allen drei Tabs gleich). */
+    val libraryArea: StateFlow<LibraryArea> = settings.libraryArea.map { LibraryArea.fromCode(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LibraryArea.ALL)
+    fun setLibraryArea(area: LibraryArea) { viewModelScope.launch { settings.setLibraryArea(area.code) } }
+    val soundtrackFolders: StateFlow<List<String>> =
+        settings.soundtrackFolders.stateIn(viewModelScope, SharingStarted.Eagerly, io.github.mario2712.dropcrate.data.library.LibrarySettings.DEFAULT_SOUNDTRACK_FOLDERS)
+    fun setSoundtrackFolders(input: String) {
+        viewModelScope.launch {
+            settings.setSoundtrackFolders(input.split(',').map { it.trim().trim('/') }.filter { it.isNotEmpty() && '/' !in it }.distinct())
+        }
+    }
+    private val areaArgs = kotlinx.coroutines.flow.combine(libraryArea, soundtrackFolders) { a, f ->
+        a.code to f.joinToString("|", prefix = "|", postfix = "|") { it.lowercase() }
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val albums: StateFlow<List<AlbumRow>> = areaArgs.flatMapLatest { (a, f) -> browse.observeAlbums(a, f) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), emptyList())
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val genres: StateFlow<List<NamedCountRow>> = areaArgs.flatMapLatest { (a, f) -> browse.observeGenres(a, f) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), emptyList())
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val collections: StateFlow<List<NamedCountRow>> = areaArgs.flatMapLatest { (a, f) -> browse.observeCollections(a, f) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), emptyList())
+
+    /** Alle Alben unabhängig vom Bereich (z. B. für den Album-Kopf, wenn das Album aus einer anderen Ansicht geöffnet wird). */
+    val allAlbums: StateFlow<List<AlbumRow>> = browse.observeAlbums(0, "").stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), emptyList())
 
     val localRoot: StateFlow<String> = settings.localRoot.stateIn(viewModelScope, SharingStarted.Eagerly, "")
     val separators: StateFlow<List<String>> = settings.separators.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -353,7 +377,9 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch { _exceptions.value = scanner.exceptions() }
     }
 
-    fun persons(role: PersonRole): Flow<List<io.github.mario2712.dropcrate.data.db.PersonListRow>> = browse.observePersons(role)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun persons(role: PersonRole): Flow<List<io.github.mario2712.dropcrate.data.db.PersonListRow>> =
+        areaArgs.flatMapLatest { (a, f) -> browse.observePersons(role, a, f) }
 
     val albumInMediaControls: StateFlow<Boolean> = settings.albumInMediaControls.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     fun setAlbumInMediaControls(enabled: Boolean) { viewModelScope.launch { settings.setAlbumInMediaControls(enabled) } }

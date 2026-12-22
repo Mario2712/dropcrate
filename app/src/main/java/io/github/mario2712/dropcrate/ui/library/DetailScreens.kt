@@ -29,7 +29,7 @@ import io.github.mario2712.dropcrate.data.db.SongRow
 @Composable
 fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActions) {
     val songs by remember(dest.albumId) { vm.songsOfAlbum(dest.albumId) }.collectAsStateWithLifecycle(emptyList())
-    val album = vm.albums.collectAsStateWithLifecycle().value.firstOrNull { it.albumId == dest.albumId }
+    val album = vm.allAlbums.collectAsStateWithLifecycle().value.firstOrNull { it.albumId == dest.albumId }
     val totalMs = songs.sumOf { it.durationMs }
     // Fehlende CD-Nummer zählt als CD 1
     val multiDisc = songs.map { it.discNo ?: 1 }.distinct().size > 1

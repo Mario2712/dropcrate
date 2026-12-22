@@ -128,6 +128,8 @@ fun MoreScreen(vm: LibraryViewModel) {
     val markFavorites by vm.markFavoritesInLists.collectAsStateWithLifecycle()
     val albumInControls by vm.albumInMediaControls.collectAsStateWithLifecycle()
     val singlesPrefixes by vm.singlesPrefixes.collectAsStateWithLifecycle()
+    val soundtrackFolders by vm.soundtrackFolders.collectAsStateWithLifecycle()
+    var editSoundtracks by rememberSaveable { mutableStateOf(false) }
     var editSingles by rememberSaveable { mutableStateOf(false) }
     var editCompilations by rememberSaveable { mutableStateOf(false) }
     var confirmReindex by rememberSaveable { mutableStateOf(false) }
@@ -184,6 +186,15 @@ fun MoreScreen(vm: LibraryViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 InfoRow("Albumtitel beginnt mit", singlesPrefixes.joinToString(", "), onClick = { editSingles = true })
+
+                Section("Soundtracks")
+                Text(
+                    "Titel in diesen Ordnern (direkt unter dem Musikordner) gelten als Soundtracks. In Alben, Interpreten und Genres " +
+                        "schaltest du oben zwischen „Musik“, „Soundtracks“ und „Alle“ um. Ordner, Suche, Playlists und Statistiken zeigen immer alles.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                InfoRow("Soundtrack-Ordner", soundtrackFolders.joinToString(", ").ifEmpty { "keine (Umschalter ausgeblendet)" }, onClick = { editSoundtracks = true })
 
                 Section("Favoriten")
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -466,6 +477,15 @@ fun MoreScreen(vm: LibraryViewModel) {
             },
             confirmButton = { TextButton(onClick = { confirmReindex = false; vm.reindexAll() }) { Text("Neu einlesen") } },
             dismissButton = { TextButton(onClick = { confirmReindex = false }) { Text("Abbrechen") } },
+        )
+    }
+    if (editSoundtracks) {
+        TextInputDialog(
+            title = "Soundtrack-Ordner",
+            initial = soundtrackFolders.joinToString(", "),
+            hint = "Namen von Ordnern direkt unter dem Musikordner, durch Komma getrennt, z. B. Scores. Leer lassen blendet den Umschalter aus.",
+            onDismiss = { editSoundtracks = false },
+            onConfirm = { vm.setSoundtrackFolders(it); editSoundtracks = false },
         )
     }
     if (editSingles) {

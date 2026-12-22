@@ -228,10 +228,13 @@ interface BrowseDao {
                COALESCE(a.coverKey, MAX(s.coverKey)) AS coverKey
         FROM album a JOIN song s ON s.albumId = a.albumId
         WHERE EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK')
+          AND (:area = 0 OR (EXISTS (SELECT 1 FROM song_file af WHERE af.songId = s.songId AND af.status = 'OK'
+               AND instr(:folders, '|' || lower(substr(af.relativePath, 1, instr(af.relativePath, '/') - 1)) || '|') > 0)) = (:area = 1))
         GROUP BY a.albumId
         """,
     )
-    fun observeAlbums(): Flow<List<AlbumRow>>
+    /** [area]: 0 = alles, 1 = nur Soundtracks, 2 = ohne Soundtracks; [folders] = „|scores|…|“ (oberste Ordner, klein). */
+    fun observeAlbums(area: Int, folders: String): Flow<List<AlbumRow>>
 
     @Query(
         """
@@ -239,33 +242,39 @@ interface BrowseDao {
         FROM person p JOIN song_person sp ON sp.personId = p.personId
         WHERE sp.role = :role
           AND EXISTS (SELECT 1 FROM song_file f WHERE f.songId = sp.songId AND f.status = 'OK')
+          AND (:area = 0 OR (EXISTS (SELECT 1 FROM song_file af WHERE af.songId = sp.songId AND af.status = 'OK'
+               AND instr(:folders, '|' || lower(substr(af.relativePath, 1, instr(af.relativePath, '/') - 1)) || '|') > 0)) = (:area = 1))
         GROUP BY p.personId
         ORDER BY p.name COLLATE NOCASE
         """,
     )
-    fun observePersons(role: PersonRole): Flow<List<PersonListRow>>
+    fun observePersons(role: PersonRole, area: Int, folders: String): Flow<List<PersonListRow>>
 
     @Query(
         """
         SELECT g.genreId AS id, g.name AS name, COUNT(DISTINCT sg.songId) AS songCount
         FROM genre g JOIN song_genre sg ON sg.genreId = g.genreId
         WHERE EXISTS (SELECT 1 FROM song_file f WHERE f.songId = sg.songId AND f.status = 'OK')
+          AND (:area = 0 OR (EXISTS (SELECT 1 FROM song_file af WHERE af.songId = sg.songId AND af.status = 'OK'
+               AND instr(:folders, '|' || lower(substr(af.relativePath, 1, instr(af.relativePath, '/') - 1)) || '|') > 0)) = (:area = 1))
         GROUP BY g.genreId
         ORDER BY g.name COLLATE NOCASE
         """,
     )
-    fun observeGenres(): Flow<List<NamedCountRow>>
+    fun observeGenres(area: Int, folders: String): Flow<List<NamedCountRow>>
 
     @Query(
         """
         SELECT c.collectionId AS id, c.name AS name, COUNT(DISTINCT sc.songId) AS songCount
         FROM collection c JOIN song_collection sc ON sc.collectionId = c.collectionId
         WHERE EXISTS (SELECT 1 FROM song_file f WHERE f.songId = sc.songId AND f.status = 'OK')
+          AND (:area = 0 OR (EXISTS (SELECT 1 FROM song_file af WHERE af.songId = sc.songId AND af.status = 'OK'
+               AND instr(:folders, '|' || lower(substr(af.relativePath, 1, instr(af.relativePath, '/') - 1)) || '|') > 0)) = (:area = 1))
         GROUP BY c.collectionId
         ORDER BY c.name COLLATE NOCASE
         """,
     )
-    fun observeCollections(): Flow<List<NamedCountRow>>
+    fun observeCollections(area: Int, folders: String): Flow<List<NamedCountRow>>
 
     // ---------- Songlisten ----------
 
