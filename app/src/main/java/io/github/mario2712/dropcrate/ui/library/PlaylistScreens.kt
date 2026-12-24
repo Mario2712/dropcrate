@@ -105,15 +105,30 @@ fun PlaylistsTab(vm: LibraryViewModel, actions: LibraryActions) {
 
 @Composable
 fun SmartListDetail(vm: LibraryViewModel, dest: LibDest.Smart, actions: LibraryActions) {
-    val songs by remember(dest.kind) { vm.smartList(dest.kind) }.collectAsStateWithLifecycle(emptyList())
+    val allSongs by remember(dest.kind) { vm.smartList(dest.kind) }.collectAsStateWithLifecycle(emptyList())
+    // Favoriten: Umschalter „Musik | Soundtracks | Alle“ wie in Alben/Interpreten/Genres (gleiche Einstellung)
+    val withArea = dest.kind == SmartList.FAVORITES
+    val area by vm.libraryArea.collectAsStateWithLifecycle()
+    val folders by vm.soundtrackFolders.collectAsStateWithLifecycle()
+    val songs = remember(allSongs, area, folders, withArea) {
+        if (!withArea || area == LibraryArea.ALL || folders.isEmpty()) allSongs
+        else {
+            val set = folders.map { it.lowercase() }.toSet()
+            fun soundtrack(path: String?) = path?.substringBefore('/', "")?.lowercase()?.let { it in set } == true
+            allSongs.filter { soundtrack(it.relativePath) == (area == LibraryArea.SOUNDTRACKS) }
+        }
+    }
     val source = QueueSource(QueueSourceType.SMART_LIST, dest.kind.name, dest.kind.label)
     val ids = songs.map { it.songId }
     RegisterSelectable(ids)
     Column(Modifier.fillMaxSize()) {
         DetailHeader(dest.kind.label, subtitle = songSummary(songs.size, songs.sumOf { it.durationMs }), onBack = actions.back)
+        if (withArea) AreaRow(vm)
         if (songs.isEmpty()) {
             EmptyHint(
                 when (dest.kind) {
+                    SmartList.FAVORITES if allSongs.isNotEmpty() ->
+                        if (area == LibraryArea.SOUNDTRACKS) "Noch keine Soundtrack-Favoriten." else "Noch keine Favoriten außerhalb der Soundtracks."
                     SmartList.FAVORITES -> "Noch keine Favoriten. Tippe im Wiedergabe-Tab auf das Herz."
                     SmartList.RECENTLY_PLAYED, SmartList.MOST_PLAYED -> "Noch nichts gespielt."
                     SmartList.FORGOTTEN -> "Keine Titel, die früher oft gespielt wurden und seit über 3 Monaten nicht mehr liefen."
