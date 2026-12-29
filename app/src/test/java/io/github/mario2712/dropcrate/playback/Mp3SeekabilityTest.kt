@@ -25,7 +25,8 @@ import org.robolectric.annotation.Config
 
 /**
  * Nachbau einer gemeldeten Datei: CBR 128 kbit/s ohne Xing/Info/VBRI-Kopf, großes Cover (APIC) im ID3v2.3-Tag,
- * MP3Gain-APE-Tag am Ende. Prüft, ob Media3 sie als spulbar erkennt.
+ * MP3Gain-APE-Tag am Ende. Prüft, ob Media3 sie mit der App-Konfiguration als spulbar erkennt – auch wenn die
+ * Dateigröße unbekannt ist (Dropbox-Stream). Ohne „ConstantBitrateSeekingAlways“ war sie dort nicht spulbar.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -60,7 +61,7 @@ class Mp3SeekabilityTest {
     }
 
     private fun appExtractor(): Extractor =
-        DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true).createExtractors().first { it is Mp3Extractor }
+        DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true).setConstantBitrateSeekingAlwaysEnabled(true).createExtractors().first { it is Mp3Extractor }
 
     @Test
     fun `cbr file without seek header is seekable with known length`() {
