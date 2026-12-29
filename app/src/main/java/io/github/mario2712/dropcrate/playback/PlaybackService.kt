@@ -89,7 +89,13 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(streaming.playerFactory))
+            // MP3s ohne Xing/VBRI-Kopf sind sonst nicht spulbar: Position über die Bitrate schätzen (wie andere Player)
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(
+                    streaming.playerFactory,
+                    androidx.media3.extractor.DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true),
+                ),
+            )
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
                 /* handleAudioFocus = */ true,
