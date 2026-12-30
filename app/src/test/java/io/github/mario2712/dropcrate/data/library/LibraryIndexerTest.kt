@@ -466,6 +466,22 @@ class LibraryIndexerTest {
     }
 
     @Test
+    fun `soundtrack album with an original song stays in the soundtrack area`() {
+        put("Scores/Falcon/01.mp3", mp3(title = "Main Theme", artist = "Henry Jackman", album = "Falcon Score", albumArtist = "Henry Jackman", audioSeed = 41))
+        put("Curtis Harding/Face Your Fear/05.mp3", mp3(title = "On and On", artist = "Curtis Harding", album = "Face Your Fear", audioSeed = 42,
+            extra = listOf(TestAudio.Frame("TXXX", TestAudio.txxxData("DROPCRATE_ALSO_ON", "Falcon Score | Henry Jackman | 1 | 26")))))
+        scan()
+        val dao = db.browseDao()
+        val f = "|scores|"
+        runBlocking {
+            assertEquals(listOf("Face Your Fear"), dao.observeAlbums(2, f).first().map { it.title })
+            val st = dao.observeAlbums(1, f).first().single()
+            assertEquals("Falcon Score", st.title)
+            assertEquals(2, st.songCount)
+        }
+    }
+
+    @Test
     fun `browse queries only count available songs`() {
         put("a.mp3", mp3(title = "A", artist = "Shared", audioSeed = 1))
         put("b.mp3", mp3(title = "B", artist = "Shared", audioSeed = 2))

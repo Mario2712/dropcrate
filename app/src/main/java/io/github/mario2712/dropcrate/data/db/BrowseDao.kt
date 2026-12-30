@@ -231,11 +231,18 @@ interface BrowseDao {
         SELECT a.albumId, a.title, a.albumArtistDisplay, $ALBUM_YEAR AS year, COUNT(*) AS songCount, $ALBUM_COVER AS coverKey
         $ALBUM_FROM
         WHERE EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK')
-          AND (:area = 0 OR (EXISTS (SELECT 1 FROM song_file af WHERE af.songId = s.songId AND af.status = 'OK'
-               AND instr(:folders, '|' || lower(substr(af.relativePath, 1, instr(af.relativePath, '/') - 1)) || '|') > 0)) = (:area = 1))
         GROUP BY a.albumId
+        HAVING :area = 0 OR (
+            CASE WHEN MAX(m.extra = 0) = 1
+                 THEN MAX(CASE WHEN m.extra = 0 THEN $IN_SOUNDTRACK_FOLDER END)
+                 ELSE MAX($IN_SOUNDTRACK_FOLDER) END
+        ) = (:area = 1)
         """,
     )
+    /**
+     * Bereich nach den eigenen Dateien des Albums; „Auch auf Album“-Titel zählen mit, egal wo ihre Datei liegt.
+     * Nur Alben ganz ohne eigene Datei (z. B. eine reine Best-of) richten sich nach ihren Titeln.
+     */
     /** [area]: 0 = alles, 1 = nur Soundtracks, 2 = ohne Soundtracks; [folders] = „|scores|…|“ (oberste Ordner, klein). */
     fun observeAlbums(area: Int, folders: String): Flow<List<AlbumRow>>
 
@@ -531,6 +538,10 @@ interface BrowseDao {
             JOIN song s ON s.songId = m.songId
             LEFT JOIN album_info ai ON ai.title = a.title AND ai.albumArtist = a.albumArtistDisplay
         """
+
+        /** 1, wenn eine vorhandene Datei des Songs s in einem Soundtrack-Ordner (:folders) liegt, sonst 0. */
+        const val IN_SOUNDTRACK_FOLDER = """EXISTS (SELECT 1 FROM song_file af WHERE af.songId = s.songId AND af.status = 'OK'
+            AND instr(:folders, '|' || lower(substr(af.relativePath, 1, instr(af.relativePath, '/') - 1)) || '|') > 0)"""
 
         /** Jahr: Album-Info, sonst eigene Titel, sonst „Auch auf“-Titel. */
         const val ALBUM_YEAR = "COALESCE(MAX(ai.year), MIN(CASE WHEN m.extra = 0 THEN s.year END), MIN(s.year))"
