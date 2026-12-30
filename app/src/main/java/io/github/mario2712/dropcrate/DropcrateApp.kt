@@ -31,6 +31,7 @@ class DropcrateApp : Application() {
     @Inject lateinit var backups: io.github.mario2712.dropcrate.data.backup.BackupRepository
     @Inject lateinit var scanner: io.github.mario2712.dropcrate.data.library.LibraryScanner
     @Inject lateinit var librarySettings: io.github.mario2712.dropcrate.data.library.LibrarySettings
+    @Inject lateinit var dropboxBackups: io.github.mario2712.dropcrate.data.backup.DropboxBackups
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -62,6 +63,12 @@ class DropcrateApp : Application() {
         appScope.launch {
             network.permissions.map { it.canDownload || it.canUpload }.distinctUntilChanged().drop(1).collect { ok ->
                 if (ok) TransferWorker.enqueue(this@DropcrateApp)
+            }
+        }
+        // Noch nicht hochgeladene Sicherung in die Dropbox kopieren, sobald Uploads erlaubt sind
+        appScope.launch {
+            network.permissions.map { it.canUpload }.distinctUntilChanged().collect { ok ->
+                if (ok) runCatching { dropboxBackups.uploadPending() }
             }
         }
     }

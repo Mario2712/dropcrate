@@ -86,6 +86,8 @@ fun MoreScreen(vm: LibraryViewModel) {
     val outboxCounts by vm.outboxCounts.collectAsStateWithLifecycle()
     val autoBackup by vm.autoBackup.collectAsStateWithLifecycle()
     val lastBackup by vm.lastBackup.collectAsStateWithLifecycle()
+    val lastDropboxBackup by vm.lastDropboxBackup.collectAsStateWithLifecycle()
+    val dropboxBackupList by vm.dropboxBackupList.collectAsStateWithLifecycle()
     val backupBusy by vm.backupBusy.collectAsStateWithLifecycle()
     val backupMessage by vm.backupMessage.collectAsStateWithLifecycle()
     val importPreview by vm.importPreview.collectAsStateWithLifecycle()
@@ -369,6 +371,12 @@ fun MoreScreen(vm: LibraryViewModel) {
                     Button(onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }, enabled = !backupBusy) { Text("Importieren") }
                 }
                 TextButton(onClick = vm::backupNow, enabled = !backupBusy) { Text("Jetzt in den Sicherungsordner sichern") }
+                Text(
+                    "Jede Sicherung wird zusätzlich in die Dropbox kopiert (Musikordner/.dropcrate/Sicherungen, die letzten 8), " +
+                        "sobald die Netzwerk-Regeln Uploads erlauben.\nZuletzt hochgeladen: " + (lastDropboxBackup ?: "noch keine"),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = vm::openDropboxBackups, enabled = !backupBusy) { Text("Aus der Dropbox wiederherstellen") }
                 if (backupBusy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
 
             }
@@ -477,6 +485,25 @@ fun MoreScreen(vm: LibraryViewModel) {
             },
             confirmButton = { TextButton(onClick = { confirmReindex = false; vm.reindexAll() }) { Text("Neu einlesen") } },
             dismissButton = { TextButton(onClick = { confirmReindex = false }) { Text("Abbrechen") } },
+        )
+    }
+    dropboxBackupList?.takeIf { it.isNotEmpty() }?.let { list ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = vm::closeDropboxBackups,
+            title = { Text("Sicherung aus der Dropbox") },
+            text = {
+                androidx.compose.foundation.lazy.LazyColumn {
+                    items(list.size) { i ->
+                        val b = list[i]
+                        Column(Modifier.fillMaxWidth().clickable { vm.restoreFromDropbox(b) }.padding(vertical = 10.dp)) {
+                            Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(b.modified)), style = MaterialTheme.typography.bodyLarge)
+                            Text("${b.name} · ${b.size / 1024} KB", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = vm::closeDropboxBackups) { Text("Abbrechen") } },
         )
     }
     if (editSoundtracks) {

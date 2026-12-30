@@ -21,13 +21,21 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     @EntryPoint
     @InstallIn(SingletonComponent::class)
-    interface Deps { fun backups(): BackupRepository }
+    interface Deps {
+        fun backups(): BackupRepository
+        fun dropboxBackups(): io.github.mario2712.dropcrate.data.backup.DropboxBackups
+    }
 
     override suspend fun doWork(): Result {
-        val backups = EntryPointAccessors.fromApplication(applicationContext, Deps::class.java).backups()
+        val deps = EntryPointAccessors.fromApplication(applicationContext, Deps::class.java)
+        val backups = deps.backups()
         if (!backups.autoBackupEnabled.first()) return Result.success()
         if (!Environment.isExternalStorageManager()) return Result.success()
-        return runCatching { backups.autoBackup() }.fold({ Result.success() }, { Result.retry() })
+        return runCatching {
+            backups.autoBackup()
+            // Kopie in die Dropbox; scheitert sie (kein erlaubtes Netz), folgt sie beim nächsten App-Start bzw. Netzwechsel
+            runCatching { deps.dropboxBackups().uploadPending() }
+        }.fold({ Result.success() }, { Result.retry() })
     }
 
     companion object {

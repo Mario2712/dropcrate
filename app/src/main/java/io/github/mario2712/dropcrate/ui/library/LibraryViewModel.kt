@@ -64,6 +64,7 @@ class LibraryViewModel @Inject constructor(
     private val transfers: TransferRepository,
     private val outbox: io.github.mario2712.dropcrate.data.tagedit.TagOutbox,
     private val backups: io.github.mario2712.dropcrate.data.backup.BackupRepository,
+    private val dropboxBackups: io.github.mario2712.dropcrate.data.backup.DropboxBackups,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
 
@@ -158,7 +159,7 @@ class LibraryViewModel @Inject constructor(
         if (_backupBusy.value) return
         _backupBusy.value = true
         viewModelScope.launch {
-            _backupMessage.value = runCatching { block() }.getOrElse { "Fehler: " + (it.message ?: it.javaClass.simpleName) }
+            _backupMessage.value = runCatching { block() }.getOrElse { "Fehler: " + (it.message ?: it.javaClass.simpleName) }.takeIf { it.isNotEmpty() }
             _backupBusy.value = false
         }
     }
@@ -171,7 +172,39 @@ class LibraryViewModel @Inject constructor(
         "Exportiert: ${data.states.size} Song-Einträge, ${data.playlists.size} Playlists, ${data.queues.size} Warteschlangen"
     }
 
-    fun backupNow() = backupJob { "Gesichert: " + backups.writeLocalBackup().name }
+    fun backupNow() = backupJob {
+        val name = backups.writeLocalBackup().name
+        val uploaded = runCatching { dropboxBackups.uploadPending() }
+        "Gesichert: $name" + when {
+            uploaded.getOrNull() != null -> " · auch in der Dropbox"
+            uploaded.isFailure -> " · Dropbox-Upload fehlgeschlagen: " + (uploaded.exceptionOrNull()?.message ?: "")
+            else -> ""
+        }
+    }
+
+    /** Zuletzt in die Dropbox hochgeladene Sicherung. */
+    val lastDropboxBackup: StateFlow<String?> = dropboxBackups.lastUploaded
+    private val _dropboxBackupList = MutableStateFlow<List<io.github.mario2712.dropcrate.data.backup.RemoteBackup>?>(null)
+    /** Liste für „Aus der Dropbox wiederherstellen“ (null = Dialog geschlossen). */
+    val dropboxBackupList: StateFlow<List<io.github.mario2712.dropcrate.data.backup.RemoteBackup>?> = _dropboxBackupList.asStateFlow()
+    fun openDropboxBackups() = backupJob {
+        _dropboxBackupList.value = dropboxBackups.list()
+        if (_dropboxBackupList.value.isNullOrEmpty()) "Keine Sicherungen in der Dropbox gefunden." else ""
+    }
+    fun closeDropboxBackups() { _dropboxBackupList.value = null }
+    fun restoreFromDropbox(backup: io.github.mario2712.dropcrate.data.backup.RemoteBackup) {
+        _dropboxBackupList.value = null
+        if (_backupBusy.value) return
+        _backupBusy.value = true
+        viewModelScope.launch {
+            runCatching {
+                val file = dropboxBackups.download(backup)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { file.inputStream().use { backups.readZip(it) } }
+            }.onSuccess { _importPreview.value = it }
+                .onFailure { _backupMessage.value = "Wiederherstellen nicht möglich: " + (it.message ?: it.javaClass.simpleName) }
+            _backupBusy.value = false
+        }
+    }
 
     fun readBackup(uri: android.net.Uri) {
         if (_backupBusy.value) return

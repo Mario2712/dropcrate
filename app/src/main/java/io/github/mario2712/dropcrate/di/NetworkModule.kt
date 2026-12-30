@@ -65,5 +65,16 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    fun provideDropboxBackups(
+        @ApplicationContext context: Context,
+        auth: DropboxAuth,
+        files: DropboxFiles,
+        settings: LibrarySettings,
+        network: NetworkMonitor,
+        backups: io.github.mario2712.dropcrate.data.backup.BackupRepository,
+    ) = io.github.mario2712.dropcrate.data.backup.DropboxBackups(context, auth, files, settings, network, backups)
+
+    @Provides
+    @Singleton
     fun provideCacheStateUpdater(db: DropcrateDatabase, streaming: StreamingCache) = CacheStateUpdater(db, streaming)
 }
