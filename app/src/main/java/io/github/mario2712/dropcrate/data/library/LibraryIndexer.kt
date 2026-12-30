@@ -330,6 +330,8 @@ class LibraryIndexer(
             id?.takeIf { it != albumId }?.let { SongAlbumExtraEntity(songId, it, e.disc, e.track) }
         }
         if (extras.isNotEmpty()) dao.insertAlbumExtras(extras.distinctBy { it.albumId })
+        // Album-Künstler der weiteren Alben als Personen anlegen, damit sie in der Album-Künstler-Liste erscheinen
+        entries.mapNotNull { it.albumArtist }.flatMap { splitter.split(it) }.distinct().forEach { personId(it) }
     }
 
     /**

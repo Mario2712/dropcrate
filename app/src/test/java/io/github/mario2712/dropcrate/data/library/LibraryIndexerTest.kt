@@ -491,6 +491,11 @@ class LibraryIndexerTest {
         runBlocking {
             val henry = dao.observePersons(PersonRole.ALBUM_ARTIST, 0, "").first().single { it.name == "Henry Jackman" }
             assertEquals(listOf("Falcon Score"), dao.observeAlbumsOfPerson(henry.id, PersonRole.ALBUM_ARTIST).first().map { it.title })
+            // Curtis Harding ist Album-Künstler von „Face Your Fear“ (nur über „Auch auf Album“)
+            val curtisAa = dao.observePersons(PersonRole.ALBUM_ARTIST, 0, "").first().single { it.name == "Curtis Harding" }
+            assertEquals(listOf("Face Your Fear"), dao.observeAlbumsOfPerson(curtisAa.id, PersonRole.ALBUM_ARTIST).first().map { it.title })
+            assertEquals(listOf("On and On"), dao.observeSongsOfPerson(curtisAa.id, PersonRole.ALBUM_ARTIST).first().map { it.title })
+            assertTrue(dao.observePersons(PersonRole.ALBUM_ARTIST, 2, "|scores|").first().any { it.name == "Curtis Harding" })
             val curtis = dao.observePersons(PersonRole.ARTIST, 0, "").first().single { it.name == "Curtis Harding" }
             assertEquals(setOf("Falcon Score", "Face Your Fear"), dao.observeAlbumsOfPerson(curtis.id, PersonRole.ARTIST).first().map { it.title }.toSet())
             // Reines „Auch auf Album“-Album: in beiden Bereichen

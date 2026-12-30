@@ -163,7 +163,11 @@ interface IndexDao {
     )
     suspend fun deleteOrphanAlbums()
 
-    @Query("DELETE FROM person WHERE personId NOT IN (SELECT DISTINCT personId FROM song_person)")
+    @Query(
+        "DELETE FROM person WHERE personId NOT IN (SELECT DISTINCT personId FROM song_person) " +
+            "AND NOT EXISTS (SELECT 1 FROM song_album_extra x JOIN album a ON a.albumId = x.albumId " +
+            "WHERE instr('; ' || a.albumArtistDisplay || '; ', '; ' || person.name || '; ') > 0)",
+    )
     suspend fun deleteOrphanPersons()
 
     @Query("DELETE FROM genre WHERE genreId NOT IN (SELECT DISTINCT genreId FROM song_genre)")

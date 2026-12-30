@@ -247,10 +247,16 @@ interface BrowseDao {
     @Query(
         """
         SELECT p.personId AS id, p.name AS name, COUNT(DISTINCT sp.songId) AS songCount, MIN(sp.guest) AS guestOnly
-        FROM person p JOIN song_person sp ON sp.personId = p.personId
+        FROM person p JOIN (
+            SELECT songId, personId, role, guest, 0 AS viaExtra FROM song_person
+            UNION ALL
+            SELECT x.songId, ep.personId, 'ALBUM_ARTIST' AS role, 0 AS guest, 1 AS viaExtra
+            FROM song_album_extra x JOIN album ea ON ea.albumId = x.albumId
+            JOIN person ep ON instr('; ' || ea.albumArtistDisplay || '; ', '; ' || ep.name || '; ') > 0
+        ) sp ON sp.personId = p.personId
         WHERE sp.role = :role
           AND EXISTS (SELECT 1 FROM song_file f WHERE f.songId = sp.songId AND f.status = 'OK')
-          AND (:area = 0 OR (EXISTS (SELECT 1 FROM song_file af WHERE af.songId = sp.songId AND af.status = 'OK'
+          AND (:area = 0 OR sp.viaExtra = 1 OR (EXISTS (SELECT 1 FROM song_file af WHERE af.songId = sp.songId AND af.status = 'OK'
                AND instr(:folders, '|' || lower(substr(af.relativePath, 1, instr(af.relativePath, '/') - 1)) || '|') > 0)) = (:area = 1))
         GROUP BY p.personId
         ORDER BY p.name COLLATE NOCASE
@@ -318,7 +324,10 @@ interface BrowseDao {
     suspend fun albumContext(albumId: Long): AlbumContextRow?
 
     @Query(
-        """$SONG_SELECT WHERE s.songId IN (SELECT songId FROM song_person WHERE personId = :personId AND role = :role) $AVAILABLE
+        """$SONG_SELECT WHERE (s.songId IN (SELECT songId FROM song_person WHERE personId = :personId AND role = :role)
+            OR (:role = 'ALBUM_ARTIST' AND s.songId IN (
+                SELECT x.songId FROM song_album_extra x JOIN album ea ON ea.albumId = x.albumId
+                WHERE $ALBUM_ARTIST_MATCH_EA))) $AVAILABLE
         ORDER BY s.year, al.title COLLATE NOCASE, COALESCE(s.discNo, 1), s.trackNo IS NULL, s.trackNo""",
     )
     fun observeSongsOfPerson(personId: Long, role: PersonRole): Flow<List<SongRow>>
@@ -327,10 +336,12 @@ interface BrowseDao {
         """
         SELECT a.albumId, a.title, a.albumArtistDisplay, $ALBUM_YEAR AS year, COUNT(*) AS songCount, $ALBUM_COVER AS coverKey
         $ALBUM_FROM
-        WHERE s.songId IN (SELECT songId FROM song_person WHERE personId = :personId AND role = :role)
-          AND EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK')
-          AND (m.extra = 0 OR :role != 'ALBUM_ARTIST'
-               OR instr('; ' || a.albumArtistDisplay || '; ', '; ' || (SELECT name FROM person WHERE personId = :personId) || '; ') > 0)
+        WHERE EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK')
+          AND (
+            (s.songId IN (SELECT songId FROM song_person WHERE personId = :personId AND role = :role) AND (m.extra = 0 OR :role != 'ALBUM_ARTIST'))
+            OR (:role = 'ALBUM_ARTIST' AND m.extra = 1
+                AND instr('; ' || a.albumArtistDisplay || '; ', '; ' || (SELECT name FROM person WHERE personId = :personId) || '; ') > 0)
+          )
         GROUP BY a.albumId
         """,
     )
@@ -546,6 +557,10 @@ interface BrowseDao {
         /** 1, wenn eine vorhandene Datei des Songs s in einem Soundtrack-Ordner (:folders) liegt, sonst 0. */
         const val IN_SOUNDTRACK_FOLDER = """EXISTS (SELECT 1 FROM song_file af WHERE af.songId = s.songId AND af.status = 'OK'
             AND instr(:folders, '|' || lower(substr(af.relativePath, 1, instr(af.relativePath, '/') - 1)) || '|') > 0)"""
+
+        /** Album ea (eines „Auch auf Album“-Eintrags) hat die Person :personId als Album-Künstler. */
+        const val ALBUM_ARTIST_MATCH_EA =
+            "instr('; ' || ea.albumArtistDisplay || '; ', '; ' || (SELECT name FROM person WHERE personId = :personId) || '; ') > 0"
 
         /** Jahr: Album-Info, sonst eigene Titel, sonst „Auch auf“-Titel. */
         const val ALBUM_YEAR = "COALESCE(MAX(ai.year), MIN(CASE WHEN m.extra = 0 THEN s.year END), MIN(s.year))"
