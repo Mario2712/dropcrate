@@ -232,16 +232,14 @@ interface BrowseDao {
         $ALBUM_FROM
         WHERE EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK')
         GROUP BY a.albumId
-        HAVING :area = 0 OR (
-            CASE WHEN MAX(m.extra = 0) = 1
-                 THEN MAX(CASE WHEN m.extra = 0 THEN $IN_SOUNDTRACK_FOLDER END)
-                 ELSE MAX($IN_SOUNDTRACK_FOLDER) END
-        ) = (:area = 1)
+        HAVING :area = 0 OR MAX(m.extra = 0) = 0
+            OR MAX(CASE WHEN m.extra = 0 THEN $IN_SOUNDTRACK_FOLDER END) = (:area = 1)
         """,
     )
     /**
      * Bereich nach den eigenen Dateien des Albums; „Auch auf Album“-Titel zählen mit, egal wo ihre Datei liegt.
-     * Nur Alben ganz ohne eigene Datei (z. B. eine reine Best-of) richten sich nach ihren Titeln.
+     * Alben ganz ohne eigene Datei (reine „Auch auf Album“-Alben) erscheinen in beiden Bereichen, da ihre Titel aus
+     * beiden stammen können (z. B. „Face Your Fear“ mit einem Song, dessen Datei auf einem Score liegt).
      */
     /** [area]: 0 = alles, 1 = nur Soundtracks, 2 = ohne Soundtracks; [folders] = „|scores|…|“ (oberste Ordner, klein). */
     fun observeAlbums(area: Int, folders: String): Flow<List<AlbumRow>>
@@ -331,9 +329,15 @@ interface BrowseDao {
         $ALBUM_FROM
         WHERE s.songId IN (SELECT songId FROM song_person WHERE personId = :personId AND role = :role)
           AND EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK')
+          AND (m.extra = 0 OR :role != 'ALBUM_ARTIST'
+               OR instr('; ' || a.albumArtistDisplay || '; ', '; ' || (SELECT name FROM person WHERE personId = :personId) || '; ') > 0)
         GROUP BY a.albumId
         """,
     )
+    /**
+     * Bei Album-Künstlern zählen „Auch auf Album“-Alben nur, wenn sie selbst Album-Künstler dieses Albums sind
+     * (sonst stünde z. B. „Face Your Fear“ von Curtis Harding bei Henry Jackman, nur weil der Song auf dessen Score liegt).
+     */
     fun observeAlbumsOfPerson(personId: Long, role: PersonRole): Flow<List<AlbumRow>>
 
     @Query(

@@ -482,6 +482,26 @@ class LibraryIndexerTest {
     }
 
     @Test
+    fun `also on album of another album artist is not listed for the score composer`() {
+        put("Scores/Falcon/26.mp3", mp3(title = "On and On", artist = "Curtis Harding", album = "Falcon Score", albumArtist = "Henry Jackman", audioSeed = 51,
+            extra = listOf(TestAudio.Frame("TXXX", TestAudio.txxxData("DROPCRATE_ALSO_ON", "Face Your Fear | Curtis Harding | 1 | 3")))))
+        put("Scores/Falcon/01.mp3", mp3(title = "Main", artist = "Henry Jackman", album = "Falcon Score", albumArtist = "Henry Jackman", audioSeed = 52))
+        scan()
+        val dao = db.browseDao()
+        runBlocking {
+            val henry = dao.observePersons(PersonRole.ALBUM_ARTIST, 0, "").first().single { it.name == "Henry Jackman" }
+            assertEquals(listOf("Falcon Score"), dao.observeAlbumsOfPerson(henry.id, PersonRole.ALBUM_ARTIST).first().map { it.title })
+            val curtis = dao.observePersons(PersonRole.ARTIST, 0, "").first().single { it.name == "Curtis Harding" }
+            assertEquals(setOf("Falcon Score", "Face Your Fear"), dao.observeAlbumsOfPerson(curtis.id, PersonRole.ARTIST).first().map { it.title }.toSet())
+            // Reines „Auch auf Album“-Album: in beiden Bereichen
+            val f = "|scores|"
+            assertTrue(dao.observeAlbums(2, f).first().any { it.title == "Face Your Fear" })
+            assertTrue(dao.observeAlbums(1, f).first().any { it.title == "Face Your Fear" })
+            assertTrue(dao.observeAlbums(2, f).first().none { it.title == "Falcon Score" })
+        }
+    }
+
+    @Test
     fun `browse queries only count available songs`() {
         put("a.mp3", mp3(title = "A", artist = "Shared", audioSeed = 1))
         put("b.mp3", mp3(title = "B", artist = "Shared", audioSeed = 2))
