@@ -104,4 +104,17 @@ class MigrationTest {
         assertEquals(expected, column("old_song_person"))
         db.close()
     }
+
+    @Test
+    fun `migration 6 to 7 creates exactly the album extra table room expects`() {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), DropcrateDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val expected = mutableListOf<String>()
+        db.openHelper.readableDatabase.query("SELECT sql FROM sqlite_master WHERE tbl_name = 'song_album_extra' AND sql IS NOT NULL").use { c ->
+            while (c.moveToNext()) expected += normalize(c.getString(0))
+        }
+        db.close()
+        assertEquals(2, expected.size)
+        assertEquals(expected.sorted(), DropcrateDatabase.MIGRATION_6_7_SQL.map(::normalize).sorted())
+    }
 }

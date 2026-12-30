@@ -105,7 +105,7 @@ class LibraryViewModel @Inject constructor(
                 }
                 "g" -> parts.getOrNull(1)?.toLongOrNull()?.let { browse.observeSongsOfGenre(it).first().map { s -> s.songId } }.orEmpty()
                 "c" -> parts.getOrNull(1)?.toLongOrNull()?.let { browse.observeSongsOfCollection(it).first().map { s -> s.songId } }.orEmpty()
-                "a" -> parts.getOrNull(1)?.toLongOrNull()?.let { browse.observeSongsOfAlbum(it).first().map { s -> s.songId } }.orEmpty()
+                "a" -> parts.getOrNull(1)?.toLongOrNull()?.let { songsOfAlbum(it).first().map { s -> s.songId } }.orEmpty()
                 "f" -> io.github.mario2712.dropcrate.data.library.FolderTree.songsRecursive(browse.observeFolderSongs().first(), key.removePrefix("f:")).map { it.songId }
                 else -> emptyList()
             }
@@ -394,7 +394,10 @@ class LibraryViewModel @Inject constructor(
     val favoriteIds: StateFlow<Set<String>> = kotlinx.coroutines.flow.combine(db.userStateDao().observeFavoriteIds(), settings.markFavoritesInLists) { ids, on ->
         if (on) ids.toHashSet() else emptySet()
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
-    fun songsOfAlbum(albumId: Long): Flow<List<SongRow>> = browse.observeSongsOfAlbum(albumId)
+    fun songsOfAlbum(albumId: Long): Flow<List<SongRow>> =
+        kotlinx.coroutines.flow.combine(browse.observeSongsOfAlbum(albumId), browse.observeExtraSongsOfAlbum(albumId)) { own, extra ->
+            if (extra.isEmpty()) own else sortAlbumSongs(own + extra)
+        }
     fun songsOfPerson(personId: Long, role: PersonRole): Flow<List<SongRow>> = browse.observeSongsOfPerson(personId, role)
     fun albumsOfPerson(personId: Long, role: PersonRole): Flow<List<AlbumRow>> = browse.observeAlbumsOfPerson(personId, role)
     fun songsOfGenre(genreId: Long): Flow<List<SongRow>> = browse.observeSongsOfGenre(genreId)
@@ -515,3 +518,9 @@ enum class TagIssue(val label: String) {
     NO_GENRE("Ohne Genre"),
     NO_LYRICS("Ohne Songtext"),
 }
+
+
+/** Reihenfolge im Album: CD (fehlend = 1), Titelnummer (fehlend zuletzt), Titel – wie in der Datenbankabfrage. */
+fun sortAlbumSongs(songs: List<SongRow>): List<SongRow> = songs.sortedWith(
+    compareBy<SongRow>({ it.discNo ?: 1 }, { it.trackNo == null }, { it.trackNo ?: 0 }, { (it.title ?: "").lowercase() }),
+)

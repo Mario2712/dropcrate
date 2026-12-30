@@ -317,3 +317,20 @@ data class TagOutboxEntity(
     val error: String?,
     val updatedAt: Long,
 )
+
+
+/**
+ * Weiteres Album eines Titels („Auch auf Album“, aus TXXX:DROPCRATE_ALSO_ON), z. B. derselbe Main Title auf den
+ * Soundtracks mehrerer Staffeln. Der Titel bleibt ein Song; er erscheint zusätzlich mit eigener CD-/Titelnummer im Album.
+ */
+@Entity(
+    tableName = "song_album_extra",
+    primaryKeys = ["songId", "albumId"],
+    indices = [Index("albumId")],
+)
+data class SongAlbumExtraEntity(
+    val songId: String,
+    val albumId: Long,
+    val discNo: Int?,
+    val trackNo: Int?,
+)

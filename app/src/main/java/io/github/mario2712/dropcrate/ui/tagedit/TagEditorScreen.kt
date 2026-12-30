@@ -52,6 +52,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -142,6 +143,7 @@ fun TagEditorScreen(vm: TagEditorViewModel, onSaved: (SaveResult) -> Unit) {
                                 }
                             }
                         }
+                        if (state.session != null && state.session?.isBatch != true) AlsoOnEditor(state, vm)
                         if (state.session?.isBatch == true) {
                             Spacer(Modifier.height(8.dp))
                             Text(
@@ -428,3 +430,85 @@ private fun clipboardImageUri(context: Context): Uri? {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     return cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
 }
+
+
+/**
+ * „Auch auf Album“: weitere Alben, auf denen derselbe Titel erscheint (z. B. Main Title auf allen Staffel-Soundtracks).
+ * Gespeichert in TXXX:DROPCRATE_ALSO_ON; nur bei Einzelbearbeitung.
+ */
+@Composable
+private fun AlsoOnEditor(state: TagEditorState, vm: TagEditorViewModel) {
+    val entries = remember(state.text(TagField.ALSO_ON)) {
+        state.text(TagField.ALSO_ON).lines().mapNotNull { io.github.mario2712.dropcrate.data.tags.AlsoOnAlbum.parse(it) }
+    }
+    // Eingabezeilen lokal halten (auch halb ausgefüllte), geschrieben wird nur, was ein Album hat
+    var rows by remember { mutableStateOf(entries.map { Row4(it.album, it.albumArtist.orEmpty(), it.disc?.toString().orEmpty(), it.track?.toString().orEmpty()) }) }
+    fun commit(new: List<Row4>) {
+        rows = new
+        val encoded = new.mapNotNull { r ->
+            r.album.trim().takeIf { it.isNotEmpty() }?.let {
+                io.github.mario2712.dropcrate.data.tags.AlsoOnAlbum(it, r.artist.trim().ifEmpty { null }, r.disc.toIntOrNull(), r.track.toIntOrNull()).encode()
+            }
+        }.joinToString("\n")
+        if (encoded != state.text(TagField.ALSO_ON)) vm.edit(TagField.ALSO_ON, encoded)
+    }
+    val albumSuggestions = state.suggestions[TagField.ALBUM].orEmpty()
+    Column(Modifier.padding(top = 16.dp)) {
+        Text("Auch auf Album", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "Derselbe Titel erscheint zusätzlich in diesen Alben, mit eigener CD- und Titelnummer. Album-Künstler leer = wie oben. " +
+                "Nur Dropcrate wertet das aus; andere Apps ignorieren es.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        rows.forEachIndexed { i, r ->
+            Column(Modifier.padding(top = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextField(
+                        value = r.album, onValueChange = { v -> commit(rows.toMutableList().also { it[i] = r.copy(album = v) }) },
+                        placeholder = { Text("Album") }, singleLine = true, modifier = Modifier.weight(1f),
+                        colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
+                    )
+                    androidx.compose.material3.IconButton(onClick = { commit(rows.toMutableList().also { it.removeAt(i) }) }) {
+                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Close, contentDescription = "Album entfernen")
+                    }
+                }
+                val hits = remember(r.album, albumSuggestions) {
+                    if (r.album.length < 2) emptyList()
+                    else io.github.mario2712.dropcrate.data.tagedit.TagSuggest.suggest(r.album, albumSuggestions, multi = false).take(5)
+                }
+                if (hits.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        hits.forEach { h ->
+                            androidx.compose.material3.SuggestionChip(
+                                onClick = { commit(rows.toMutableList().also { it[i] = r.copy(album = h) }) },
+                                label = { Text(h, maxLines = 1) },
+                            )
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextField(
+                        value = r.artist, onValueChange = { v -> commit(rows.toMutableList().also { it[i] = r.copy(artist = v) }) },
+                        placeholder = { Text("Album-Künstler") }, singleLine = true, modifier = Modifier.weight(2f),
+                        colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
+                    )
+                    TextField(
+                        value = r.disc, onValueChange = { v -> commit(rows.toMutableList().also { it[i] = r.copy(disc = v.filter(Char::isDigit)) }) },
+                        placeholder = { Text("CD") }, singleLine = true, modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
+                    )
+                    TextField(
+                        value = r.track, onValueChange = { v -> commit(rows.toMutableList().also { it[i] = r.copy(track = v.filter(Char::isDigit)) }) },
+                        placeholder = { Text("Nr.") }, singleLine = true, modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
+                    )
+                }
+            }
+        }
+        TextButton(onClick = { commit(rows + Row4("", "", "", "")) }) { Text("+ Album hinzufügen") }
+    }
+}
+
+private data class Row4(val album: String, val artist: String, val disc: String, val track: String)

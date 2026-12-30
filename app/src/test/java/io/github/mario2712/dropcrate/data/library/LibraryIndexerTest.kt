@@ -71,8 +71,10 @@ class LibraryIndexerTest {
         cover: ByteArray? = null,
         audioSeed: Int = 1,
         frames: Int = 40,
+        extra: List<Frame> = emptyList(),
     ): ByteArray {
         val f = mutableListOf<Frame>()
+        f += extra
         title?.let { f += Frame("TIT2", textFrameData(3, it)) }
         artist?.let { f += Frame("TPE1", textFrameData(3, it)) }
         album?.let { f += Frame("TALB", textFrameData(3, it)) }
@@ -434,6 +436,32 @@ class LibraryIndexerTest {
             assertEquals(listOf("Score"), dao.observeGenres(1, f).first().map { it.name })
             // Groß-/Kleinschreibung des Ordners egal, andere Ordner zählen nicht
             assertEquals(2, dao.observeAlbums(2, "|filmmusik|").first().size)
+        }
+    }
+
+    @Test
+    fun `also on album adds the song to further albums`() {
+        val westworld = { n: Int -> "Westworld Season $n" }
+        put("Scores/S1/01.mp3", mp3(title = "Main Title", artist = "Ramin Djawadi", album = westworld(1), track = "1", audioSeed = 31,
+            extra = listOf(TestAudio.Frame("TXXX", TestAudio.txxxData("DROPCRATE_ALSO_ON", "${westworld(2)} | | 1 | 1")))))
+        put("Scores/S2/02.mp3", mp3(title = "Other", artist = "Ramin Djawadi", album = westworld(2), track = "2", audioSeed = 32))
+        scan()
+        val dao = db.browseDao()
+        runBlocking {
+            val albums = dao.observeAlbums(0, "").first().associateBy { it.title }
+            assertEquals(1, albums.getValue(westworld(1)).songCount)
+            assertEquals(2, albums.getValue(westworld(2)).songCount)
+            val s2 = albums.getValue(westworld(2)).albumId
+            val extra = dao.observeExtraSongsOfAlbum(s2).first().single()
+            assertEquals("Main Title", extra.title)
+            assertEquals(1, extra.trackNo)
+            assertEquals(westworld(2), extra.albumTitle)
+        }
+        // Eintrag entfernt → Song verschwindet wieder aus Staffel 2
+        put("Scores/S1/01.mp3", mp3(title = "Main Title", artist = "Ramin Djawadi", album = westworld(1), track = "1", audioSeed = 31), mtime = now + 5)
+        scan()
+        runBlocking {
+            assertEquals(1, dao.observeAlbums(0, "").first().single { it.title == westworld(2) }.songCount)
         }
     }
 

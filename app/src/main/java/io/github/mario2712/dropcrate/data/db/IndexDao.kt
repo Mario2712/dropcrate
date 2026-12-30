@@ -87,6 +87,9 @@ interface IndexDao {
     @Query("SELECT albumId FROM album WHERE title = :title AND albumArtistDisplay = :albumArtist")
     suspend fun albumId(title: String, albumArtist: String): Long?
 
+    @Query("SELECT albumArtistDisplay FROM album WHERE albumId = :albumId")
+    suspend fun albumArtistKey(albumId: Long): String?
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAlbum(album: AlbumEntity): Long
 
@@ -123,6 +126,15 @@ interface IndexDao {
     @Query("DELETE FROM song_collection WHERE songId = :songId")
     suspend fun clearCollections(songId: String)
 
+    @Query("DELETE FROM song_album_extra WHERE songId = :songId")
+    suspend fun clearAlbumExtras(songId: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAlbumExtras(extras: List<SongAlbumExtraEntity>)
+
+    @Query("SELECT * FROM song_album_extra WHERE songId = :songId")
+    suspend fun albumExtras(songId: String): List<SongAlbumExtraEntity>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertSongPersons(refs: List<SongPersonCrossRef>)
 
@@ -133,7 +145,10 @@ interface IndexDao {
     suspend fun insertSongCollections(refs: List<SongCollectionCrossRef>)
 
     /** Entfernt Alben, Personen, Genres und Sammlungen ohne Songs (nach einem Scan). */
-    @Query("DELETE FROM album WHERE albumId NOT IN (SELECT DISTINCT albumId FROM song WHERE albumId IS NOT NULL)")
+    @Query(
+        "DELETE FROM album WHERE albumId NOT IN (SELECT DISTINCT albumId FROM song WHERE albumId IS NOT NULL) " +
+            "AND albumId NOT IN (SELECT albumId FROM song_album_extra)",
+    )
     suspend fun deleteOrphanAlbums()
 
     @Query("DELETE FROM person WHERE personId NOT IN (SELECT DISTINCT personId FROM song_person)")

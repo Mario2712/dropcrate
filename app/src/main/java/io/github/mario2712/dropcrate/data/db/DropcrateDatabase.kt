@@ -24,8 +24,9 @@ import androidx.room.RoomDatabase
         PlayEventEntity::class,
         TransferJobEntity::class,
         TagOutboxEntity::class,
+        SongAlbumExtraEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class DropcrateDatabase : RoomDatabase() {
@@ -77,6 +78,19 @@ abstract class DropcrateDatabase : RoomDatabase() {
                 MIGRATION_5_6_SQL.forEach(db::execSQL)
             }
         }
+
+        val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                MIGRATION_6_7_SQL.forEach(db::execSQL)
+            }
+        }
+
+        /** „Auch auf Album“: neue Tabelle, bestehende Daten bleiben unverändert. */
+        val MIGRATION_6_7_SQL = listOf(
+            "CREATE TABLE IF NOT EXISTS `song_album_extra` (`songId` TEXT NOT NULL, `albumId` INTEGER NOT NULL, `discNo` INTEGER, " +
+                "`trackNo` INTEGER, PRIMARY KEY(`songId`, `albumId`))",
+            "CREATE INDEX IF NOT EXISTS `index_song_album_extra_albumId` ON `song_album_extra` (`albumId`)",
+        )
 
         val MIGRATION_5_6_SQL = listOf(
             "ALTER TABLE `song_person` ADD COLUMN `guest` INTEGER NOT NULL DEFAULT 0",

@@ -224,9 +224,13 @@ interface BrowseDao {
 
     @Query(
         """
-        SELECT a.albumId, a.title, a.albumArtistDisplay, MIN(s.year) AS year, COUNT(*) AS songCount,
-               COALESCE(a.coverKey, MAX(s.coverKey)) AS coverKey
-        FROM album a JOIN song s ON s.albumId = a.albumId
+        SELECT a.albumId, a.title, a.albumArtistDisplay,
+               COALESCE(MIN(CASE WHEN m.extra = 0 THEN s.year END), MIN(s.year)) AS year, COUNT(*) AS songCount,
+               COALESCE(a.coverKey, MAX(CASE WHEN m.extra = 0 THEN s.coverKey END), MAX(s.coverKey)) AS coverKey
+        FROM album a
+        JOIN (SELECT songId, albumId, 0 AS extra FROM song WHERE albumId IS NOT NULL
+              UNION ALL SELECT songId, albumId, 1 AS extra FROM song_album_extra) m ON m.albumId = a.albumId
+        JOIN song s ON s.songId = m.songId
         WHERE EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK')
           AND (:area = 0 OR (EXISTS (SELECT 1 FROM song_file af WHERE af.songId = s.songId AND af.status = 'OK'
                AND instr(:folders, '|' || lower(substr(af.relativePath, 1, instr(af.relativePath, '/') - 1)) || '|') > 0)) = (:area = 1))
@@ -280,6 +284,21 @@ interface BrowseDao {
 
     @Query("$SONG_SELECT WHERE s.albumId = :albumId $AVAILABLE ORDER BY COALESCE(s.discNo, 1), s.trackNo IS NULL, s.trackNo, s.title COLLATE NOCASE")
     fun observeSongsOfAlbum(albumId: Long): Flow<List<SongRow>>
+
+    /** Titel, die per „Auch auf Album“ zusätzlich in diesem Album stehen – mit der dort gültigen CD-/Titelnummer. */
+    @Query(
+        """
+        SELECT s.songId, s.title, s.artistDisplay, al.title AS albumTitle, s.year, x.trackNo AS trackNo, x.discNo AS discNo,
+               s.durationMs, s.coverKey,
+               (SELECT f.relativePath FROM song_file f WHERE f.songId = s.songId ORDER BY f.status = 'OK' DESC, f.source LIMIT 1) AS relativePath,
+               EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK') AS available,
+               NOT EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK' AND f.source = 'LOCAL') AS onlyDropbox,
+               EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK' AND f.cacheState = 'COMPLETE') AS cached
+        FROM song_album_extra x JOIN song s ON s.songId = x.songId JOIN album al ON al.albumId = x.albumId
+        WHERE x.albumId = :albumId AND s.albumId IS NOT :albumId $AVAILABLE
+        """,
+    )
+    fun observeExtraSongsOfAlbum(albumId: Long): Flow<List<SongRow>>
 
     @Query(
         """$SONG_SELECT WHERE s.songId IN (SELECT songId FROM song_person WHERE personId = :personId AND role = :role) $AVAILABLE

@@ -27,6 +27,7 @@ object TagEditModel {
         TagField.COMMENT -> tags.comment.orEmpty()
         TagField.LYRICS -> tags.lyrics.orEmpty()
         TagField.COMPILATION -> if (tags.compilation) "1" else ""
+        TagField.ALSO_ON -> tags.alsoOn.joinToString("\n") { it.encode() }
     }
 
     /** Fasst die Werte mehrerer Songs zusammen; unterschiedliche Werte ergeben [FieldValue.mixed]. */
@@ -56,6 +57,7 @@ object TagEditModel {
         field.multiValue -> splitter.split(input).joinToString(MultiValueSplitter.WRITE_SEPARATOR)
         field in NUMBER_FIELDS -> input.trim().filter { it.isDigit() }.trimStart('0')
         field == TagField.LYRICS -> input
+        field == TagField.ALSO_ON -> input.lines().mapNotNull { io.github.mario2712.dropcrate.data.tags.AlsoOnAlbum.parse(it)?.encode() }.joinToString("\n")
         else -> input.trim()
     }
 

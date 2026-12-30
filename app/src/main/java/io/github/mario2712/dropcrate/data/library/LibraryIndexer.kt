@@ -10,6 +10,7 @@ import io.github.mario2712.dropcrate.data.db.FileStatus
 import io.github.mario2712.dropcrate.data.db.GenreEntity
 import io.github.mario2712.dropcrate.data.db.PersonEntity
 import io.github.mario2712.dropcrate.data.db.PersonRole
+import io.github.mario2712.dropcrate.data.db.SongAlbumExtraEntity
 import io.github.mario2712.dropcrate.data.db.SongCollectionCrossRef
 import io.github.mario2712.dropcrate.data.db.SongEntity
 import io.github.mario2712.dropcrate.data.db.SongFileEntity
@@ -303,6 +304,32 @@ class LibraryIndexer(
         )
         dao.updateSong(song) // bei neuen Songs wurde in applyMultiValues bereits ein Platzhalter eingefügt
         if (albumId != null && coverKey != null) dao.setAlbumCoverIfMissing(albumId, coverKey)
+        writeAlbumExtras(songId, albumId, raw, splitter, tags.alsoOn)
+    }
+
+    /** „Auch auf Album“: weitere Alben des Titels (TXXX:DROPCRATE_ALSO_ON) anlegen bzw. zuordnen. */
+    private suspend fun writeAlbumExtras(
+        songId: String,
+        albumId: Long?,
+        raw: RawValues,
+        splitter: MultiValueSplitter,
+        entries: List<io.github.mario2712.dropcrate.data.tags.AlsoOnAlbum>,
+    ) {
+        dao.clearAlbumExtras(songId)
+        if (entries.isEmpty()) return
+        // Ohne eigenen Album-Künstler gilt der des Titels (wie beim Hauptalbum)
+        val defaultKey = albumId?.let { dao.albumArtistKey(it) }
+            ?: splitter.split(raw.albumArtists).ifEmpty { splitter.splitArtists(raw.artists).main.take(1) }.joinToString(MultiValueSplitter.WRITE_SEPARATOR)
+        val extras = entries.mapNotNull { e ->
+            val key = e.albumArtist?.let { splitter.split(it).joinToString(MultiValueSplitter.WRITE_SEPARATOR) }?.takeIf { it.isNotEmpty() } ?: defaultKey
+            val title = e.album.trim()
+            val id = dao.albumId(title, key) ?: run {
+                dao.insertAlbum(AlbumEntity(title = title, albumArtistDisplay = key, coverKey = null))
+                dao.albumId(title, key)
+            }
+            id?.takeIf { it != albumId }?.let { SongAlbumExtraEntity(songId, it, e.disc, e.track) }
+        }
+        if (extras.isNotEmpty()) dao.insertAlbumExtras(extras.distinctBy { it.albumId })
     }
 
     /**

@@ -19,6 +19,11 @@ enum class TagField(val label: String, val multiValue: Boolean = false) {
     LYRICS("Songtext"),
     /** Kompilations-Flag (TCMP, wie iTunes): "1" = Teil einer Kompilation, leer = nein. Nicht als Textfeld im Editor. */
     COMPILATION("Kompilation"),
+    /**
+     * Weitere Alben, auf denen derselbe Titel erscheint (TXXX:DROPCRATE_ALSO_ON), eine Zeile je Album im Format
+     * „Album | Album-Künstler | CD | Nr.“. Nur in Dropcrate ausgewertet; andere Apps ignorieren den Eintrag.
+     */
+    ALSO_ON("Auch auf Album"),
 }
 
 sealed interface CoverChange {
@@ -65,6 +70,11 @@ data class TagChanges(
                 TagField.LYRICIST -> setText("TEXT", value)
                 TagField.YEAR -> setText("TDRC", value)
                 TagField.COMPILATION -> setText("TCMP", value.takeIf { it == "1" }.orEmpty())
+                TagField.ALSO_ON -> {
+                    frames.removeAll { it is Id3Frame.UserText && it.description.equals(TrackTags.ALSO_ON_DESCRIPTION, true) }
+                    val lines = value.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                    if (lines.isNotEmpty()) frames += Id3Frame.UserText(TrackTags.ALSO_ON_DESCRIPTION, lines)
+                }
                 TagField.TRACK, TagField.TRACK_TOTAL, TagField.DISC, TagField.DISC_TOTAL -> Unit // unten zusammengefasst
                 TagField.COMMENT -> {
                     frames.removeAll { it is Id3Frame.LanguageText && it.id == "COMM" && !it.description.startsWith("iTun") }
