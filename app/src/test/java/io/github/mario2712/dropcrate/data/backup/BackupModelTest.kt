@@ -107,4 +107,13 @@ class BackupModelTest {
         assertEquals(listOf("a", "b", "c", "d"), BackupMerge.playlist(listOf("a", "b", "c"), listOf("d", "b", "a", "d"), ImportMode.MERGE))
         assertEquals(listOf("d", "b"), BackupMerge.playlist(listOf("a"), listOf("d", "b"), ImportMode.REPLACE))
     }
+
+    @Test
+    fun `album infos survive encode and decode`() {
+        val data = BackupData(
+            manifest = BackupManifest(BackupCodec.SCHEMA_VERSION, "1.9", "debug", 1L, setOf(BackupArea.SETTINGS)),
+            albumInfos = listOf(AlbumInfoB("Hits", "Billy Talent", 2014, "AAEC"), AlbumInfoB("X", "", null, null)),
+        )
+        assertEquals(data.albumInfos, BackupCodec.decode(BackupCodec.encode(data)).albumInfos)
+    }
 }

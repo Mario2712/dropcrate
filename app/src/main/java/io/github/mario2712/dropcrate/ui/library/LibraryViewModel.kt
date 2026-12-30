@@ -448,6 +448,37 @@ class LibraryViewModel @Inject constructor(
     val skippedDropbox: StateFlow<io.github.mario2712.dropcrate.data.library.SkippedList> =
         settings.skipped("DROPBOX").stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), io.github.mario2712.dropcrate.data.library.SkippedList())
 
+    /** Hat das Album eigene Dateien (sonst besteht es nur aus „Auch auf Album“-Einträgen)? */
+    fun albumHasOwnSongs(albumId: Long): Flow<Boolean> = browse.observeSongsOfAlbum(albumId).map { it.isNotEmpty() }
+
+    suspend fun albumInfo(title: String, albumArtist: String): io.github.mario2712.dropcrate.data.db.AlbumInfoEntity? =
+        db.indexDao().albumInfo(title, albumArtist)
+
+    /** Speichert Jahr/Cover eines Albums ohne eigene Datei; beides leer entfernt die Album-Info. */
+    fun saveAlbumInfo(title: String, albumArtist: String, year: Int?, coverKey: String?) {
+        viewModelScope.launch {
+            val dao = db.indexDao()
+            if (year == null && coverKey == null) dao.deleteAlbumInfo(title, albumArtist)
+            else dao.upsertAlbumInfo(io.github.mario2712.dropcrate.data.db.AlbumInfoEntity(title, albumArtist, year, coverKey))
+        }
+    }
+
+    /** Bild aus der Galerie verkleinern (max. 1000 px) und im Cover-Speicher ablegen. */
+    suspend fun storeCoverImage(uri: android.net.Uri): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            val bytes = appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1000) sample *= 2
+            val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+                ?: return@runCatching null
+            val out = java.io.ByteArrayOutputStream()
+            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out)
+            coverStore.save(out.toByteArray())
+        }.getOrNull()
+    }
+
     fun mainArtistAlbumIds(personId: Long): Flow<Set<Long>> = browse.observeMainArtistAlbumIds(personId).map { it.toSet() }
 
     fun playCountsOfPerson(personId: Long, role: PersonRole): Flow<Map<String, Int>> =

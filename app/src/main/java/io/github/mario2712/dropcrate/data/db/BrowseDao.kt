@@ -128,6 +128,10 @@ data class SongPlayCountRow(val songId: String, val playCount: Int)
 /** Verwandte Person („Mit anderen“): gemeinsame Titel und ein Cover als Bild. */
 data class CollaboratorRow(val id: Long, val name: String, val songCount: Int, val coverKey: String?)
 
+data class QueueSourceRow(val sourceType: QueueSourceType, val sourceRef: String?)
+
+data class AlbumContextRow(val title: String, val coverKey: String?)
+
 data class FileSourceRow(val songId: String, val source: FileSource)
 
 /** Lesende Abfragen für die Bibliotheks-Tabs. Es werden nur Songs mit vorhandener Datei gezeigt. */
@@ -224,13 +228,8 @@ interface BrowseDao {
 
     @Query(
         """
-        SELECT a.albumId, a.title, a.albumArtistDisplay,
-               COALESCE(MIN(CASE WHEN m.extra = 0 THEN s.year END), MIN(s.year)) AS year, COUNT(*) AS songCount,
-               COALESCE(a.coverKey, MAX(CASE WHEN m.extra = 0 THEN s.coverKey END), MAX(s.coverKey)) AS coverKey
-        FROM album a
-        JOIN (SELECT songId, albumId, 0 AS extra FROM song WHERE albumId IS NOT NULL
-              UNION ALL SELECT songId, albumId, 1 AS extra FROM song_album_extra) m ON m.albumId = a.albumId
-        JOIN song s ON s.songId = m.songId
+        SELECT a.albumId, a.title, a.albumArtistDisplay, $ALBUM_YEAR AS year, COUNT(*) AS songCount, $ALBUM_COVER AS coverKey
+        $ALBUM_FROM
         WHERE EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK')
           AND (:area = 0 OR (EXISTS (SELECT 1 FROM song_file af WHERE af.songId = s.songId AND af.status = 'OK'
                AND instr(:folders, '|' || lower(substr(af.relativePath, 1, instr(af.relativePath, '/') - 1)) || '|') > 0)) = (:area = 1))
@@ -300,6 +299,19 @@ interface BrowseDao {
     )
     fun observeExtraSongsOfAlbum(albumId: Long): Flow<List<SongRow>>
 
+    // ---------- Wiedergabe im Album-Kontext ----------
+
+    @Query("SELECT sourceType, sourceRef FROM queue WHERE queueId = :queueId")
+    suspend fun queueSource(queueId: Long): QueueSourceRow?
+
+    /** Titel, die per „Auch auf Album“ in [albumId] stehen. */
+    @Query("SELECT songId FROM song_album_extra WHERE albumId = :albumId")
+    suspend fun extraSongIdsOfAlbum(albumId: Long): List<String>
+
+    /** Titel und Cover eines Albums wie in der Albumansicht (inkl. Album-Infos). */
+    @Query("SELECT a.title AS title, $ALBUM_COVER AS coverKey $ALBUM_FROM WHERE a.albumId = :albumId GROUP BY a.albumId")
+    suspend fun albumContext(albumId: Long): AlbumContextRow?
+
     @Query(
         """$SONG_SELECT WHERE s.songId IN (SELECT songId FROM song_person WHERE personId = :personId AND role = :role) $AVAILABLE
         ORDER BY s.year, al.title COLLATE NOCASE, COALESCE(s.discNo, 1), s.trackNo IS NULL, s.trackNo""",
@@ -308,9 +320,8 @@ interface BrowseDao {
 
     @Query(
         """
-        SELECT a.albumId, a.title, a.albumArtistDisplay, MIN(s.year) AS year, COUNT(*) AS songCount,
-               COALESCE(a.coverKey, MAX(s.coverKey)) AS coverKey
-        FROM album a JOIN song s ON s.albumId = a.albumId
+        SELECT a.albumId, a.title, a.albumArtistDisplay, $ALBUM_YEAR AS year, COUNT(*) AS songCount, $ALBUM_COVER AS coverKey
+        $ALBUM_FROM
         WHERE s.songId IN (SELECT songId FROM song_person WHERE personId = :personId AND role = :role)
           AND EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK')
         GROUP BY a.albumId
@@ -511,5 +522,20 @@ interface BrowseDao {
             FROM song s LEFT JOIN album al ON al.albumId = s.albumId
         """
         const val AVAILABLE = "AND EXISTS (SELECT 1 FROM song_file f2 WHERE f2.songId = s.songId AND f2.status = 'OK')"
+
+        /** Alben samt „Auch auf Album“-Titeln (m.extra = 1) und optionalen Album-Infos (ai). */
+        const val ALBUM_FROM = """
+            FROM album a
+            JOIN (SELECT songId, albumId, 0 AS extra FROM song WHERE albumId IS NOT NULL
+                  UNION ALL SELECT songId, albumId, 1 AS extra FROM song_album_extra) m ON m.albumId = a.albumId
+            JOIN song s ON s.songId = m.songId
+            LEFT JOIN album_info ai ON ai.title = a.title AND ai.albumArtist = a.albumArtistDisplay
+        """
+
+        /** Jahr: Album-Info, sonst eigene Titel, sonst „Auch auf“-Titel. */
+        const val ALBUM_YEAR = "COALESCE(MAX(ai.year), MIN(CASE WHEN m.extra = 0 THEN s.year END), MIN(s.year))"
+
+        /** Cover: Album-Info, Album, eigene Titel, „Auch auf“-Titel. */
+        const val ALBUM_COVER = "COALESCE(MAX(ai.coverKey), a.coverKey, MAX(CASE WHEN m.extra = 0 THEN s.coverKey END), MAX(s.coverKey))"
     }
 }

@@ -9,6 +9,7 @@ import io.github.mario2712.dropcrate.data.tags.FileByteSource
 import io.github.mario2712.dropcrate.data.tags.Mp3Analyzer
 import io.github.mario2712.dropcrate.data.tags.Mp3TagWriter
 import io.github.mario2712.dropcrate.data.tags.TagChanges
+import io.github.mario2712.dropcrate.data.tags.AlsoOnAlbum
 import io.github.mario2712.dropcrate.data.tags.TagField
 import io.github.mario2712.dropcrate.data.tags.TrackTags
 import kotlinx.coroutines.Dispatchers
@@ -140,15 +141,43 @@ class TagEditRepository(
 
     /** Verschiebt ein Genre bei allen betroffenen Songs in die Sammlungen (COL-03). */
     suspend fun genreToCollection(genreId: Long, genreName: String): SaveResult = withContext(Dispatchers.IO) {
-        val root = File(settings.currentLocalRoot())
         val splitter = scanner.splitter()
-        val songIds = browse.songIdsOfGenre(genreId)
+        rewriteEach(browse.songIdsOfGenre(genreId)) { _, tags, pending ->
+            val (genres, collections) = TagEditModel.moveGenreToCollection(
+                pending[TagField.GENRE]?.let(splitter::split) ?: splitter.split(tags.genres),
+                pending[TagField.GROUPING]?.let(splitter::split) ?: splitter.split(tags.groupings),
+                genreName,
+            )
+            mapOf(TagField.GENRE to genres, TagField.GROUPING to collections)
+        }
+    }
+
+    /**
+     * „Auch auf Album“ für mehrere Titel: jeder bekommt [album] mit fortlaufender Nummer ab [firstTrack], in der
+     * Reihenfolge von [songIds] (Markier-Reihenfolge). Vorhandene Einträge anderer Alben bleiben erhalten, ein
+     * bestehender Eintrag für dasselbe Album wird ersetzt.
+     */
+    suspend fun addAlsoOn(songIds: List<String>, album: AlsoOnAlbum, firstTrack: Int?): SaveResult = withContext(Dispatchers.IO) {
+        rewriteEach(songIds) { index, tags, pending ->
+            val current = pending[TagField.ALSO_ON]?.lines()?.mapNotNull(AlsoOnAlbum::parse) ?: tags.alsoOn
+            val entry = album.copy(track = firstTrack?.let { it + index })
+            val merged = current.filterNot { it.album.equals(album.album, ignoreCase = true) } + entry
+            mapOf(TagField.ALSO_ON to merged.joinToString("\n") { it.encode() })
+        }
+    }
+
+    /** Liest die Tags jedes Songs (lokal oder Dropbox), wendet [transform] an und schreibt das Ergebnis. */
+    private suspend fun rewriteEach(
+        songIds: List<String>,
+        transform: (index: Int, tags: TrackTags, pending: Map<TagField, String>) -> Map<TagField, String>,
+    ): SaveResult {
+        val root = File(settings.currentLocalRoot())
         val rows = songIds.chunked(500).flatMap { browse.playable(it) }.associateBy { it.songId }
         val saved = mutableListOf<String>()
         val failed = mutableListOf<String>()
         var queued = 0
         var localChanged = false
-        for (songId in songIds) {
+        songIds.forEachIndexed { index, songId ->
             val row = rows[songId]
             val file = row?.takeIf { it.source == FileSource.LOCAL }?.let { File(root, it.relativePath) }?.takeIf { it.isFile }
             val result = runCatching {
@@ -159,12 +188,7 @@ class TagEditRepository(
                     else -> throw java.io.IOException("keine Datei")
                 }
                 val pending = if (file == null) outbox.pendingFields(songId) else emptyMap()
-                val (genres, collections) = TagEditModel.moveGenreToCollection(
-                    pending[TagField.GENRE]?.let(splitter::split) ?: splitter.split(tags.genres),
-                    pending[TagField.GROUPING]?.let(splitter::split) ?: splitter.split(tags.groupings),
-                    genreName,
-                )
-                val fields = mapOf(TagField.GENRE to genres, TagField.GROUPING to collections)
+                val fields = transform(index, tags, pending)
                 if (file != null) {
                     Mp3TagWriter.write(file, TagChanges(fields, dropcrateId = songId))
                     localChanged = true
@@ -176,7 +200,7 @@ class TagEditRepository(
             result.onSuccess { saved += songId }.onFailure { failed += "${file?.name ?: row?.relativePath ?: songId}: ${it.message}" }
         }
         if (localChanged) scanner.scanLocal()?.join()
-        SaveResult(saved.size, failed, saved, queued)
+        return SaveResult(saved.size, failed, saved, queued)
     }
 
     companion object {

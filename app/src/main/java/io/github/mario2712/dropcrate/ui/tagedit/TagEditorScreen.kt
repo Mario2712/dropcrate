@@ -144,6 +144,7 @@ fun TagEditorScreen(vm: TagEditorViewModel, onSaved: (SaveResult) -> Unit) {
                             }
                         }
                         if (state.session != null && state.session?.isBatch != true) AlsoOnEditor(state, vm)
+                        if (state.session?.isBatch == true) BatchAlsoOnEditor(state, vm)
                         if (state.session?.isBatch == true) {
                             Spacer(Modifier.height(8.dp))
                             Text(
@@ -512,3 +513,50 @@ private fun AlsoOnEditor(state: TagEditorState, vm: TagEditorViewModel) {
 }
 
 private data class Row4(val album: String, val artist: String, val disc: String, val track: String)
+
+
+/** Mehrfachbearbeitung: alle Titel zusätzlich in ein Album aufnehmen, fortlaufend nummeriert (Markier-Reihenfolge). */
+@Composable
+private fun BatchAlsoOnEditor(state: TagEditorState, vm: TagEditorViewModel) {
+    val b = state.batchAlsoOn
+    val count = state.session?.songIds?.size ?: 0
+    val albumSuggestions = state.suggestions[TagField.ALBUM].orEmpty()
+    val colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent)
+    Column(Modifier.padding(top = 16.dp)) {
+        Text("Auch auf Album (alle $count Titel)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "Nimmt alle Titel zusätzlich in dieses Album auf, z. B. eine Best-of-Compilation. Die Nummern werden fortlaufend " +
+                "in der Reihenfolge vergeben, in der du die Titel markiert hast. Andere „Auch auf Album“-Einträge bleiben erhalten.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextField(
+            value = b.album, onValueChange = { vm.setBatchAlsoOn(b.copy(album = it)) },
+            placeholder = { Text("Album") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = colors,
+        )
+        val hits = remember(b.album, albumSuggestions) {
+            if (b.album.length < 2) emptyList()
+            else io.github.mario2712.dropcrate.data.tagedit.TagSuggest.suggest(b.album, albumSuggestions, multi = false).take(5)
+        }
+        if (hits.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                hits.forEach { h -> androidx.compose.material3.SuggestionChip(onClick = { vm.setBatchAlsoOn(b.copy(album = h)) }, label = { Text(h, maxLines = 1) }) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextField(
+                value = b.albumArtist, onValueChange = { vm.setBatchAlsoOn(b.copy(albumArtist = it)) },
+                placeholder = { Text("Album-Künstler") }, singleLine = true, modifier = Modifier.weight(2f), colors = colors,
+            )
+            TextField(
+                value = b.disc, onValueChange = { vm.setBatchAlsoOn(b.copy(disc = it.filter(Char::isDigit))) },
+                placeholder = { Text("CD") }, singleLine = true, modifier = Modifier.weight(1f), colors = colors,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            TextField(
+                value = b.firstTrack, onValueChange = { vm.setBatchAlsoOn(b.copy(firstTrack = it.filter(Char::isDigit))) },
+                label = { Text("ab Nr.") }, singleLine = true, modifier = Modifier.weight(1f), colors = colors,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        }
+    }
+}

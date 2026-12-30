@@ -90,6 +90,18 @@ interface IndexDao {
     @Query("SELECT albumArtistDisplay FROM album WHERE albumId = :albumId")
     suspend fun albumArtistKey(albumId: Long): String?
 
+    @Query("SELECT * FROM album_info WHERE title = :title AND albumArtist = :albumArtist")
+    suspend fun albumInfo(title: String, albumArtist: String): AlbumInfoEntity?
+
+    @Query("SELECT * FROM album_info")
+    suspend fun albumInfos(): List<AlbumInfoEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAlbumInfo(info: AlbumInfoEntity)
+
+    @Query("DELETE FROM album_info WHERE title = :title AND albumArtist = :albumArtist")
+    suspend fun deleteAlbumInfo(title: String, albumArtist: String)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAlbum(album: AlbumEntity): Long
 

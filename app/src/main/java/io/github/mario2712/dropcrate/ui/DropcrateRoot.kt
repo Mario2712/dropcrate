@@ -272,7 +272,8 @@ fun DropcrateRoot(vm: LibraryViewModel, playerVm: PlayerViewModel, tagVm: TagEdi
                 io.github.mario2712.dropcrate.ui.library.SelectionActionBar(
                     vm = vm,
                     songIds = ids,
-                    onEditTags = { tagVm.open(ids); selection.clear() },
+                    // Markier-Reihenfolge (z. B. für „Auch auf Album“ mit fortlaufenden Nummern)
+                    onEditTags = { tagVm.open(selection.selected.toList()); selection.clear() },
                     onPlayNext = {
                         enqueue(ids, true, label()); selection.clear()
                     },

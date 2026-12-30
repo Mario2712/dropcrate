@@ -80,7 +80,12 @@ data class BackupData(
     val playlists: List<PlaylistB> = emptyList(),
     val queues: List<QueueB> = emptyList(),
     val history: List<EventB> = emptyList(),
+    /** Album-Infos (Jahr/Cover) für Alben ohne eigene Datei; gehört zum Bereich Einstellungen. */
+    val albumInfos: List<AlbumInfoB> = emptyList(),
 )
+
+/** Album-Info mit eingebettetem Cover (Base64), damit sie auch auf einem neuen Gerät vollständig ist. */
+data class AlbumInfoB(val title: String, val albumArtist: String, val year: Int?, val coverBase64: String?)
 
 /** Kodierung der einzelnen Dateien im ZIP (Schema-Version [SCHEMA_VERSION], BAK-08). */
 object BackupCodec {
@@ -92,6 +97,7 @@ object BackupCodec {
     const val PLAYLISTS = "playlists.json"
     const val QUEUES = "queues.json"
     const val HISTORY = "history.json"
+    const val ALBUM_INFOS = "albums.json"
 
     // ---------- Schreiben ----------
 
@@ -156,6 +162,11 @@ object BackupCodec {
                     "orderIdx" to JsonPrimitive(q.orderIdx),
                     "entries" to JsonArray(q.entries.map { e -> obj("songId" to JsonPrimitive(e.songId), "orig" to JsonPrimitive(e.originalPosition)) }),
                 )
+            }).toString()
+        }
+        if (BackupArea.SETTINGS in m.areas && data.albumInfos.isNotEmpty()) {
+            out[ALBUM_INFOS] = JsonArray(data.albumInfos.map { a ->
+                obj("title" to JsonPrimitive(a.title), "albumArtist" to JsonPrimitive(a.albumArtist), "year" to a.year.json(), "cover" to a.coverBase64.json())
             }).toString()
         }
         if (BackupArea.HISTORY in m.areas) {
@@ -250,7 +261,13 @@ object BackupCodec {
                 skipped = o.bool("skipped") ?: false,
             )
         }.orEmpty()
-        return BackupData(manifest, settings, songs, states, playlists, queues, history)
+        val albumInfos = files[ALBUM_INFOS]?.let { t ->
+            Json.parseToJsonElement(t).jsonArray.mapNotNull { e ->
+                val o = e as? JsonObject ?: return@mapNotNull null
+                AlbumInfoB(o.str("title") ?: return@mapNotNull null, o.str("albumArtist").orEmpty(), o.int("year"), o.str("cover"))
+            }
+        }.orEmpty()
+        return BackupData(manifest, settings, songs, states, playlists, queues, history, albumInfos)
     }
 
     private fun parseObject(text: String): JsonObject =
@@ -262,6 +279,7 @@ object BackupCodec {
     private fun obj(vararg pairs: Pair<String, JsonElement>) = JsonObject(linkedMapOf(*pairs))
     private fun String?.json(): JsonElement = this?.let(::JsonPrimitive) ?: JsonNull
     private fun Long?.json(): JsonElement = this?.let(::JsonPrimitive) ?: JsonNull
+    private fun Int?.json(): JsonElement = this?.let(::JsonPrimitive) ?: JsonNull
     private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
     private fun JsonObject.int(k: String) = (this[k] as? JsonPrimitive)?.intOrNull
     private fun JsonObject.long(k: String) = (this[k] as? JsonPrimitive)?.longOrNull

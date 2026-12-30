@@ -25,8 +25,9 @@ import androidx.room.RoomDatabase
         TransferJobEntity::class,
         TagOutboxEntity::class,
         SongAlbumExtraEntity::class,
+        AlbumInfoEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class DropcrateDatabase : RoomDatabase() {
@@ -78,6 +79,18 @@ abstract class DropcrateDatabase : RoomDatabase() {
                 MIGRATION_5_6_SQL.forEach(db::execSQL)
             }
         }
+
+        val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                MIGRATION_7_8_SQL.forEach(db::execSQL)
+            }
+        }
+
+        /** Album-Infos (Jahr/Cover) für Alben ohne eigene Datei: neue Tabelle, bestehende Daten bleiben unverändert. */
+        val MIGRATION_7_8_SQL = listOf(
+            "CREATE TABLE IF NOT EXISTS `album_info` (`title` TEXT NOT NULL, `albumArtist` TEXT NOT NULL, `year` INTEGER, " +
+                "`coverKey` TEXT, PRIMARY KEY(`title`, `albumArtist`))",
+        )
 
         val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {

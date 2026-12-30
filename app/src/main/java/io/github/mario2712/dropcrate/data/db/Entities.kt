@@ -334,3 +334,17 @@ data class SongAlbumExtraEntity(
     val discNo: Int?,
     val trackNo: Int?,
 )
+
+
+/**
+ * Album-Infos für Alben ohne eigene Datei (nur aus „Auch auf Album“-Einträgen, z. B. eine Best-of-Compilation):
+ * Jahr und Cover, die sonst von den Studioalben übernommen würden. Zugeordnet über Albumtitel und Album-Künstler,
+ * damit sie ein Neu-Einlesen überstehen; Teil der Sicherung.
+ */
+@Entity(tableName = "album_info", primaryKeys = ["title", "albumArtist"])
+data class AlbumInfoEntity(
+    val title: String,
+    val albumArtist: String,
+    val year: Int?,
+    val coverKey: String?,
+)

@@ -43,10 +43,16 @@ data class TagEditorState(
     val suggestions: Map<TagField, List<String>> = emptyMap(),
     /** Konfigurierte Trennzeichen, damit Vorschläge auch nach „,“, „&“, „feat.“ usw. greifen. */
     val splitter: io.github.mario2712.dropcrate.data.tags.MultiValueSplitter? = null,
+    /** Mehrfachbearbeitung: alle Titel zusätzlich in dieses Album („Auch auf Album“), fortlaufend nummeriert. */
+    val batchAlsoOn: BatchAlsoOn = BatchAlsoOn(),
 ) {
     fun text(field: TagField): String = edited[field] ?: session?.values?.get(field)?.value.orEmpty()
     fun isMixed(field: TagField): Boolean = field !in edited && session?.values?.get(field)?.mixed == true
-    val dirty: Boolean get() = edited.isNotEmpty() || coverChange != null
+    val dirty: Boolean get() = edited.isNotEmpty() || coverChange != null || batchAlsoOn.active
+}
+
+data class BatchAlsoOn(val album: String = "", val albumArtist: String = "", val disc: String = "", val firstTrack: String = "1") {
+    val active: Boolean get() = album.isNotBlank()
 }
 
 @HiltViewModel
@@ -175,8 +181,15 @@ class TagEditorViewModel @Inject constructor(
         if (!s.dirty) { close(); return }
         _state.update { it.copy(saving = true) }
         viewModelScope.launch {
-            val result = runCatching { repo.save(session, s.edited, s.coverChange) }
-                .getOrElse { SaveResult(0, listOf(it.message ?: "Fehler")) }
+            var result = if (s.edited.isEmpty() && s.coverChange == null) SaveResult(0, emptyList())
+            else runCatching { repo.save(session, s.edited, s.coverChange) }.getOrElse { SaveResult(0, listOf(it.message ?: "Fehler")) }
+            val b = s.batchAlsoOn
+            if (b.active && session.isBatch) {
+                val entry = io.github.mario2712.dropcrate.data.tags.AlsoOnAlbum(b.album.trim(), b.albumArtist.trim().ifEmpty { null }, b.disc.toIntOrNull())
+                val r = runCatching { repo.addAlsoOn(session.songIds, entry, b.firstTrack.toIntOrNull()) }
+                    .getOrElse { SaveResult(0, listOf(it.message ?: "Fehler")) }
+                result = SaveResult(maxOf(result.saved, r.saved), result.failed + r.failed, (result.songIds + r.songIds).distinct(), result.queued + r.queued)
+            }
             player.refreshMetadata(result.songIds)
             if (result.failed.isEmpty()) {
                 close()
@@ -186,6 +199,8 @@ class TagEditorViewModel @Inject constructor(
             onDone(result)
         }
     }
+
+    fun setBatchAlsoOn(value: BatchAlsoOn) { _state.update { it.copy(batchAlsoOn = value) } }
 
     fun genreToCollection(genreId: Long, name: String, onDone: (SaveResult) -> Unit) {
         viewModelScope.launch {

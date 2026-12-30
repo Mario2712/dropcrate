@@ -61,7 +61,8 @@ object NetworkModule {
         db: DropcrateDatabase,
         library: LibrarySettings,
         network: NetworkSettings,
-    ) = io.github.mario2712.dropcrate.data.backup.BackupRepository(context, db, library, network)
+        covers: io.github.mario2712.dropcrate.data.library.CoverStore,
+    ) = io.github.mario2712.dropcrate.data.backup.BackupRepository(context, db, library, network, covers)
 
     @Provides
     @Singleton

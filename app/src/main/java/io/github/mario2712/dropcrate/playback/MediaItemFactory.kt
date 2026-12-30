@@ -32,7 +32,30 @@ class MediaItemFactory(
         val withAlbum = settings.albumInMediaControls.first()
         val singles = io.github.mario2712.dropcrate.data.library.SingleTracks(settings.singlesPrefixes.first())
         val rows = items.map { it.songId }.distinct().chunked(500).flatMap { browse.playable(it) }.associateBy { it.songId }
-        return items.mapNotNull { id -> rows[id.songId]?.let { toMediaItem(id, it, root, withAlbum, singles) } }
+        val contexts = albumContexts(items.map { it.queueId }.distinct())
+        return items.mapNotNull { id ->
+            rows[id.songId]?.let { row ->
+                // Kontextabhängig: Steht der Titel nur per „Auch auf Album“ im gespielten Album, dessen Name und Cover zeigen
+                val ctx = contexts[id.queueId]?.takeIf { id.songId in it.songIds }
+                val shown = if (ctx == null) row else row.copy(albumTitle = ctx.title, coverKey = ctx.coverKey ?: row.coverKey)
+                toMediaItem(id, shown, root, withAlbum, singles)
+            }
+        }
+    }
+
+    private class AlbumContext(val title: String, val coverKey: String?, val songIds: Set<String>)
+
+    /** Für Warteschlangen eines Albums: Titel, die dort nur per „Auch auf Album“ stehen, samt Album-Name und -Cover. */
+    private suspend fun albumContexts(queueIds: List<Long>): Map<Long, AlbumContext> = buildMap {
+        for (q in queueIds) {
+            val src = browse.queueSource(q) ?: continue
+            if (src.sourceType != io.github.mario2712.dropcrate.data.db.QueueSourceType.ALBUM) continue
+            val albumId = src.sourceRef?.toLongOrNull() ?: continue
+            val extras = browse.extraSongIdsOfAlbum(albumId).toSet()
+            if (extras.isEmpty()) continue
+            val album = browse.albumContext(albumId) ?: continue
+            put(q, AlbumContext(album.title, album.coverKey, extras))
+        }
     }
 
     /** Pfad der lokalen Datei eines Songs, oder null. */

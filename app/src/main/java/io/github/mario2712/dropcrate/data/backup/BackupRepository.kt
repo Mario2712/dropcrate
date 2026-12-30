@@ -65,6 +65,7 @@ class BackupRepository(
     private val db: DropcrateDatabase,
     private val library: LibrarySettings,
     private val network: NetworkSettings,
+    private val covers: io.github.mario2712.dropcrate.data.library.CoverStore? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val dao = db.backupDao()
@@ -112,6 +113,10 @@ class BackupRepository(
         BackupData(
             manifest = BackupManifest(BackupCodec.SCHEMA_VERSION, BuildConfig.VERSION_NAME, if (BuildConfig.IS_DEBUG_VARIANT) "debug" else "release", clock(), areas),
             settings = if (BackupArea.SETTINGS in areas) exportSettings() else emptyMap(),
+            albumInfos = if (BackupArea.SETTINGS in areas) db.indexDao().albumInfos().map { a ->
+                val cover = a.coverKey?.let { covers?.fileFor(it) }?.takeIf { it.isFile }?.readBytes()
+                AlbumInfoB(a.title, a.albumArtist, a.year, cover?.let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) })
+            } else emptyList(),
             songs = songs, states = states, playlists = playlists, queues = queues, history = history,
         )
     }
@@ -206,6 +211,14 @@ class BackupRepository(
         }
 
         var report = ImportReport(safetyBackup = safety)
+        if (BackupArea.SETTINGS in wanted && data.albumInfos.isNotEmpty()) {
+            val idx = db.indexDao()
+            for (a in data.albumInfos) {
+                if (mode == ImportMode.MERGE && idx.albumInfo(a.title, a.albumArtist) != null) continue
+                val key = a.coverBase64?.let { runCatching { android.util.Base64.decode(it, android.util.Base64.NO_WRAP) }.getOrNull() }?.let { covers?.save(it) }
+                idx.upsertAlbumInfo(io.github.mario2712.dropcrate.data.db.AlbumInfoEntity(a.title, a.albumArtist, a.year, key))
+            }
+        }
         if (BackupArea.SETTINGS in wanted && data.settings.isNotEmpty()) {
             importSettings(data.settings, mode)
             report = report.copy(settingsApplied = true)
@@ -347,6 +360,7 @@ class BackupRepository(
         private const val MAX_ENTRY_BYTES = 64L * 1024 * 1024
         private val KNOWN_FILES = setOf(
             BackupCodec.MANIFEST, BackupCodec.SETTINGS, BackupCodec.SONGS, BackupCodec.PLAYLISTS, BackupCodec.QUEUES, BackupCodec.HISTORY,
+            BackupCodec.ALBUM_INFOS,
         )
     }
 }

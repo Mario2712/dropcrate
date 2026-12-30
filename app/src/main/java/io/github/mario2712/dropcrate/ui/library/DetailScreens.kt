@@ -18,6 +18,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Alignment
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -34,11 +40,16 @@ fun AlbumDetail(vm: LibraryViewModel, dest: LibDest.Album, actions: LibraryActio
     // Fehlende CD-Nummer zählt als CD 1
     val multiDisc = songs.map { it.discNo ?: 1 }.distinct().size > 1
     RegisterSelectable(songs.map { it.songId })
+    val hasOwn by remember(dest.albumId) { vm.albumHasOwnSongs(dest.albumId) }.collectAsStateWithLifecycle(true)
+    var infoOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         DetailHeader(
             dest.title, onBack = actions.back,
-            menu = listOf("Alle Titel bearbeiten" to { actions.onEditTags(songs.map { it.songId }) }) + rememberTransferMenu(vm, songs.map { it.songId }),
+            menu = listOf("Alle Titel bearbeiten" to { actions.onEditTags(songs.map { it.songId }) }) +
+                (if (!hasOwn && album != null) listOf("Album-Infos" to { infoOpen = true }) else emptyList()) +
+                rememberTransferMenu(vm, songs.map { it.songId }),
         )
+        if (infoOpen && album != null) AlbumInfoDialog(vm, album, songs) { infoOpen = false }
         LazyColumn(Modifier.fillMaxSize()) {
             item {
                 Row(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -287,4 +298,68 @@ private fun groupWithoutSingles(albums: List<AlbumRow>, dest: LibDest.Person, co
             a.albumArtistDisplay.split(io.github.mario2712.dropcrate.data.tags.MultiValueSplitter.WRITE_SEPARATOR).any { it.trim().lowercase() == name }
     }
     return PersonAlbums(own, guest, compilations)
+}
+
+
+/**
+ * „Album-Infos“ für Alben ohne eigene Datei (z. B. Best-of nur aus „Auch auf Album“-Einträgen): Jahr und Cover,
+ * die sonst von den Studioalben übernommen würden.
+ */
+@Composable
+private fun AlbumInfoDialog(vm: LibraryViewModel, album: io.github.mario2712.dropcrate.data.db.AlbumRow, songs: List<SongRow>, onDismiss: () -> Unit) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var loaded by remember { mutableStateOf(false) }
+    var year by remember { mutableStateOf("") }
+    var coverKey by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(album.albumId) {
+        vm.albumInfo(album.title, album.albumArtistDisplay)?.let { year = it.year?.toString().orEmpty(); coverKey = it.coverKey }
+        loaded = true
+    }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+    ) { uri -> uri?.let { scope.launch { vm.storeCoverImage(it)?.let { k -> coverKey = k } } } }
+    val songCovers = remember(songs) { songs.mapNotNull { it.coverKey }.distinct().take(12) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Album-Infos") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Dieses Album hat keine eigene Datei. Jahr und Cover gelten nur in Dropcrate und sind Teil der Sicherung.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = year, onValueChange = { v -> year = v.filter(Char::isDigit).take(4) },
+                    label = { Text("Jahr") }, singleLine = true, enabled = loaded,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                )
+                Text("Cover", style = MaterialTheme.typography.labelMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CoverImage(vm.coverFile(coverKey), size = 72.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        androidx.compose.material3.TextButton(onClick = {
+                            picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }) { Text("Aus der Galerie") }
+                        if (coverKey != null) androidx.compose.material3.TextButton(onClick = { coverKey = null }) { Text("Entfernen") }
+                    }
+                }
+                if (songCovers.isNotEmpty()) {
+                    Text("Oder Cover eines Titels übernehmen:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(songCovers.size) { i ->
+                            Box(Modifier.clickable { coverKey = songCovers[i] }) { CoverImage(vm.coverFile(songCovers[i]), size = 52.dp) }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(enabled = loaded, onClick = {
+                vm.saveAlbumInfo(album.title, album.albumArtistDisplay, year.toIntOrNull(), coverKey)
+                onDismiss()
+            }) { Text("Speichern") }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
 }
