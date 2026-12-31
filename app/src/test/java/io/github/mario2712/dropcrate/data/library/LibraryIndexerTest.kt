@@ -518,10 +518,10 @@ class LibraryIndexerTest {
         runBlocking { db.indexDao().upsertAlbumInfo(io.github.mario2712.dropcrate.data.db.AlbumInfoEntity("Face Your Fear", "Curtis Harding", 1999, null, 1)) }
         scan()
         runBlocking {
-            val ffAlbum = dao.observeAlbums(2, f).first().single { it.title == "Face Your Fear" }
+            val ffAlbum = dao.observeAlbums(2, "|scores|").first().single { it.title == "Face Your Fear" }
             assertEquals(2017, ffAlbum.year)
             assertEquals(2, ffAlbum.songCount)
-            assertTrue(dao.observeAlbums(1, f).first().none { it.title == "Face Your Fear" })
+            assertTrue(dao.observeAlbums(1, "|scores|").first().none { it.title == "Face Your Fear" })
         }
     }
 
