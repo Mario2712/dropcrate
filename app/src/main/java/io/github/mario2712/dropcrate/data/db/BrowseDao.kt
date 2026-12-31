@@ -566,10 +566,15 @@ interface BrowseDao {
         const val ALBUM_ARTIST_MATCH_EA =
             "instr('; ' || ea.albumArtistDisplay || '; ', '; ' || (SELECT name FROM person WHERE personId = :personId) || '; ') > 0"
 
-        /** Jahr: Album-Info, sonst eigene Titel, sonst „Auch auf“-Titel. */
-        const val ALBUM_YEAR = "COALESCE(MAX(ai.year), MIN(CASE WHEN m.extra = 0 THEN s.year END), MIN(s.year))"
+        /** Hat das Album a eigene Dateien (nicht nur „Auch auf Album“-Einträge)? */
+        const val ALBUM_HAS_OWN = "EXISTS (SELECT 1 FROM song os WHERE os.albumId = a.albumId)"
 
-        /** Cover: Album-Info, Album, eigene Titel, „Auch auf“-Titel. */
-        const val ALBUM_COVER = "COALESCE(MAX(ai.coverKey), a.coverKey, MAX(CASE WHEN m.extra = 0 THEN s.coverKey END), MAX(s.coverKey))"
+        /** Jahr: bei eigenen Dateien deren Jahr, sonst Album-Info, sonst „Auch auf“-Titel. */
+        const val ALBUM_YEAR = "CASE WHEN $ALBUM_HAS_OWN THEN COALESCE(MIN(CASE WHEN m.extra = 0 THEN s.year END), MIN(s.year)) " +
+            "ELSE COALESCE(MAX(ai.year), MIN(s.year)) END"
+
+        /** Cover: bei eigenen Dateien Album/eigene Titel, sonst Album-Info, sonst „Auch auf“-Titel. */
+        const val ALBUM_COVER = "CASE WHEN $ALBUM_HAS_OWN THEN COALESCE(a.coverKey, MAX(CASE WHEN m.extra = 0 THEN s.coverKey END), MAX(s.coverKey)) " +
+            "ELSE COALESCE(MAX(ai.coverKey), a.coverKey, MAX(s.coverKey)) END"
     }
 }

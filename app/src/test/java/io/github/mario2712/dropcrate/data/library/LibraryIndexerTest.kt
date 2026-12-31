@@ -512,6 +512,17 @@ class LibraryIndexerTest {
             db.indexDao().upsertAlbumInfo(io.github.mario2712.dropcrate.data.db.AlbumInfoEntity("Face Your Fear", "Curtis Harding", 2017, null, 1))
             assertTrue(dao.observePersons(PersonRole.ALBUM_ARTIST, 2, f).first().none { it.name == "Curtis Harding" })
         }
+        // Später kommt eine eigene Datei dazu: dann zählen deren Jahr und Ordner, nicht die Album-Infos
+        put("Curtis Harding/Face Your Fear/01.mp3", mp3(title = "Wednesday Morning Atonement", artist = "Curtis Harding", album = "Face Your Fear",
+            albumArtist = "Curtis Harding", year = "2017", audioSeed = 53))
+        runBlocking { db.indexDao().upsertAlbumInfo(io.github.mario2712.dropcrate.data.db.AlbumInfoEntity("Face Your Fear", "Curtis Harding", 1999, null, 1)) }
+        scan()
+        runBlocking {
+            val ffAlbum = dao.observeAlbums(2, f).first().single { it.title == "Face Your Fear" }
+            assertEquals(2017, ffAlbum.year)
+            assertEquals(2, ffAlbum.songCount)
+            assertTrue(dao.observeAlbums(1, f).first().none { it.title == "Face Your Fear" })
+        }
     }
 
     @Test
