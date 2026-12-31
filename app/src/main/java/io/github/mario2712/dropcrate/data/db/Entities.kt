@@ -347,4 +347,6 @@ data class AlbumInfoEntity(
     val albumArtist: String,
     val year: Int?,
     val coverKey: String?,
+    /** Bereich: null = Musik und Soundtracks, 1 = nur Soundtracks, 2 = nur Musik (wie LibraryArea.code). */
+    val area: Int? = null,
 )

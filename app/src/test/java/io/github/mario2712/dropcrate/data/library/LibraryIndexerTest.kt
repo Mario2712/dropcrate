@@ -503,6 +503,14 @@ class LibraryIndexerTest {
             assertTrue(dao.observeAlbums(2, f).first().any { it.title == "Face Your Fear" })
             assertTrue(dao.observeAlbums(1, f).first().any { it.title == "Face Your Fear" })
             assertTrue(dao.observeAlbums(2, f).first().none { it.title == "Falcon Score" })
+            // Album-Info „nur Musik“: nicht mehr unter Soundtracks, Album-Künstler ebenso
+            db.indexDao().upsertAlbumInfo(io.github.mario2712.dropcrate.data.db.AlbumInfoEntity("Face Your Fear", "Curtis Harding", 2017, null, 2))
+            assertTrue(dao.observeAlbums(1, f).first().none { it.title == "Face Your Fear" })
+            assertEquals(2017, dao.observeAlbums(2, f).first().single { it.title == "Face Your Fear" }.year)
+            assertTrue(dao.observePersons(PersonRole.ALBUM_ARTIST, 1, f).first().none { it.name == "Curtis Harding" })
+            assertTrue(dao.observePersons(PersonRole.ALBUM_ARTIST, 2, f).first().any { it.name == "Curtis Harding" })
+            db.indexDao().upsertAlbumInfo(io.github.mario2712.dropcrate.data.db.AlbumInfoEntity("Face Your Fear", "Curtis Harding", 2017, null, 1))
+            assertTrue(dao.observePersons(PersonRole.ALBUM_ARTIST, 2, f).first().none { it.name == "Curtis Harding" })
         }
     }
 

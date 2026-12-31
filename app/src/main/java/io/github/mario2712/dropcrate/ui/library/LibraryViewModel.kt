@@ -455,11 +455,11 @@ class LibraryViewModel @Inject constructor(
         db.indexDao().albumInfo(title, albumArtist)
 
     /** Speichert Jahr/Cover eines Albums ohne eigene Datei; beides leer entfernt die Album-Info. */
-    fun saveAlbumInfo(title: String, albumArtist: String, year: Int?, coverKey: String?) {
+    fun saveAlbumInfo(title: String, albumArtist: String, year: Int?, coverKey: String?, area: Int? = null) {
         viewModelScope.launch {
             val dao = db.indexDao()
-            if (year == null && coverKey == null) dao.deleteAlbumInfo(title, albumArtist)
-            else dao.upsertAlbumInfo(io.github.mario2712.dropcrate.data.db.AlbumInfoEntity(title, albumArtist, year, coverKey))
+            if (year == null && coverKey == null && area == null) dao.deleteAlbumInfo(title, albumArtist)
+            else dao.upsertAlbumInfo(io.github.mario2712.dropcrate.data.db.AlbumInfoEntity(title, albumArtist, year, coverKey, area))
         }
     }
 

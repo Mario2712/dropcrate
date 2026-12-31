@@ -27,7 +27,7 @@ import androidx.room.RoomDatabase
         SongAlbumExtraEntity::class,
         AlbumInfoEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class DropcrateDatabase : RoomDatabase() {
@@ -79,6 +79,17 @@ abstract class DropcrateDatabase : RoomDatabase() {
                 MIGRATION_5_6_SQL.forEach(db::execSQL)
             }
         }
+
+        val MIGRATION_8_9 = object : androidx.room.migration.Migration(8, 9) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                MIGRATION_8_9_SQL.forEach(db::execSQL)
+            }
+        }
+
+        /** Album-Infos: Bereich (Musik/Soundtracks) für Alben ohne eigene Datei; bestehende Einträge gelten für beide. */
+        val MIGRATION_8_9_SQL = listOf(
+            "ALTER TABLE `album_info` ADD COLUMN `area` INTEGER",
+        )
 
         val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {

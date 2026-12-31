@@ -115,7 +115,7 @@ class BackupRepository(
             settings = if (BackupArea.SETTINGS in areas) exportSettings() else emptyMap(),
             albumInfos = if (BackupArea.SETTINGS in areas) db.indexDao().albumInfos().map { a ->
                 val cover = a.coverKey?.let { covers?.fileFor(it) }?.takeIf { it.isFile }?.readBytes()
-                AlbumInfoB(a.title, a.albumArtist, a.year, cover?.let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) })
+                AlbumInfoB(a.title, a.albumArtist, a.year, cover?.let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }, a.area)
             } else emptyList(),
             songs = songs, states = states, playlists = playlists, queues = queues, history = history,
         )
@@ -216,7 +216,7 @@ class BackupRepository(
             for (a in data.albumInfos) {
                 if (mode == ImportMode.MERGE && idx.albumInfo(a.title, a.albumArtist) != null) continue
                 val key = a.coverBase64?.let { runCatching { android.util.Base64.decode(it, android.util.Base64.NO_WRAP) }.getOrNull() }?.let { covers?.save(it) }
-                idx.upsertAlbumInfo(io.github.mario2712.dropcrate.data.db.AlbumInfoEntity(a.title, a.albumArtist, a.year, key))
+                idx.upsertAlbumInfo(io.github.mario2712.dropcrate.data.db.AlbumInfoEntity(a.title, a.albumArtist, a.year, key, a.area))
             }
         }
         if (BackupArea.SETTINGS in wanted && data.settings.isNotEmpty()) {

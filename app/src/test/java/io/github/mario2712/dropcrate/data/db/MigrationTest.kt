@@ -130,4 +130,27 @@ class MigrationTest {
         assertEquals(1, expected.size)
         assertEquals(expected, DropcrateDatabase.MIGRATION_7_8_SQL.map(::normalize))
     }
+
+    @Test
+    fun `migration 8 to 9 adds the area column exactly like room expects`() {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), DropcrateDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val w = db.openHelper.writableDatabase
+        fun column(table: String): List<String?> = w.query("PRAGMA table_info(`$table`)").use { c ->
+            val out = mutableListOf<String?>()
+            while (c.moveToNext()) {
+                if (c.getString(c.getColumnIndexOrThrow("name")) == "area") {
+                    out += listOf(c.getString(c.getColumnIndexOrThrow("type")), c.getInt(c.getColumnIndexOrThrow("notnull")).toString(),
+                        c.getString(c.getColumnIndexOrThrow("dflt_value")))
+                }
+            }
+            out
+        }
+        val expected = column("album_info")
+        w.execSQL("CREATE TABLE `old_album_info` (`title` TEXT NOT NULL)")
+        DropcrateDatabase.MIGRATION_8_9_SQL.forEach { w.execSQL(it.replace("`album_info`", "`old_album_info`")) }
+        assertEquals(listOf("INTEGER", "0", null), expected)
+        assertEquals(expected, column("old_album_info"))
+        db.close()
+    }
 }

@@ -232,7 +232,8 @@ interface BrowseDao {
         $ALBUM_FROM
         WHERE EXISTS (SELECT 1 FROM song_file f WHERE f.songId = s.songId AND f.status = 'OK')
         GROUP BY a.albumId
-        HAVING :area = 0 OR MAX(m.extra = 0) = 0
+        HAVING :area = 0
+            OR (MAX(m.extra = 0) = 0 AND (MAX(ai.area) IS NULL OR MAX(ai.area) = :area))
             OR MAX(CASE WHEN m.extra = 0 THEN $IN_SOUNDTRACK_FOLDER END) = (:area = 1)
         """,
     )
@@ -248,16 +249,19 @@ interface BrowseDao {
         """
         SELECT p.personId AS id, p.name AS name, COUNT(DISTINCT sp.songId) AS songCount, MIN(sp.guest) AS guestOnly
         FROM person p JOIN (
-            SELECT songId, personId, role, guest, 0 AS viaExtra FROM song_person
+            SELECT songId, personId, role, guest, 0 AS viaExtra, NULL AS extraArea FROM song_person
             UNION ALL
-            SELECT x.songId, ep.personId, 'ALBUM_ARTIST' AS role, 0 AS guest, 1 AS viaExtra
+            SELECT x.songId, ep.personId, 'ALBUM_ARTIST' AS role, 0 AS guest, 1 AS viaExtra, eai.area AS extraArea
             FROM song_album_extra x JOIN album ea ON ea.albumId = x.albumId
             JOIN person ep ON instr('; ' || ea.albumArtistDisplay || '; ', '; ' || ep.name || '; ') > 0
+            LEFT JOIN album_info eai ON eai.title = ea.title AND eai.albumArtist = ea.albumArtistDisplay
         ) sp ON sp.personId = p.personId
         WHERE sp.role = :role
           AND EXISTS (SELECT 1 FROM song_file f WHERE f.songId = sp.songId AND f.status = 'OK')
-          AND (:area = 0 OR sp.viaExtra = 1 OR (EXISTS (SELECT 1 FROM song_file af WHERE af.songId = sp.songId AND af.status = 'OK'
-               AND instr(:folders, '|' || lower(substr(af.relativePath, 1, instr(af.relativePath, '/') - 1)) || '|') > 0)) = (:area = 1))
+          AND (:area = 0
+               OR (sp.viaExtra = 1 AND (sp.extraArea IS NULL OR sp.extraArea = :area))
+               OR (sp.viaExtra = 0 AND (EXISTS (SELECT 1 FROM song_file af WHERE af.songId = sp.songId AND af.status = 'OK'
+                   AND instr(:folders, '|' || lower(substr(af.relativePath, 1, instr(af.relativePath, '/') - 1)) || '|') > 0)) = (:area = 1)))
         GROUP BY p.personId
         ORDER BY p.name COLLATE NOCASE
         """,

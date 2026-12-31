@@ -311,8 +311,9 @@ private fun AlbumInfoDialog(vm: LibraryViewModel, album: io.github.mario2712.dro
     var loaded by remember { mutableStateOf(false) }
     var year by remember { mutableStateOf("") }
     var coverKey by remember { mutableStateOf<String?>(null) }
+    var area by remember { mutableStateOf<Int?>(null) }
     androidx.compose.runtime.LaunchedEffect(album.albumId) {
-        vm.albumInfo(album.title, album.albumArtistDisplay)?.let { year = it.year?.toString().orEmpty(); coverKey = it.coverKey }
+        vm.albumInfo(album.title, album.albumArtistDisplay)?.let { year = it.year?.toString().orEmpty(); coverKey = it.coverKey; area = it.area }
         loaded = true
     }
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -325,7 +326,7 @@ private fun AlbumInfoDialog(vm: LibraryViewModel, album: io.github.mario2712.dro
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Dieses Album hat keine eigene Datei. Jahr und Cover gelten nur in Dropcrate und sind Teil der Sicherung.",
+                    "Dieses Album hat keine eigene Datei. Jahr, Bereich und Cover gelten nur in Dropcrate und sind Teil der Sicherung.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 androidx.compose.material3.OutlinedTextField(
@@ -333,6 +334,12 @@ private fun AlbumInfoDialog(vm: LibraryViewModel, album: io.github.mario2712.dro
                     label = { Text("Jahr") }, singleLine = true, enabled = loaded,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                 )
+                Text("Erscheint unter", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(null to "Beiden", LibraryArea.MUSIC.code to "Musik", LibraryArea.SOUNDTRACKS.code to "Soundtracks").forEach { (code, label) ->
+                        androidx.compose.material3.FilterChip(selected = area == code, onClick = { area = code }, label = { Text(label) })
+                    }
+                }
                 Text("Cover", style = MaterialTheme.typography.labelMedium)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CoverImage(vm.coverFile(coverKey), size = 72.dp)
@@ -356,7 +363,7 @@ private fun AlbumInfoDialog(vm: LibraryViewModel, album: io.github.mario2712.dro
         },
         confirmButton = {
             androidx.compose.material3.TextButton(enabled = loaded, onClick = {
-                vm.saveAlbumInfo(album.title, album.albumArtistDisplay, year.toIntOrNull(), coverKey)
+                vm.saveAlbumInfo(album.title, album.albumArtistDisplay, year.toIntOrNull(), coverKey, area)
                 onDismiss()
             }) { Text("Speichern") }
         },

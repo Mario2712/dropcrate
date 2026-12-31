@@ -85,7 +85,7 @@ data class BackupData(
 )
 
 /** Album-Info mit eingebettetem Cover (Base64), damit sie auch auf einem neuen Gerät vollständig ist. */
-data class AlbumInfoB(val title: String, val albumArtist: String, val year: Int?, val coverBase64: String?)
+data class AlbumInfoB(val title: String, val albumArtist: String, val year: Int?, val coverBase64: String?, val area: Int? = null)
 
 /** Kodierung der einzelnen Dateien im ZIP (Schema-Version [SCHEMA_VERSION], BAK-08). */
 object BackupCodec {
@@ -166,7 +166,7 @@ object BackupCodec {
         }
         if (BackupArea.SETTINGS in m.areas && data.albumInfos.isNotEmpty()) {
             out[ALBUM_INFOS] = JsonArray(data.albumInfos.map { a ->
-                obj("title" to JsonPrimitive(a.title), "albumArtist" to JsonPrimitive(a.albumArtist), "year" to a.year.json(), "cover" to a.coverBase64.json())
+                obj("title" to JsonPrimitive(a.title), "albumArtist" to JsonPrimitive(a.albumArtist), "year" to a.year.json(), "cover" to a.coverBase64.json(), "area" to a.area.json())
             }).toString()
         }
         if (BackupArea.HISTORY in m.areas) {
@@ -264,7 +264,7 @@ object BackupCodec {
         val albumInfos = files[ALBUM_INFOS]?.let { t ->
             Json.parseToJsonElement(t).jsonArray.mapNotNull { e ->
                 val o = e as? JsonObject ?: return@mapNotNull null
-                AlbumInfoB(o.str("title") ?: return@mapNotNull null, o.str("albumArtist").orEmpty(), o.int("year"), o.str("cover"))
+                AlbumInfoB(o.str("title") ?: return@mapNotNull null, o.str("albumArtist").orEmpty(), o.int("year"), o.str("cover"), o.int("area"))
             }
         }.orEmpty()
         return BackupData(manifest, settings, songs, states, playlists, queues, history, albumInfos)

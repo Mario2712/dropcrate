@@ -112,7 +112,7 @@ class BackupModelTest {
     fun `album infos survive encode and decode`() {
         val data = BackupData(
             manifest = BackupManifest(BackupCodec.SCHEMA_VERSION, "1.9", "debug", 1L, setOf(BackupArea.SETTINGS)),
-            albumInfos = listOf(AlbumInfoB("Hits", "Billy Talent", 2014, "AAEC"), AlbumInfoB("X", "", null, null)),
+            albumInfos = listOf(AlbumInfoB("Hits", "Billy Talent", 2014, "AAEC", 2), AlbumInfoB("X", "", null, null)),
         )
         assertEquals(data.albumInfos, BackupCodec.decode(BackupCodec.encode(data)).albumInfos)
     }
