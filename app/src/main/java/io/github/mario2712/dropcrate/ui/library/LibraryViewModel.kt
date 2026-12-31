@@ -490,6 +490,8 @@ class LibraryViewModel @Inject constructor(
             if (role == PersonRole.COMPOSER || role == PersonRole.LYRICIST) listOf("COMPOSER", "LYRICIST") else listOf("ARTIST", "ALBUM_ARTIST"),
         )
 
+    fun alsoOnOfSong(songId: String): Flow<List<io.github.mario2712.dropcrate.data.db.AlsoOnRow>> = browse.observeAlsoOnOfSong(songId)
+
     fun filesOfSong(songId: String): Flow<List<io.github.mario2712.dropcrate.data.db.SongFileEntity>> = db.indexDao().observeFilesOfSong(songId)
 
     /** Dateien eines Songs neu einlesen und neu zuordnen (z. B. wenn eine Datei falsch zugeordnet ist). */

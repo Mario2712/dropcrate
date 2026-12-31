@@ -174,7 +174,7 @@ fun SongActionSheet(
             SheetItem(Icons.Filled.Info, "Details", null, trailing = if (showDetails) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore) {
                 showDetails = !showDetails
             }
-            AnimatedVisibility(showDetails && d != null) { d?.let { DetailsBlock(it) } }
+            AnimatedVisibility(showDetails && d != null) { d?.let { DetailsBlock(it) { id, title -> run { actions.goToAlbum(id, title) } } } }
         }
     }
 }
@@ -209,11 +209,11 @@ private fun SheetItem(icon: ImageVector, label: String, detail: String?, trailin
 }
 
 @Composable
-private fun DetailsBlock(d: SongDetails) {
+private fun DetailsBlock(d: SongDetails, onOpenAlbum: (Long, String) -> Unit) {
     val vm = LocalLibraryVm.current
     val files = if (vm != null) remember(d.songId) { vm.filesOfSong(d.songId) }.collectAsStateWithLifecycle(emptyList()).value else emptyList()
     Column(Modifier.fillMaxWidth().padding(start = 64.dp, end = 20.dp, bottom = 8.dp)) {
-        SongInfoContent(d, files = files)
+        SongInfoContent(d, files = files, onOpenAlbum = onOpenAlbum)
         if (vm != null && files.size > 1) {
             TextButton(onClick = { vm.reidentifySong(d.songId) }) { Text("Dateien neu einlesen und zuordnen") }
         }
@@ -226,7 +226,11 @@ fun SongInfoContent(
     d: SongDetails,
     extra: List<Pair<String, String?>> = emptyList(),
     files: List<io.github.mario2712.dropcrate.data.db.SongFileEntity> = emptyList(),
+    /** Antippen eines „Auch auf“-Albums öffnet es (null = nur Anzeige). */
+    onOpenAlbum: ((albumId: Long, title: String) -> Unit)? = null,
 ) {
+    val libVm = LocalLibraryVm.current
+    val alsoOn = if (libVm != null) remember(d.songId) { libVm.alsoOnOfSong(d.songId) }.collectAsStateWithLifecycle(emptyList()).value else emptyList()
     val date = DateFormat.getDateInstance(DateFormat.MEDIUM)
     val dateTime = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
     fun numbered(n: Int?, total: Int?) = n?.let { if (total != null && total > 0) "$it / $total" else it.toString() }
@@ -235,6 +239,15 @@ fun SongInfoContent(
         DetailLine("Titel", d.title)
         DetailLine("Interpret", d.artistDisplay)
         DetailLine("Album", d.albumTitle)
+        // Weitere Alben („Auch auf Album“), z. B. derselbe Song auf einem Soundtrack und dem Studioalbum
+        alsoOn.forEachIndexed { i, a ->
+            val pos = listOfNotNull(a.discNo?.let { "CD $it" }, a.trackNo?.let { "Nr. $it" }).joinToString(" · ")
+            val text = a.title + if (pos.isNotEmpty()) " · $pos" else ""
+            Row(if (onOpenAlbum != null) Modifier.clickable { onOpenAlbum(a.albumId, a.title) } else Modifier) {
+                Text(if (i == 0) "Auch auf" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(104.dp))
+                Text(text, style = MaterialTheme.typography.bodySmall, color = if (onOpenAlbum != null) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified)
+            }
+        }
         DetailLine("Album-Künstler", io.github.mario2712.dropcrate.data.tags.MultiValueSplitter.displayNames(d.albumArtist)?.takeIf { it != d.artistDisplay })
         DetailLine("Komponist", d.composers)
         DetailLine("Songtexter", d.lyricists)

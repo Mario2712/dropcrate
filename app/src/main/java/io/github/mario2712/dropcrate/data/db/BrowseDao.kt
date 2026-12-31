@@ -128,6 +128,8 @@ data class SongPlayCountRow(val songId: String, val playCount: Int)
 /** Verwandte Person („Mit anderen“): gemeinsame Titel und ein Cover als Bild. */
 data class CollaboratorRow(val id: Long, val name: String, val songCount: Int, val coverKey: String?)
 
+data class AlsoOnRow(val albumId: Long, val title: String, val discNo: Int?, val trackNo: Int?)
+
 data class QueueSourceRow(val sourceType: QueueSourceType, val sourceRef: String?)
 
 data class AlbumContextRow(val title: String, val coverKey: String?)
@@ -318,6 +320,14 @@ interface BrowseDao {
 
     @Query("SELECT sourceType, sourceRef FROM queue WHERE queueId = :queueId")
     suspend fun queueSource(queueId: Long): QueueSourceRow?
+
+    /** Weitere Alben eines Songs („Auch auf Album“) für die Song-Details. */
+    @Query(
+        """SELECT a.albumId AS albumId, a.title AS title, x.discNo AS discNo, x.trackNo AS trackNo
+           FROM song_album_extra x JOIN album a ON a.albumId = x.albumId
+           WHERE x.songId = :songId ORDER BY a.title COLLATE NOCASE""",
+    )
+    fun observeAlsoOnOfSong(songId: String): Flow<List<AlsoOnRow>>
 
     /** Titel, die per „Auch auf Album“ in [albumId] stehen. */
     @Query("SELECT songId FROM song_album_extra WHERE albumId = :albumId")
