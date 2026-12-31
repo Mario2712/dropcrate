@@ -119,16 +119,22 @@ class MigrationTest {
     }
 
     @Test
-    fun `migration 7 to 8 creates exactly the album info table room expects`() {
+    fun `migrations 7 to 9 create exactly the album info table room expects`() {
         val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), DropcrateDatabase::class.java)
             .allowMainThreadQueries().build()
-        val expected = mutableListOf<String>()
-        db.openHelper.readableDatabase.query("SELECT sql FROM sqlite_master WHERE tbl_name = 'album_info' AND sql IS NOT NULL").use { c ->
-            while (c.moveToNext()) expected += normalize(c.getString(0))
+        val w = db.openHelper.writableDatabase
+        fun columns(table: String): List<String> = w.query("PRAGMA table_info(`$table`)").use { c ->
+            val out = mutableListOf<String>()
+            while (c.moveToNext()) {
+                out += listOf("name", "type", "notnull", "dflt_value", "pk").joinToString("|") { c.getString(c.getColumnIndexOrThrow(it)) ?: "null" }
+            }
+            out
         }
+        val expected = columns("album_info")
+        (DropcrateDatabase.MIGRATION_7_8_SQL + DropcrateDatabase.MIGRATION_8_9_SQL).forEach { w.execSQL(it.replace("`album_info`", "`chk_album_info`")) }
+        assertEquals(5, expected.size)
+        assertEquals(expected, columns("chk_album_info"))
         db.close()
-        assertEquals(1, expected.size)
-        assertEquals(expected, DropcrateDatabase.MIGRATION_7_8_SQL.map(::normalize))
     }
 
     @Test
