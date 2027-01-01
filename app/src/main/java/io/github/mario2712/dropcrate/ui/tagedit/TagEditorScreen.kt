@@ -13,6 +13,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -435,84 +437,189 @@ private fun clipboardImageUri(context: Context): Uri? {
 
 /**
  * „Auch auf Album“: weitere Alben, auf denen derselbe Titel erscheint (z. B. Main Title auf allen Staffel-Soundtracks).
+ * Pro Album eine schlanke Zeile mit Cover; hinzufügen über eine Suche in den vorhandenen Alben, danach nur CD/Nr.
  * Gespeichert in TXXX:DROPCRATE_ALSO_ON; nur bei Einzelbearbeitung.
  */
 @Composable
 private fun AlsoOnEditor(state: TagEditorState, vm: TagEditorViewModel) {
+    val libVm = io.github.mario2712.dropcrate.ui.library.LocalLibraryVm.current
+    val albums = libVm?.allAlbums?.collectAsStateWithLifecycle()?.value.orEmpty()
     val entries = remember(state.text(TagField.ALSO_ON)) {
         state.text(TagField.ALSO_ON).lines().mapNotNull { io.github.mario2712.dropcrate.data.tags.AlsoOnAlbum.parse(it) }
     }
-    // Eingabezeilen lokal halten (auch halb ausgefüllte), geschrieben wird nur, was ein Album hat
-    var rows by remember { mutableStateOf(entries.map { Row4(it.album, it.albumArtist.orEmpty(), it.disc?.toString().orEmpty(), it.track?.toString().orEmpty()) }) }
-    fun commit(new: List<Row4>) {
-        rows = new
-        val encoded = new.mapNotNull { r ->
-            r.album.trim().takeIf { it.isNotEmpty() }?.let {
-                io.github.mario2712.dropcrate.data.tags.AlsoOnAlbum(it, r.artist.trim().ifEmpty { null }, r.disc.toIntOrNull(), r.track.toIntOrNull()).encode()
-            }
-        }.joinToString("\n")
+    fun commit(new: List<io.github.mario2712.dropcrate.data.tags.AlsoOnAlbum>) {
+        val encoded = new.joinToString("\n") { it.encode() }
         if (encoded != state.text(TagField.ALSO_ON)) vm.edit(TagField.ALSO_ON, encoded)
     }
-    val albumSuggestions = state.suggestions[TagField.ALBUM].orEmpty()
+    // Album zu einem Eintrag suchen (für Cover und Album-Künstler-Anzeige)
+    val ownArtist = state.text(TagField.ALBUM_ARTIST).ifBlank { state.text(TagField.ARTIST) }
+    fun albumOf(e: io.github.mario2712.dropcrate.data.tags.AlsoOnAlbum) = albums.firstOrNull {
+        it.title.equals(e.album, ignoreCase = true) && (e.albumArtist == null || it.albumArtistDisplay.equals(e.albumArtist, ignoreCase = true))
+    }
+    var picking by remember { mutableStateOf(false) }
+    // Position-Dialog: Index des bearbeiteten Eintrags (-1 = neu) und der Entwurf
+    var draft by remember { mutableStateOf<Pair<Int, io.github.mario2712.dropcrate.data.tags.AlsoOnAlbum>?>(null) }
+
     Column(Modifier.padding(top = 16.dp)) {
         Text("Auch auf Album", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            "Derselbe Titel erscheint zusätzlich in diesen Alben, mit eigener CD- und Titelnummer. Album-Künstler leer = wie oben. " +
-                "Nur Dropcrate wertet das aus; andere Apps ignorieren es.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        rows.forEachIndexed { i, r ->
-            Column(Modifier.padding(top = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextField(
-                        value = r.album, onValueChange = { v -> commit(rows.toMutableList().also { it[i] = r.copy(album = v) }) },
-                        placeholder = { Text("Album") }, singleLine = true, modifier = Modifier.weight(1f),
-                        colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
+        entries.forEachIndexed { i, e ->
+            val a = albumOf(e)
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                    .padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                io.github.mario2712.dropcrate.ui.library.CoverImage(libVm?.coverFile(a?.coverKey), size = 40.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(e.album, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(
+                            (e.albumArtist ?: a?.albumArtistDisplay)?.takeIf { !it.equals(ownArtist, ignoreCase = true) },
+                            e.disc?.let { "CD $it" }, e.track?.let { "Nr. $it" },
+                        ).joinToString(" · ").ifEmpty { "ohne Nummer" },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                     )
-                    androidx.compose.material3.IconButton(onClick = { commit(rows.toMutableList().also { it.removeAt(i) }) }) {
-                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Close, contentDescription = "Album entfernen")
-                    }
                 }
-                val hits = remember(r.album, albumSuggestions) {
-                    if (r.album.length < 2) emptyList()
-                    else io.github.mario2712.dropcrate.data.tagedit.TagSuggest.suggest(r.album, albumSuggestions, multi = false).take(5)
+                androidx.compose.material3.IconButton(onClick = { draft = i to e }) {
+                    androidx.compose.material3.Icon(Icons.Filled.Edit, contentDescription = "Bearbeiten", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (hits.isNotEmpty()) {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        hits.forEach { h ->
-                            androidx.compose.material3.SuggestionChip(
-                                onClick = { commit(rows.toMutableList().also { it[i] = r.copy(album = h) }) },
-                                label = { Text(h, maxLines = 1) },
-                            )
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextField(
-                        value = r.artist, onValueChange = { v -> commit(rows.toMutableList().also { it[i] = r.copy(artist = v) }) },
-                        placeholder = { Text("Album-Künstler") }, singleLine = true, modifier = Modifier.weight(2f),
-                        colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
-                    )
-                    TextField(
-                        value = r.disc, onValueChange = { v -> commit(rows.toMutableList().also { it[i] = r.copy(disc = v.filter(Char::isDigit)) }) },
-                        placeholder = { Text("CD") }, singleLine = true, modifier = Modifier.weight(1f),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
-                    )
-                    TextField(
-                        value = r.track, onValueChange = { v -> commit(rows.toMutableList().also { it[i] = r.copy(track = v.filter(Char::isDigit)) }) },
-                        placeholder = { Text("Nr.") }, singleLine = true, modifier = Modifier.weight(1f),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
-                    )
+                androidx.compose.material3.IconButton(onClick = { commit(entries.filterIndexed { j, _ -> j != i }) }) {
+                    androidx.compose.material3.Icon(Icons.Filled.Close, contentDescription = "Entfernen", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
-        TextButton(onClick = { commit(rows + Row4("", "", "", "")) }) { Text("+ Album hinzufügen") }
+        TextButton(onClick = { picking = true }) { Text("+ Album hinzufügen") }
+    }
+
+    if (picking) {
+        AlbumPickerDialog(
+            albums = albums.filterNot { a -> a.title.equals(state.text(TagField.ALBUM), ignoreCase = true) || entries.any { it.album.equals(a.title, ignoreCase = true) } },
+            coverFile = { libVm?.coverFile(it) },
+            onDismiss = { picking = false },
+            onPick = { title, artist ->
+                picking = false
+                draft = -1 to io.github.mario2712.dropcrate.data.tags.AlsoOnAlbum(title, artist, 1, null)
+            },
+        )
+    }
+    draft?.let { (index, e) ->
+        AlsoOnPositionDialog(
+            entry = e,
+            onDismiss = { draft = null },
+            onSave = { updated ->
+                draft = null
+                commit(if (index < 0) entries + updated else entries.mapIndexed { j, old -> if (j == index) updated else old })
+            },
+        )
     }
 }
 
-private data class Row4(val album: String, val artist: String, val disc: String, val track: String)
+/** Suche in den vorhandenen Alben (Cover, Album-Künstler, Jahr); unten „Neues Album … anlegen“. */
+@Composable
+private fun AlbumPickerDialog(
+    albums: List<io.github.mario2712.dropcrate.data.db.AlbumRow>,
+    coverFile: (String?) -> java.io.File?,
+    onDismiss: () -> Unit,
+    onPick: (title: String, albumArtist: String?) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val shown = remember(albums, query) {
+        val q = query.trim()
+        (if (q.isEmpty()) albums else albums.filter { it.title.contains(q, true) || it.albumArtistDisplay.contains(q, true) })
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }).take(60)
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Album wählen") },
+        text = {
+            Column {
+                androidx.compose.material3.OutlinedTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    placeholder = { Text("Album oder Album-Künstler suchen") }, modifier = Modifier.fillMaxWidth(),
+                )
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 380.dp).padding(top = 8.dp)) {
+                    items(shown.size) { i ->
+                        val a = shown[i]
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onPick(a.title, a.albumArtistDisplay.ifBlank { null }) }.padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            io.github.mario2712.dropcrate.ui.library.CoverImage(coverFile(a.coverKey), size = 44.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(a.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text(
+                                    listOfNotNull(a.albumArtistDisplay.ifBlank { null }, a.year?.toString()).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                    if (query.isNotBlank()) {
+                        item {
+                            TextButton(onClick = { onPick(query.trim(), null) }) { Text("+ Neues Album „${query.trim()}“ anlegen") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+}
+
+/** CD und Nr. für einen „Auch auf Album“-Eintrag; Album-Künstler nur bei Bedarf änderbar. */
+@Composable
+private fun AlsoOnPositionDialog(
+    entry: io.github.mario2712.dropcrate.data.tags.AlsoOnAlbum,
+    onDismiss: () -> Unit,
+    onSave: (io.github.mario2712.dropcrate.data.tags.AlsoOnAlbum) -> Unit,
+) {
+    var disc by remember { mutableStateOf(entry.disc?.toString().orEmpty()) }
+    var track by remember { mutableStateOf(entry.track?.toString().orEmpty()) }
+    var artist by remember { mutableStateOf(entry.albumArtist.orEmpty()) }
+    var editArtist by remember { mutableStateOf(false) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(entry.album, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = disc, onValueChange = { disc = it.filter(Char::isDigit) }, label = { Text("CD") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = track, onValueChange = { track = it.filter(Char::isDigit) }, label = { Text("Nr.") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
+                    )
+                }
+                if (editArtist) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = artist, onValueChange = { artist = it }, label = { Text("Album-Künstler (leer = wie beim Titel)") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Album-Künstler: " + artist.ifBlank { "wie beim Titel" },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { editArtist = true }) { Text("ändern") }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onSave(entry.copy(albumArtist = artist.trim().ifEmpty { null }, disc = disc.toIntOrNull(), track = track.toIntOrNull()))
+            }) { Text("Übernehmen") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+}
 
 
 /** Mehrfachbearbeitung: alle Titel zusätzlich in ein Album aufnehmen, fortlaufend nummeriert (Markier-Reihenfolge). */
