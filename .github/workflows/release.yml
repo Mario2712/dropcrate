@@ -64,7 +64,7 @@ jobs:
           (cd dist && sha256sum "dropcrate-${VERSION_NAME}.apk" > "dropcrate-${VERSION_NAME}.apk.sha256")
 
       - name: GitHub Release erstellen
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           files: dist/*
